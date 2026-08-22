@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Función para verificar si el usuario es el administrador
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.email == 'velitasvans@gmail.com' || 
+        request.auth.token.email == 'erp-sync@velasvanesa.com'
+      );
+    }
+
+    // Reglas para la colección 'productos'
+    match /productos/{productoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reglas para la colección 'banners'
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reglas para la configuración general de la tienda
+    match /storeConfig/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reglas para la colección 'coupons'
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reglas para la colección 'pedidos'
+    match /pedidos/{pedidoId} {
+      allow create: if true;
+      allow get: if true;
+      allow list: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.userId);
+      allow update: if isAdmin() || (
+        request.auth != null && 
+        request.auth.uid == resource.data.userId && 
+        resource.data.estado == 'Pendiente' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
+        request.resource.data.estado == 'Cancelado'
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Reglas para la colección 'mail' (Firebase Trigger Email)
+    match /mail/{mailId} {
+      allow create: if true;
+    }
+
+    // Reglas para la colección 'cotizaciones'
+    match /cotizaciones/{cotizacionId} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}
