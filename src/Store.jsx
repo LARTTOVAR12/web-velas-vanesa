@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
+import { uploadImageToCloudinary } from './cloudinary';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -76,6 +77,23 @@ const hasProductVariants = (item) =>
 
 const getCartItemKey = (item) => item.cartKey || String(item.id);
 
+const getCompareAtPrice = (item) => {
+  const current = parseFloat(item?.precio) || 0;
+  const previous = parseFloat(item?.precioAnterior) || 0;
+  return previous > current ? previous : null;
+};
+
+const getPromoBadgeLabel = (item) => {
+  if (item?.promocion || item?.discount) return item.promocion || item.discount;
+  const prev = getCompareAtPrice(item);
+  const curr = parseFloat(item?.precio) || 0;
+  if (prev && curr > 0) {
+    const pct = Math.round(((prev - curr) / prev) * 100);
+    if (pct >= 1) return `-${pct}%`;
+  }
+  return '';
+};
+
 const getProductGallery = (product) => {
   if (!product) return [];
   const main = product.image || product.imageUrl;
@@ -142,7 +160,9 @@ function Store() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [showCart, setShowCart] = useState(false);
-  const [checkoutData, setCheckoutData] = useState({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi' });
+  const [checkoutData, setCheckoutData] = useState({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' });
+  const [paymentProofFile, setPaymentProofFile] = useState(null);
+  const [uploadingProofOrderId, setUploadingProofOrderId] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [userOrders, setUserOrders] = useState([]);
@@ -249,6 +269,9 @@ function Store() {
     setSelectedGalleryIndex(0);
     setSelectedAroma(Array.isArray(selectedProduct?.aromas) && selectedProduct.aromas.length > 0 ? selectedProduct.aromas[0] : '');
     setSelectedTamano(Array.isArray(selectedProduct?.tamanos) && selectedProduct.tamanos.length > 0 ? selectedProduct.tamanos[0] : '');
+    document.title = selectedProduct?.nombre
+      ? `${selectedProduct.nombre} | Velitas Vanesa`
+      : 'Velitas Vanesa — Velas Aromáticas Artesanales';
   }, [selectedProduct]);
 
   const [heroImages, setHeroImages] = useState([
@@ -729,6 +752,12 @@ function Store() {
 
     setIsCheckingOut(true);
     try {
+      let comprobanteUrl = '';
+      if (paymentProofFile && metodoPagoFinal !== 'Contra Entrega') {
+        const uploadedProof = await uploadImageToCloudinary(paymentProofFile, 'comprobantes');
+        comprobanteUrl = uploadedProof.url;
+      }
+
       // Sanitize cart items to prevent undefined values which Firestore rejects
       const sanitizedItems = cart.map(item => {
         const variantLabels = [];
@@ -769,6 +798,12 @@ function Store() {
       
       if (appliedCoupon && discountAmount > 0) {
         pedidoData.cupon = appliedCoupon.code;
+      }
+      if (checkoutData.notaPedido && checkoutData.notaPedido.trim()) {
+        pedidoData.notaPedido = checkoutData.notaPedido.trim().slice(0, 500);
+      }
+      if (comprobanteUrl) {
+        pedidoData.comprobanteUrl = comprobanteUrl;
       }
       
       const docRef = doc(collection(db, "pedidos"));
@@ -918,6 +953,8 @@ function Store() {
                   <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${escapeHtml(pedidoData.clienteTelefono || 'N/A')}</p>
                   <p style="margin: 5px 0;">📍 <strong>Dirección:</strong> ${escapeHtml(pedidoData.clienteDireccion || 'N/A')}</p>
                   <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
+                  ${pedidoData.notaPedido ? `<p style="margin: 5px 0;">🎁 <strong>Nota / Dedicatoria:</strong> ${escapeHtml(pedidoData.notaPedido)}</p>` : ''}
+                  ${comprobanteUrl ? `<p style="margin: 5px 0;">🧾 <strong>Comprobante:</strong> <a href="${escapeHtml(comprobanteUrl)}">Ver comprobante adjunto</a></p>` : ''}
                   <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> #${docRef.id}</p>
                 </div>
 
@@ -939,10 +976,12 @@ function Store() {
         `¡Hola Velitas Vanesa! Acabo de realizar mi pedido #${docRef.id.slice(0, 8)}\n\n` +
         `👤 Nombre: ${clienteNombre}\n` +
         `📍 Dirección: ${pedidoData.clienteDireccion} (${ubicacionFinal === 'bogota' ? 'Bogotá y Sabana' : 'Nacional'})\n` +
-        `💳 Método de pago: ${metodoPagoFinal}\n\n` +
-        `🕯️ Productos:\n${resumenItemsWs}\n\n` +
+        `💳 Método de pago: ${metodoPagoFinal}\n` +
+        (pedidoData.notaPedido ? `🎁 Nota: ${pedidoData.notaPedido}\n` : '') +
+        (comprobanteUrl ? `🧾 Comprobante adjunto: ${comprobanteUrl}\n` : '') +
+        `\n🕯️ Productos:\n${resumenItemsWs}\n\n` +
         `💰 Total: $${total.toLocaleString('es-CO')}` +
-        (metodoPagoFinal !== 'Contra Entrega' ? '\n\nAdjunto mi comprobante de pago por aquí:' : '')
+        (metodoPagoFinal !== 'Contra Entrega' && !comprobanteUrl ? '\n\nAdjunto mi comprobante de pago por aquí:' : '')
       );
       const whatsappOrderUrl = `https://wa.me/${whatsappClean}?text=${mensajeWhatsApp}`;
 
@@ -966,7 +1005,8 @@ function Store() {
       });
       setCart([]);
       setShowCart(false);
-      setCheckoutData({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi' });
+      setCheckoutData({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' });
+      setPaymentProofFile(null);
       setAppliedCoupon(null);
       setCouponInput('');
       setCouponError('');
@@ -1011,6 +1051,30 @@ function Store() {
     fetchMyOrders();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
+
+  const handleUploadOrderProof = async (orderId, file) => {
+    if (!file || !user) return;
+    setUploadingProofOrderId(orderId);
+    try {
+      const uploaded = await uploadImageToCloudinary(file, 'comprobantes');
+      await updateDoc(doc(db, "pedidos", orderId), { comprobanteUrl: uploaded.url });
+      setUserOrders(prev => prev.map(o => o.id === orderId ? { ...o, comprobanteUrl: uploaded.url } : o));
+      Swal.fire({
+        icon: 'success',
+        title: 'Comprobante subido',
+        text: 'Hemos adjuntado tu comprobante de pago al pedido.',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2800
+      });
+    } catch (error) {
+      console.error("Error subiendo comprobante:", error);
+      Swal.fire('Error', error.message || 'No se pudo subir el comprobante.', 'error');
+    } finally {
+      setUploadingProofOrderId(null);
+    }
+  };
 
   const handleCancelOrder = async (orderId) => {
     const result = await Swal.fire({
@@ -1113,7 +1177,7 @@ function Store() {
       if (onlyAvailable && isOutOfStock(item)) {
         return false;
       }
-      if (onlyOffers && !(item.promocion || item.discount)) {
+      if (onlyOffers && !getPromoBadgeLabel(item)) {
         return false;
       }
       if (onlyFavorites && !favorites.includes(String(item.id))) {
@@ -1679,6 +1743,52 @@ function Store() {
                             <strong>Datos bancarios:</strong> {storeConfig.bankAccountInfo}
                           </div>
                         )}
+                        {checkoutData.metodoPago !== 'Contra Entrega' && (
+                          <div style={{ marginTop: '0.75rem' }}>
+                            <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.3rem', color: 'var(--text-main)' }}>
+                              Adjuntar comprobante de pago (opcional)
+                            </label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                if (!file.type.startsWith('image/')) {
+                                  Swal.fire('Archivo inválido', 'Solo se permiten imágenes.', 'warning');
+                                  e.target.value = '';
+                                  return;
+                                }
+                                if (file.size >= 10 * 1024 * 1024) {
+                                  Swal.fire('Archivo muy grande', 'El comprobante debe pesar menos de 10 MB.', 'warning');
+                                  e.target.value = '';
+                                  return;
+                                }
+                                setPaymentProofFile(file);
+                              }}
+                              style={{ width: '100%', padding: '0.45rem', borderRadius: '8px', border: '1px dashed var(--border-color)', fontSize: '0.8rem', backgroundColor: '#faf8f6' }}
+                            />
+                            {paymentProofFile && (
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#047857' }}>
+                                <span>✓ {paymentProofFile.name}</span>
+                                <button type="button" onClick={() => setPaymentProofFile(null)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 600 }}>Quitar</button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ marginTop: '1rem' }}>
+                        <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>
+                          🎁 Nota o dedicatoria de regalo (opcional)
+                        </label>
+                        <textarea
+                          rows="2"
+                          maxLength={500}
+                          value={checkoutData.notaPedido}
+                          onChange={(e) => setCheckoutData({ ...checkoutData, notaPedido: e.target.value })}
+                          style={{ width: '100%', padding: '0.65rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.88rem', resize: 'vertical', fontFamily: 'inherit' }}
+                          placeholder="Ej: ¡Feliz cumpleaños! / Entregar en portería..."
+                        />
                       </div>
                     </div>
                     
@@ -1832,18 +1942,48 @@ function Store() {
                           </li>
                         ))}
                       </ul>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem' }}>
+                      {order.notaPedido && (
+                        <p style={{ margin: '0.5rem 0', padding: '0.5rem 0.75rem', backgroundColor: '#fff7ed', borderRadius: '8px', fontSize: '0.84rem', color: '#9a3412' }}>
+                          <strong>🎁 Nota:</strong> {order.notaPedido}
+                        </p>
+                      )}
+                      {isSafeHttpUrl(order.comprobanteUrl) && (
+                        <div style={{ margin: '0.5rem 0', fontSize: '0.84rem' }}>
+                          <a href={order.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#059669', fontWeight: 600 }}>
+                            🧾 Ver comprobante de pago adjunto &rarr;
+                          </a>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                         <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
                           Total: ${parseFloat(order.total).toLocaleString('es-CO')}
                         </div>
-                        {order.estado === 'Pendiente' && (
-                          <button 
-                            onClick={() => handleCancelOrder(order.id)}
-                            style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}
-                          >
-                            Cancelar Pedido
-                          </button>
-                        )}
+                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          {order.estado === 'Pendiente' && order.metodoPago !== 'Contra Entrega' && !isSafeHttpUrl(order.comprobanteUrl) && (
+                            <label style={{ padding: '0.4rem 0.8rem', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', borderRadius: '6px', cursor: uploadingProofOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}>
+                              {uploadingProofOrderId === order.id ? 'Subiendo...' : '🧾 Subir comprobante'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                disabled={uploadingProofOrderId === order.id}
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (f) handleUploadOrderProof(order.id, f);
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          )}
+                          {order.estado === 'Pendiente' && (
+                            <button 
+                              onClick={() => handleCancelOrder(order.id)}
+                              style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}
+                            >
+                              Cancelar Pedido
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -2019,9 +2159,21 @@ function Store() {
                     </div>
                   );
                 })()}
-                <p style={{ fontSize: '1.2rem', color: '#4b5563', margin: 0 }}>
-                  ${parseFloat(liveSelected.precio).toLocaleString('es-CO')}
-                </p>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  <p style={{ fontSize: '1.35rem', fontWeight: 700, color: '#1f2937', margin: 0 }}>
+                    ${parseFloat(liveSelected.precio).toLocaleString('es-CO')}
+                  </p>
+                  {getCompareAtPrice(liveSelected) && (
+                    <span style={{ fontSize: '1rem', color: '#9ca3af', textDecoration: 'line-through' }}>
+                      ${getCompareAtPrice(liveSelected).toLocaleString('es-CO')}
+                    </span>
+                  )}
+                  {getPromoBadgeLabel(liveSelected) && (
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#fee2e2', color: '#dc2626', padding: '0.15rem 0.5rem', borderRadius: '99px' }}>
+                      {getPromoBadgeLabel(liveSelected)}
+                    </span>
+                  )}
+                </div>
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', color: '#4b5563', lineHeight: '1.6' }}>
                   <h4 style={{ margin: '0 0 0.5rem 0', color: '#374151' }}>Descripción</h4>
                   <p style={{ margin: 0 }}>{liveSelected.descripcion || 'Sin descripción disponible.'}</p>
@@ -2162,6 +2314,43 @@ function Store() {
               </div>
             </div>
             
+            {/* Related Products ("También te puede gustar") */}
+            {(() => {
+              const related = baseItems
+                .filter(p => String(p.id) !== String(liveSelected.id) && !isOutOfStock(p))
+                .sort((a, b) => {
+                  const aSame = (a.categoria || '') === (liveSelected.categoria || '') ? 1 : 0;
+                  const bSame = (b.categoria || '') === (liveSelected.categoria || '') ? 1 : 0;
+                  return bSame - aSame;
+                })
+                .slice(0, 3);
+              if (related.length === 0) return null;
+              return (
+                <div style={{ borderTop: '1px solid #e5e7eb', paddingTop: '1.25rem', width: '100%' }}>
+                  <h3 style={{ fontSize: '1.15rem', color: '#1f2937', margin: '0 0 0.85rem 0' }}>También te puede gustar</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem' }}>
+                    {related.map(rel => (
+                      <div
+                        key={rel.id}
+                        onClick={() => openProductModal(rel)}
+                        style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '0.5rem', border: '1px solid #f3f4f6', borderRadius: '10px', cursor: 'pointer', backgroundColor: '#faf8f6' }}
+                      >
+                        <img
+                          src={rel.image || rel.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${rel.id}`}
+                          alt={rel.nombre}
+                          style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }}
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rel.nombre}</div>
+                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary-color)' }}>${parseFloat(rel.precio).toLocaleString('es-CO')}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Reviews Section */}
             <div style={{ marginTop: '2rem', borderTop: '1px solid #e5e7eb', paddingTop: '1.5rem', width: '100%' }}>
               <h3 style={{ fontSize: '1.5rem', color: '#1f2937', marginBottom: '1rem' }}>Reseñas de Clientes</h3>
@@ -2440,8 +2629,8 @@ function Store() {
                       ) : (
                         <span className="badge">Más vendido</span>
                       )}
-                      {(item.promocion || item.discount) && (
-                        <span className="badge badge-discount">{item.promocion || item.discount}</span>
+                      {getPromoBadgeLabel(item) && (
+                        <span className="badge badge-discount">{getPromoBadgeLabel(item)}</span>
                       )}
                       {item.tipoEntrega === 'bajo_pedido' && (
                         <span className="badge" style={{ backgroundColor: '#8b5cf6', color: 'white' }}>Bajo Pedido ({item.diasFabricacion || 10} días)</span>
@@ -2474,7 +2663,14 @@ function Store() {
                     })()}
                     <p className="product-desc">{item.descripcion}</p>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
-                      <p className="product-price">${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap' }}>
+                        <p className="product-price" style={{ margin: 0 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                        {getCompareAtPrice(item) && (
+                          <span style={{ fontSize: '0.82rem', color: '#9ca3af', textDecoration: 'line-through' }}>
+                            ${getCompareAtPrice(item).toLocaleString('es-CO')}
+                          </span>
+                        )}
+                      </div>
                       <motion.button 
                         whileHover={outOfStock ? undefined : { scale: 1.05 }}
                         whileTap={outOfStock ? undefined : { scale: 0.95 }}

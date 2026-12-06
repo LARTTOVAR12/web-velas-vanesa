@@ -11,8 +11,6 @@ import SettingsAdmin from './SettingsAdmin';
 import CotizacionesAdmin from './CotizacionesAdmin';
 import CouponsAdmin from './CouponsAdmin';
 import ReviewsAdmin from './ReviewsAdmin';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import './index.css';
 import CustomStatusDropdown from './CustomStatusDropdown';
 
@@ -131,6 +129,7 @@ function Admin() {
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('Todos');
   const [clientSearch, setClientSearch] = useState('');
+  const [dashboardRange, setDashboardRange] = useState('all'); // 'all' | 'today' | '7d' | '30d' | 'month'
   
   const isAdminUser = user && (user.email === 'velitasvans@gmail.com' || user.email === 'erp-sync@velasvanesa.com');
   const whatsappClean = (storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
@@ -149,6 +148,7 @@ function Admin() {
     nombre: '',
     descripcion: '',
     precio: '',
+    precioAnterior: '', // precio tachado opcional
     promocion: '', // e.g. "-20%"
     categoria: '', // e.g. "Dulces"
     image: '', // URL actual
@@ -397,6 +397,7 @@ function Admin() {
         nombre: prod.nombre || '',
         descripcion: prod.descripcion || '',
         precio: prod.precio ?? '',
+        precioAnterior: prod.precioAnterior ?? '',
         promocion: prod.promocion || prod.discount || '',
         categoria: prod.categoria || '',
         image: prod.image || prod.imageUrl || '',
@@ -411,7 +412,7 @@ function Admin() {
       });
     } else {
       setEditingId(null);
-      setFormData({ nombre: '', descripcion: '', precio: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
+      setFormData({ nombre: '', descripcion: '', precio: '', precioAnterior: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
     }
     setImageFile(null);
     setGalleryFiles([]);
@@ -434,6 +435,10 @@ function Admin() {
   };
 
   const generateInvoicePDF = async (order) => {
+    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable')
+    ]);
     const doc = new jsPDF();
     
     // Configuración básica
@@ -568,6 +573,15 @@ function Admin() {
     doc.text(`Total:`, 135, currentY);
     doc.text(`$${totalOrder.toLocaleString('es-CO')}`, 170, currentY);
 
+    if (order.notaPedido) {
+      currentY += 12;
+      doc.setFont("helvetica", "bold");
+      doc.text("Nota / Dedicatoria:", 14, currentY);
+      doc.setFont("helvetica", "normal");
+      const wrappedNote = doc.splitTextToSize(String(order.notaPedido), 180);
+      doc.text(wrappedNote, 14, currentY + 6);
+    }
+
     // Footer
     doc.setFont("helvetica", "italic");
     doc.setFontSize(10);
@@ -687,10 +701,23 @@ function Admin() {
         parsedStock = numericStock;
       }
 
+      const rawPrevPrice = String(formData.precioAnterior ?? '').trim();
+      let parsedPrevPrice = null;
+      if (rawPrevPrice !== '') {
+        const numericPrev = Number(rawPrevPrice);
+        if (Number.isNaN(numericPrev) || numericPrev < 0) {
+          Swal.fire('Atención', 'El precio anterior debe ser un número válido.', 'warning');
+          setIsSaving(false);
+          return;
+        }
+        parsedPrevPrice = numericPrev > parsedPrice ? numericPrev : null;
+      }
+
       const productToSave = {
         nombre: formData.nombre.trim(),
         descripcion: formData.descripcion.trim(),
         precio: parsedPrice,
+        precioAnterior: parsedPrevPrice,
         promocion: formData.promocion.trim(),
         categoria: (formData.categoria || '').trim(),
         image: finalImageUrl,
@@ -772,12 +799,35 @@ function Admin() {
   const dashboardStats = useMemo(() => {
     let totalRevenue = 0;
     let pendingOrders = 0;
+    let validOrdersCount = 0;
     const monthlySales = {};
     const productSales = {};
 
     const locationSales = { bogota: 0, nacional: 0 };
 
-    pedidos.forEach(pedido => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const cutoffMs =
+      dashboardRange === 'today' ? startOfToday :
+      dashboardRange === '7d' ? Date.now() - 7 * 24 * 60 * 60 * 1000 :
+      dashboardRange === '30d' ? Date.now() - 30 * 24 * 60 * 60 * 1000 :
+      dashboardRange === 'month' ? startOfMonth :
+      0;
+
+    const getOrderTimeMs = (pedido) => {
+      if (pedido.fecha) {
+        const ms = pedido.fecha.seconds ? pedido.fecha.seconds * 1000 : new Date(pedido.fecha).getTime();
+        if (!Number.isNaN(ms)) return ms;
+      }
+      return Number(pedido.timestamp) || 0;
+    };
+
+    const rangedPedidos = cutoffMs > 0
+      ? pedidos.filter(p => getOrderTimeMs(p) >= cutoffMs)
+      : pedidos;
+
+    rangedPedidos.forEach(pedido => {
       const estadoLower = (pedido.estado || 'Pendiente').toLowerCase();
       if (estadoLower === 'pendiente') {
         pendingOrders += 1;
@@ -786,6 +836,7 @@ function Admin() {
         return;
       }
 
+      validOrdersCount += 1;
       const pedidoTotal = Number(pedido.total) || 0;
       totalRevenue += pedidoTotal;
 
@@ -876,11 +927,10 @@ function Admin() {
     const outOfStockCount = productos.filter(
       p => p.tipoEntrega !== 'bajo_pedido' && typeof p.stock === 'number' && p.stock === 0
     ).length;
-    const validOrdersCount = pedidos.filter(p => (p.estado || '').toLowerCase() !== 'cancelado').length;
     const averageTicket = validOrdersCount > 0 ? Math.round(totalRevenue / validOrdersCount) : 0;
 
-    return { totalRevenue, totalOrders: pedidos.length, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
-  }, [pedidos, productos]);
+    return { totalRevenue, totalOrders: rangedPedidos.length, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
+  }, [pedidos, productos, dashboardRange]);
 
   const productCategories = useMemo(() => {
     const set = new Set(productos.map(p => p.categoria || 'Sin categoría'));
@@ -1023,8 +1073,35 @@ function Admin() {
       <main className="admin-main">
         {activeTab === 'dashboard' && (
           <>
-            <div className="main-header">
+            <div className="main-header" style={{ flexWrap: 'wrap', gap: '1rem' }}>
               <h1>Dashboard de Estadísticas</h1>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'Todo' },
+                  { id: 'today', label: 'Hoy' },
+                  { id: '7d', label: '7 días' },
+                  { id: '30d', label: '30 días' },
+                  { id: 'month', label: 'Este mes' }
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDashboardRange(opt.id)}
+                    style={{
+                      padding: '0.4rem 0.85rem',
+                      borderRadius: '99px',
+                      border: `1px solid ${dashboardRange === opt.id ? '#f97316' : '#d1d5db'}`,
+                      backgroundColor: dashboardRange === opt.id ? '#f97316' : 'white',
+                      color: dashboardRange === opt.id ? 'white' : '#374151',
+                      fontSize: '0.82rem',
+                      fontWeight: dashboardRange === opt.id ? 700 : 500,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
             
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
@@ -1329,7 +1406,14 @@ function Admin() {
                 <tbody>
                   {filteredPedidos.map(pedido => (
                     <tr key={pedido.id}>
-                      <td><div className="prod-name">#{pedido.id.slice(0,6)}</div></td>
+                      <td>
+                        <div className="prod-name">#{pedido.id.slice(0,6)}</div>
+                        {isSafeHttpUrl(pedido.comprobanteUrl) && (
+                          <span style={{ display: 'inline-block', marginTop: '2px', fontSize: '0.7rem', backgroundColor: '#ecfdf5', color: '#047857', padding: '1px 6px', borderRadius: '99px', fontWeight: 600 }}>
+                            🧾 Comprobante
+                          </span>
+                        )}
+                      </td>
                       <td>
                         <div className="prod-name">{pedido.clienteNombre || 'Cliente anónimo'}</div>
                         <div className="prod-desc">{pedido.clienteEmail || ''}</div>
@@ -1613,15 +1697,27 @@ function Admin() {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Promoción / Etiqueta</label>
+                  <label>Precio Anterior / Tachado (opcional)</label>
                   <input 
-                    type="text" 
-                    name="promocion" 
-                    value={formData.promocion} 
+                    type="number" 
+                    name="precioAnterior" 
+                    value={formData.precioAnterior} 
                     onChange={handleInputChange} 
-                    placeholder="Ej. -20% o Nuevo"
+                    min="0"
+                    placeholder="Ej. 45000 (si está en oferta)"
                   />
                 </div>
+              </div>
+
+              <div className="form-group">
+                <label>Promoción / Etiqueta (opcional)</label>
+                <input 
+                  type="text" 
+                  name="promocion" 
+                  value={formData.promocion} 
+                  onChange={handleInputChange} 
+                  placeholder="Ej. -20% o Nuevo (se calcula % auto si pones Precio Anterior)"
+                />
               </div>
 
               <div className="form-row">
@@ -1717,6 +1813,25 @@ function Admin() {
                 </p>
                 {selectedOrder.metodoPago && (
                   <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>
+                )}
+                {selectedOrder.notaPedido && (
+                  <div style={{ margin: '0.6rem 0', padding: '0.75rem', backgroundColor: '#fff7ed', borderLeft: '4px solid #f97316', borderRadius: '6px', fontSize: '0.9rem', color: '#9a3412' }}>
+                    <strong>🎁 Nota / Dedicatoria:</strong> {selectedOrder.notaPedido}
+                  </div>
+                )}
+                {isSafeHttpUrl(selectedOrder.comprobanteUrl) && (
+                  <div style={{ margin: '0.75rem 0', padding: '0.75rem', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px' }}>
+                    <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#047857', marginBottom: '0.5rem' }}>
+                      🧾 Comprobante de Pago Adjunto
+                    </div>
+                    <a href={selectedOrder.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block' }}>
+                      <img
+                        src={selectedOrder.comprobanteUrl}
+                        alt="Comprobante de pago"
+                        style={{ maxWidth: '180px', maxHeight: '180px', borderRadius: '6px', border: '1px solid #d1d5db', objectFit: 'cover', display: 'block' }}
+                      />
+                    </a>
+                  </div>
                 )}
                 <p style={{ margin: '0.25rem 0' }}><strong>Total:</strong> ${Number(selectedOrder.total || 0).toLocaleString('es-CO')}</p>
               </div>

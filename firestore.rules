@@ -7,6 +7,7 @@ rules_version = '2';
 // Collection: productos/{productoId}
 //   - nombre: string (required, 1..200 chars)
 //   - precio: number (>= 0) | numeric string (required, 1..20 chars)
+//   - precioAnterior: number (>= 0) | numeric string | null | '' (optional, compare-at price)
 //   - descripcion: string (optional, 0..2000 chars)
 //   - promocion: string (optional, 0..100 chars)
 //   - discount: string (optional, legacy/ERP alias, 0..100 chars)
@@ -78,6 +79,8 @@ rules_version = '2';
 //   - estado: string (required, must be 'Pendiente' on customer create)
 //   - cupon: string (optional, 1..50 chars)
 //   - metodoPago: string (optional, 'Nequi' | 'Daviplata' | 'Transferencia' | 'Contra Entrega')
+//   - notaPedido: string (optional, gift/order note, 0..500 chars)
+//   - comprobanteUrl: string (optional, '' or valid http/https URL <= 2048 chars)
 //   Admin-only fields (create from quote / fulfillment updates):
 //   - estado: 'Pendiente' | 'Procesando' | 'Enviado' | 'Entregado' | 'Cancelado'
 //   - transportadora, guiaEnvio, guia, linkRastreo, origen, cotizacionId
@@ -188,6 +191,7 @@ service cloud.firestore {
         hasRequiredFields(['nombre', 'precio']) &&
         data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 200 &&
         isNonNegativeNumberOrNumericString(data.precio, 1000000000) &&
+        (!('precioAnterior' in data) || data.precioAnterior == null || data.precioAnterior == '' || isNonNegativeNumberOrNumericString(data.precioAnterior, 1000000000)) &&
         isValidOptionalString(data, 'descripcion', 0, 2000) &&
         isValidOptionalString(data, 'promocion', 0, 100) &&
         isValidOptionalString(data, 'discount', 0, 100) &&
@@ -338,7 +342,9 @@ service cloud.firestore {
           'fecha',
           'estado',
           'cupon',
-          'metodoPago'
+          'metodoPago',
+          'notaPedido',
+          'comprobanteUrl'
         ]) &&
         hasRequiredFields([
           'clienteNombre',
@@ -369,7 +375,9 @@ service cloud.firestore {
         ((data.fecha is string && data.fecha.size() >= 10 && data.fecha.size() <= 64) || data.fecha is timestamp) &&
         data.estado == 'Pendiente' &&
         (!('cupon' in data) || (data.cupon is string && data.cupon.size() >= 1 && data.cupon.size() <= 50)) &&
-        (!('metodoPago' in data) || data.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']);
+        (!('metodoPago' in data) || data.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']) &&
+        isValidOptionalString(data, 'notaPedido', 0, 500) &&
+        (!('comprobanteUrl' in data) || data.comprobanteUrl == '' || isValidUrl(data.comprobanteUrl));
     }
 
     function isValidAdminOrder(data) {
@@ -386,7 +394,9 @@ service cloud.firestore {
         isValidOptionalString(data, 'linkRastreo', 0, 2048) &&
         isValidOptionalString(data, 'origen', 0, 50) &&
         isValidOptionalString(data, 'cotizacionId', 0, 128) &&
-        isValidOptionalString(data, 'metodoPago', 0, 50);
+        isValidOptionalString(data, 'metodoPago', 0, 50) &&
+        isValidOptionalString(data, 'notaPedido', 0, 500) &&
+        isValidOptionalString(data, 'comprobanteUrl', 0, 2048);
     }
 
     function isValidOwnerOrderCancel() {
@@ -395,6 +405,14 @@ service cloud.firestore {
         resource.data.estado == 'Pendiente' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
         request.resource.data.estado == 'Cancelado';
+    }
+
+    function isValidOwnerPaymentProofUpdate() {
+      return isDocOwner() &&
+        uidNotModified() &&
+        resource.data.estado == 'Pendiente' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['comprobanteUrl']) &&
+        isValidUrl(request.resource.data.comprobanteUrl);
     }
 
     function isValidCotizacion(data) {
@@ -532,7 +550,8 @@ service cloud.firestore {
       allow create: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
         isValidCustomerOrder(request.resource.data);
       allow update: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
-        isValidOwnerOrderCancel();
+        isValidOwnerOrderCancel() ||
+        isValidOwnerPaymentProofUpdate();
       allow delete: if isAdmin();
     }
 
