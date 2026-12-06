@@ -160,7 +160,33 @@ function Store() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [showCart, setShowCart] = useState(false);
-  const [checkoutData, setCheckoutData] = useState({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' });
+  const [checkoutData, setCheckoutData] = useState(() => {
+    const defaults = { nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' };
+    try {
+      const saved = JSON.parse(localStorage.getItem('velas_checkout_profile') || 'null');
+      if (saved && typeof saved === 'object') {
+        return {
+          ...defaults,
+          nombre: saved.nombre || '',
+          telefono: saved.telefono || '',
+          direccion: saved.direccion || '',
+          ubicacion: saved.ubicacion === 'nacional' ? 'nacional' : 'bogota',
+          metodoPago: ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'].includes(saved.metodoPago) ? saved.metodoPago : 'Nequi',
+        };
+      }
+    } catch {
+      // ignore storage parse error
+    }
+    return defaults;
+  });
+  const [recentlyViewedIds, setRecentlyViewedIds] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('velas_recently_viewed') || '[]');
+      return Array.isArray(saved) ? saved.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
   const [paymentProofFile, setPaymentProofFile] = useState(null);
   const [uploadingProofOrderId, setUploadingProofOrderId] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -272,6 +298,19 @@ function Store() {
     document.title = selectedProduct?.nombre
       ? `${selectedProduct.nombre} | Velitas Vanesa`
       : 'Velitas Vanesa — Velas Aromáticas Artesanales';
+
+    if (selectedProduct?.id) {
+      const pid = String(selectedProduct.id);
+      setRecentlyViewedIds(prev => {
+        const next = [pid, ...prev.filter(id => id !== pid)].slice(0, 6);
+        try {
+          localStorage.setItem('velas_recently_viewed', JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
   }, [selectedProduct]);
 
   const [heroImages, setHeroImages] = useState([
@@ -518,8 +557,20 @@ function Store() {
           }
         })();
         const merged = Array.from(new Set([...remoteFavs, ...localSaved])).slice(0, 100);
+        const remoteProfile = userSnap.exists() && userSnap.data().checkoutProfile && typeof userSnap.data().checkoutProfile === 'object'
+          ? userSnap.data().checkoutProfile
+          : null;
         if (!cancelled) {
           setFavorites(merged);
+          if (remoteProfile) {
+            setCheckoutData(prev => ({
+              ...prev,
+              telefono: prev.telefono || remoteProfile.telefono || '',
+              direccion: prev.direccion || remoteProfile.direccion || '',
+              ubicacion: remoteProfile.ubicacion === 'nacional' ? 'nacional' : (prev.ubicacion || 'bogota'),
+              metodoPago: ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'].includes(remoteProfile.metodoPago) ? remoteProfile.metodoPago : prev.metodoPago,
+            }));
+          }
         }
         if (merged.length !== remoteFavs.length || !userSnap.exists()) {
           await setDoc(userRef, { favoritos: merged, updatedAt: new Date().toISOString() }, { merge: true });
@@ -1003,9 +1054,35 @@ function Store() {
         confirmButtonColor: '#f97316',
         confirmButtonText: 'Entendido'
       });
+      const savedCheckoutProfile = {
+        telefono: pedidoData.clienteTelefono,
+        direccion: pedidoData.clienteDireccion,
+        ubicacion: ubicacionFinal,
+        metodoPago: metodoPagoFinal,
+      };
+      try {
+        localStorage.setItem('velas_checkout_profile', JSON.stringify({
+          nombre: user ? '' : clienteNombre,
+          ...savedCheckoutProfile
+        }));
+      } catch {
+        // ignore
+      }
+      if (user) {
+        setDoc(
+          doc(db, "usuarios", user.uid),
+          { checkoutProfile: savedCheckoutProfile, updatedAt: new Date().toISOString() },
+          { merge: true }
+        ).catch(err => console.warn("No se pudo guardar perfil de envío:", err));
+      }
+
       setCart([]);
       setShowCart(false);
-      setCheckoutData({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' });
+      setCheckoutData(prev => ({
+        ...prev,
+        ...savedCheckoutProfile,
+        notaPedido: ''
+      }));
       setPaymentProofFile(null);
       setAppliedCoupon(null);
       setCouponInput('');
@@ -1073,6 +1150,61 @@ function Store() {
       Swal.fire('Error', error.message || 'No se pudo subir el comprobante.', 'error');
     } finally {
       setUploadingProofOrderId(null);
+    }
+  };
+
+  const handleReorder = (order) => {
+    if (storeConfig.vacationMode) {
+      Swal.fire('Tienda en pausa', 'No estamos recibiendo pedidos por el momento.', 'warning');
+      return;
+    }
+    const orderItems = Array.isArray(order.items) ? order.items : [];
+    let addedCount = 0;
+    const unavailable = [];
+
+    orderItems.forEach(item => {
+      const liveProd = getLiveProduct(item.id) || baseItems.find(p => p.nombre === item.nombre);
+      if (!liveProd || isOutOfStock(liveProd)) {
+        unavailable.push(item.nombre || 'Producto');
+        return;
+      }
+      const desiredQty = Math.max(1, parseInt(item.quantity || item.cantidad || 1, 10));
+      const allowedQty = isTrackedStock(liveProd) ? Math.min(desiredQty, liveProd.stock) : desiredQty;
+      if (allowedQty <= 0) {
+        unavailable.push(liveProd.nombre);
+        return;
+      }
+      const aromaChoice = item.aroma || (Array.isArray(liveProd.aromas) && liveProd.aromas[0]) || '';
+      const tamanoChoice = item.tamano || (Array.isArray(liveProd.tamanos) && liveProd.tamanos[0]) || '';
+      const itemKey = (aromaChoice || tamanoChoice)
+        ? `${liveProd.id}::${aromaChoice}::${tamanoChoice}`
+        : String(liveProd.id);
+
+      setCart(prev => {
+        const existing = prev.find(c => getCartItemKey(c) === itemKey);
+        if (existing) {
+          const nextQty = isTrackedStock(liveProd) ? Math.min(existing.quantity + allowedQty, liveProd.stock) : existing.quantity + allowedQty;
+          return prev.map(c => getCartItemKey(c) === itemKey ? { ...c, ...liveProd, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: nextQty } : c);
+        }
+        return [...prev, { ...liveProd, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: allowedQty }];
+      });
+      addedCount += 1;
+    });
+
+    setShowOrdersModal(false);
+    if (addedCount > 0) {
+      setShowCart(true);
+      Swal.fire({
+        icon: unavailable.length > 0 ? 'info' : 'success',
+        title: unavailable.length > 0 ? 'Productos disponibles agregados' : '¡Pedido cargado al carrito!',
+        text: unavailable.length > 0 ? `Algunos productos ya no están disponibles: ${unavailable.join(', ')}.` : undefined,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000
+      });
+    } else {
+      Swal.fire('Sin disponibilidad', 'Los productos de este pedido no están disponibles actualmente.', 'info');
     }
   };
 
@@ -1160,6 +1292,13 @@ function Store() {
   const favoriteProducts = useMemo(() => {
     return baseItems.filter(item => favorites.includes(String(item.id)));
   }, [baseItems, favorites]);
+
+  const recentlyViewedProducts = useMemo(() => {
+    return recentlyViewedIds
+      .map(id => baseItems.find(item => String(item.id) === String(id)))
+      .filter(Boolean)
+      .slice(0, 4);
+  }, [baseItems, recentlyViewedIds]);
 
   const categories = useMemo(() => {
     const uniqueCats = new Set(baseItems.map(item => item.categoria || 'Sin Categoría'));
@@ -1959,6 +2098,13 @@ function Store() {
                           Total: ${parseFloat(order.total).toLocaleString('es-CO')}
                         </div>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleReorder(order)}
+                            style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}
+                          >
+                            🔄 Volver a pedir
+                          </button>
                           {order.estado === 'Pendiente' && order.metodoPago !== 'Contra Entrega' && !isSafeHttpUrl(order.comprobanteUrl) && (
                             <label style={{ padding: '0.4rem 0.8rem', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', borderRadius: '6px', cursor: uploadingProofOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}>
                               {uploadingProofOrderId === order.id ? 'Subiendo...' : '🧾 Subir comprobante'}
@@ -2688,6 +2834,76 @@ function Store() {
               })}
             </motion.div>
           )}
+        </section>
+
+        {recentlyViewedProducts.length > 0 && (
+          <section style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
+            <h3 style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.25rem', textAlign: 'center' }}>
+              Vistos Recientemente
+            </h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+              {recentlyViewedProducts.map(item => (
+                <div
+                  key={item.id}
+                  onClick={() => openProductModal(item)}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.75rem', backgroundColor: 'white', border: '1px solid var(--border-color)', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}
+                >
+                  <img
+                    src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=120&sig=${item.id}`}
+                    alt={item.nombre}
+                    style={{ width: '58px', height: '58px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
+                  />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {item.nombre}
+                    </div>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--primary-color)', marginTop: '0.2rem' }}>
+                      ${parseFloat(item.precio).toLocaleString('es-CO')}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section id="faq-section" style={{ maxWidth: '820px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
+          <h2 style={{ fontSize: '2.1rem', fontFamily: 'serif', color: '#1f2937', textAlign: 'center', marginBottom: '0.5rem' }}>
+            Cuidado de tus Velas y Preguntas Frecuentes
+          </h2>
+          <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: '2rem', fontSize: '0.95rem' }}>
+            Consejos para aprovechar al máximo cada vela y respuestas rápidas sobre envíos y pagos.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {[
+              {
+                q: '🕯️ ¿Cómo hacer que mi vela de cera de soja dure más tiempo?',
+                a: 'En el primer encendido, deja que la cera se derrita por completo hasta los bordes del envase (aprox. 2 a 3 horas) para evitar el efecto túnel. Recorta la mecha a 5 mm antes de cada uso y evita corrientes de aire.'
+              },
+              {
+                q: '🚚 ¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
+                a: `En Bogotá y la Sabana el envío cuesta $${(Number(storeConfig.shippingBogota) || 7000).toLocaleString('es-CO')} y es GRATIS en compras desde $${(Number(storeConfig.shippingFreeThreshold) || 50000).toLocaleString('es-CO')}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`
+              },
+              {
+                q: '💳 ¿Qué métodos de pago aceptan?',
+                a: 'Aceptamos Nequi, Daviplata, Transferencia Bancaria / Bre-B y Contra Entrega en Bogotá y Sabana. Puedes adjuntar tu comprobante directamente al hacer el pedido o desde la sección "Mis Pedidos".'
+              },
+              {
+                q: '🎉 ¿Hacen velas personalizadas para bodas, cumpleaños o empresas?',
+                a: '¡Sí! Personalizamos aromas, colores y etiquetas desde 10 unidades. Usa el botón "Cotizar Evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
+              }
+            ].map((item, idx) => (
+              <details key={idx} style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
+                <summary style={{ fontWeight: 600, color: '#1f2937', cursor: 'pointer', listStyle: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>{item.q}</span>
+                  <span style={{ color: 'var(--primary-color)', fontWeight: 700, marginLeft: '0.5rem' }}>+</span>
+                </summary>
+                <p style={{ margin: '0.75rem 0 0 0', color: '#4b5563', fontSize: '0.92rem', lineHeight: 1.65 }}>
+                  {item.a}
+                </p>
+              </details>
+            ))}
+          </div>
         </section>
 
         <section id="nosotros-section" style={{ padding: '4rem 2rem', backgroundColor: '#f9fafb', textAlign: 'center', marginTop: '4rem' }}>

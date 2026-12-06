@@ -102,7 +102,12 @@ rules_version = '2';
 //   - message: map (required; non-admins strictly ['subject', 'html'] with bounded sizes)
 //
 // Collection: usuarios/{userId}
-//   - favoritos: list of strings (required, product IDs, 0..100 items)
+//   - favoritos: list of strings (optional, product IDs, 0..100 items)
+//   - checkoutProfile: map (optional, strictly ['telefono', 'direccion', 'ubicacion', 'metodoPago'])
+//       - telefono: string (optional, 0..40 chars)
+//       - direccion: string (optional, 0..300 chars)
+//       - ubicacion: string (optional, 'bogota' | 'nacional')
+//       - metodoPago: string (optional, 'Nequi' | 'Daviplata' | 'Transferencia' | 'Contra Entrega')
 //   - updatedAt: string (<= 64 chars) | timestamp (optional)
 //
 // ===============================================================
@@ -478,13 +483,24 @@ service cloud.firestore {
         (!('text' in data.message) || (data.message.text is string && data.message.text.size() >= 1 && data.message.text.size() <= 15000));
     }
 
-    function isValidUserFavorites(data) {
-      return hasOnlyAllowedFields(['favoritos', 'updatedAt']) &&
-        hasRequiredFields(['favoritos']) &&
-        data.favoritos is list &&
-        data.favoritos.size() <= 100 &&
-        (data.favoritos.size() == 0 ||
-          (data.favoritos[0] is string && data.favoritos[0].size() >= 1 && data.favoritos[0].size() <= 128)) &&
+    function isValidCheckoutProfile(profile) {
+      return profile is map &&
+        profile.keys().hasOnly(['telefono', 'direccion', 'ubicacion', 'metodoPago']) &&
+        isValidOptionalString(profile, 'telefono', 0, 40) &&
+        isValidOptionalString(profile, 'direccion', 0, 300) &&
+        (!('ubicacion' in profile) || profile.ubicacion in ['bogota', 'nacional']) &&
+        (!('metodoPago' in profile) || profile.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']);
+    }
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields(['favoritos', 'checkoutProfile', 'updatedAt']) &&
+        (!('favoritos' in data) || (
+          data.favoritos is list &&
+          data.favoritos.size() <= 100 &&
+          (data.favoritos.size() == 0 ||
+            (data.favoritos[0] is string && data.favoritos[0].size() >= 1 && data.favoritos[0].size() <= 128))
+        )) &&
+        (!('checkoutProfile' in data) || isValidCheckoutProfile(data.checkoutProfile)) &&
         (!('updatedAt' in data) ||
           data.updatedAt is timestamp ||
           (data.updatedAt is string && data.updatedAt.size() <= 64));
@@ -578,11 +594,11 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Per-user wishlist / favorites (strictly private to each authenticated owner)
+    // Per-user private profile: wishlist & saved checkout info (contains PII; owner-only)
     match /usuarios/{userId} {
       allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidUserFavorites(request.resource.data);
-      allow update: if isOwner(userId) && isValidUserFavorites(request.resource.data);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data);
       allow delete: if isOwner(userId);
     }
 
