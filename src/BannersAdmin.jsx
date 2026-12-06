@@ -168,7 +168,7 @@ export default function BannersAdmin() {
         <h1>Banners de la Tienda</h1>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '1.5rem' }}>
         <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', alignSelf: 'start' }}>
           <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Añadir Nuevo Banner</h3>
           <form onSubmit={handleAddBanner} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -260,7 +260,7 @@ export default function BannersAdmin() {
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {banners.map((banner, index) => (
-                <div key={banner.id} style={{ display: 'flex', gap: '1rem', alignItems: 'center', padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', border: '1px solid #f3f4f6' }}>
+                <div key={banner.id} style={{ display: 'flex', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap', padding: '0.85rem', backgroundColor: '#f9fafb', borderRadius: '8px', border: '1px solid #f3f4f6' }}>
                   <div style={{ width: '100px', height: '50px', backgroundColor: '#e5e7eb', borderRadius: '6px', overflow: 'hidden', flexShrink: 0 }}>
                     <img src={banner.url} alt={`Banner ${index + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>

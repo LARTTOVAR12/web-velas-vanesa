@@ -115,7 +115,7 @@ export default function ReviewsAdmin({ productos = [] }) {
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           placeholder="Buscar por cliente, comentario o vela..."
-          style={{ flex: '1 1 260px', padding: '0.65rem 1rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
+          style={{ flex: '1 1 220px', minWidth: 0, padding: '0.65rem 1rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
         />
         <select
           value={ratingFilter}

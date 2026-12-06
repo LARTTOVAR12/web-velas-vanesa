@@ -224,7 +224,7 @@ export default function CotizacionesAdmin() {
         <h1>Cotizaciones para Eventos</h1>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selectedCotizacion ? '2fr 1.5fr' : '1fr', gap: '2rem', alignItems: 'start' }}>
+      <div className={`admin-split-grid ${selectedCotizacion ? 'has-detail' : ''}`}>
         
         {/* TABLA DE COTIZACIONES */}
         <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
@@ -310,7 +310,7 @@ export default function CotizacionesAdmin() {
 
         {/* DETALLE DE COTIZACION */}
         {selectedCotizacion && (
-          <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', position: 'sticky', top: '2rem' }}>
+          <div className="admin-detail-panel" style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', paddingBottom: '1rem', borderBottom: '1px solid #e5e7eb' }}>
               <h3 style={{ margin: 0, color: '#374151' }}>Detalle de Solicitud</h3>
               <button onClick={() => setSelectedCotizacion(null)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#9ca3af' }}>&times;</button>

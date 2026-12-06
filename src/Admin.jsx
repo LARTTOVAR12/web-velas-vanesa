@@ -572,6 +572,17 @@ function Admin() {
     setSelectedOrder(null);
   };
 
+  useEffect(() => {
+    if (!isModalOpen && !isOrderModalOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (isOrderModalOpen) handleCloseOrderModal();
+      else if (isModalOpen) handleCloseModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen, isOrderModalOpen]);
+
   const generateInvoicePDF = async (order) => {
     const [{ jsPDF }, { default: autoTable }] = await Promise.all([
       import('jspdf'),
@@ -1213,22 +1224,22 @@ function Admin() {
 
   if (!isAdminUser) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', padding: '2rem' }}>
-        <div style={{ backgroundColor: 'white', padding: '2.5rem', borderRadius: '16px', boxShadow: '0 10px 25px rgba(0,0,0,0.08)', maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-          <img src="/logo.jpg" alt="Velitas Admin" style={{ height: '56px', width: 'auto', marginBottom: '1rem' }} />
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', padding: '1rem' }}>
+        <div style={{ backgroundColor: 'white', padding: '2rem 1.5rem', borderRadius: '16px', boxShadow: '0 10px 25px rgba(0,0,0,0.08)', maxWidth: '420px', width: '100%', textAlign: 'center' }}>
+          <img src="/logo.jpg" alt="Velitas Admin" style={{ height: '56px', width: 'auto', marginBottom: '1rem', borderRadius: '10px' }} />
           <h2 style={{ margin: '0 0 0.75rem 0', color: '#1f2937' }}>Panel de Administración</h2>
-          <p style={{ color: '#6b7280', marginBottom: '1.5rem', lineHeight: 1.5 }}>
+          <p style={{ color: '#51443b', marginBottom: '1.5rem', lineHeight: 1.5, fontSize: '0.95rem' }}>
             {user
               ? `La cuenta ${user.email} no tiene permisos de administrador.`
               : 'Inicia sesión con una cuenta de administrador para acceder a este panel.'}
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {!user ? (
-              <button onClick={handleAdminLogin} className="btn-primary" style={{ justifyContent: 'center', width: '100%' }}>
+              <button type="button" onClick={handleAdminLogin} className="btn-primary" style={{ justifyContent: 'center', width: '100%' }}>
                 Iniciar sesión con Google
               </button>
             ) : (
-              <button onClick={handleAdminLogout} className="btn-secondary" style={{ justifyContent: 'center', width: '100%' }}>
+              <button type="button" onClick={handleAdminLogout} className="btn-secondary" style={{ justifyContent: 'center', width: '100%' }}>
                 Cambiar de cuenta
               </button>
             )}
@@ -1243,24 +1254,30 @@ function Admin() {
 
   return (
     <div className="admin-layout">
-      {/* Sidebar minimalista */}
+      {/* Sidebar minimalista (responsive en móvil) */}
       <aside className="admin-sidebar">
-        <div className="sidebar-header" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <img src="/logo.jpg" alt="Velitas Admin" style={{ height: '32px', width: 'auto', borderRadius: 0, objectFit: 'contain' }} className="sidebar-logo" />
-          <h2 style={{ fontSize: '1.8rem', fontWeight: 'bold', margin: 0 }}>Velitas Admin</h2>
+        <div className="sidebar-top-row">
+          <div className="sidebar-header">
+            <img src="/logo.jpg" alt="Velitas Admin" className="sidebar-logo" />
+            <h2>Velitas Admin</h2>
+          </div>
+          <div className="sidebar-mobile-actions">
+            <a href="/" className="sidebar-mobile-btn">Tienda</a>
+            <button type="button" onClick={handleAdminLogout} className="sidebar-mobile-btn logout">Salir</button>
+          </div>
         </div>
-        <nav className="sidebar-nav">
-          <a href="#" className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('dashboard'); }}><ChartIcon /> Dashboard</a>
-          <a href="#" className={`nav-item ${activeTab === 'productos' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('productos'); }}><PackageIcon /> Productos</a>
-          <a href="#" className={`nav-item ${activeTab === 'pedidos' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('pedidos'); }}><ShoppingBagIcon /> Pedidos</a>
-          <a href="#" className={`nav-item ${activeTab === 'clientes' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('clientes'); }}><UsersIcon /> Clientes</a>
-          <a href="#" className={`nav-item ${activeTab === 'cupones' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('cupones'); }}><TagIcon /> Cupones de Descuento</a>
-          <a href="#" className={`nav-item ${activeTab === 'banners' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('banners'); }}><ImageIcon /> Banners Web</a>
-          <a href="#" className={`nav-item ${activeTab === 'resenas' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('resenas'); }}><StarNavIcon /> Reseñas</a>
-          <a href="#" className={`nav-item ${activeTab === 'cotizaciones' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('cotizaciones'); }}><ClipboardListIcon /> Cotizaciones Eventos</a>
-          <a href="#" className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('settings'); }}><SettingsIcon /> Ajustes de Tienda</a>
+        <nav className="sidebar-nav" aria-label="Navegación de administración">
+          <button type="button" className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => setActiveTab('dashboard')}><ChartIcon /><span>Dashboard</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'productos' ? 'active' : ''}`} onClick={() => setActiveTab('productos')}><PackageIcon /><span>Productos</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'pedidos' ? 'active' : ''}`} onClick={() => setActiveTab('pedidos')}><ShoppingBagIcon /><span>Pedidos</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'clientes' ? 'active' : ''}`} onClick={() => setActiveTab('clientes')}><UsersIcon /><span>Clientes</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'cupones' ? 'active' : ''}`} onClick={() => setActiveTab('cupones')}><TagIcon /><span>Cupones</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'banners' ? 'active' : ''}`} onClick={() => setActiveTab('banners')}><ImageIcon /><span>Banners</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'resenas' ? 'active' : ''}`} onClick={() => setActiveTab('resenas')}><StarNavIcon /><span>Reseñas</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'cotizaciones' ? 'active' : ''}`} onClick={() => setActiveTab('cotizaciones')}><ClipboardListIcon /><span>Cotizaciones{pendingQuotesCount > 0 ? ` (${pendingQuotesCount})` : ''}</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')}><SettingsIcon /><span>Ajustes</span></button>
         </nav>
-        <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid #e5e7eb', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div className="sidebar-footer">
           <a href="/" className="nav-item" style={{ fontSize: '0.9rem' }}>← Ver Tienda</a>
           <button type="button" onClick={handleAdminLogout} className="nav-item" style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', color: '#dc2626', fontSize: '0.9rem' }}>
             Cerrar Sesión
@@ -1303,7 +1320,7 @@ function Admin() {
               </div>
             </div>
             
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
+            <div className="admin-kpi-grid">
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
                 <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Ingresos Totales</h3>
                 <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#1f2937', margin: 0 }}>${dashboardStats.totalRevenue.toLocaleString('es-CO')}</p>
@@ -1335,18 +1352,18 @@ function Admin() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '2rem' }}>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ marginBottom: '1.5rem', color: '#374151' }}>Ventas por Mes</h3>
-                <div style={{ height: 300 }}>
+            <div className="admin-charts-grid">
+              <div className="admin-chart-card">
+                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Ventas por Mes</h3>
+                <div style={{ height: 280 }}>
                   {dashboardStats.monthlyData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={dashboardStats.monthlyData}>
+                      <LineChart data={dashboardStats.monthlyData} margin={{ top: 5, right: 12, left: 0, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
                         <XAxis dataKey="name" />
-                        <YAxis tickFormatter={(value) => `$${value/1000}k`} />
+                        <YAxis tickFormatter={(value) => `$${value/1000}k`} width={52} />
                         <RechartsTooltip formatter={(value) => `$${value.toLocaleString('es-CO')}`} />
-                        <Line type="monotone" dataKey="Ventas" stroke="#f97316" strokeWidth={3} activeDot={{ r: 8 }} />
+                        <Line type="monotone" dataKey="Ventas" stroke="#9a6234" strokeWidth={3} activeDot={{ r: 7 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   ) : (
@@ -1355,17 +1372,17 @@ function Admin() {
                 </div>
               </div>
 
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ marginBottom: '1.5rem', color: '#374151' }}>Top Velas Más Vendidas</h3>
-                <div style={{ height: 300 }}>
+              <div className="admin-chart-card">
+                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Top Velas Más Vendidas</h3>
+                <div style={{ height: 280 }}>
                   {dashboardStats.topProductsData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dashboardStats.topProductsData} layout="vertical" margin={{ left: 50 }}>
+                      <BarChart data={dashboardStats.topProductsData} layout="vertical" margin={{ left: 8, right: 12 }}>
                         <CartesianGrid strokeDasharray="3 3" horizontal={false} />
                         <XAxis type="number" />
-                        <YAxis dataKey="name" type="category" width={100} />
+                        <YAxis dataKey="name" type="category" width={88} tick={{ fontSize: 12 }} />
                         <RechartsTooltip />
-                        <Bar dataKey="Cantidad" fill="#f97316" radius={[0, 4, 4, 0]}>
+                        <Bar dataKey="Cantidad" fill="#9a6234" radius={[0, 4, 4, 0]}>
                           {dashboardStats.topProductsData.map((entry, index) => (
                             <Cell key={`cell-${index}`} fill={dashboardStats.COLORS[index % dashboardStats.COLORS.length]} />
                           ))}
@@ -1378,9 +1395,9 @@ function Admin() {
                 </div>
               </div>
 
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ marginBottom: '1.5rem', color: '#374151' }}>Envíos por Ubicación</h3>
-                <div style={{ height: 300 }}>
+              <div className="admin-chart-card">
+                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Envíos por Ubicación</h3>
+                <div style={{ height: 280 }}>
                   {dashboardStats.locationData.some(d => d.value > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -1389,7 +1406,7 @@ function Admin() {
                           cx="50%"
                           cy="50%"
                           labelLine={false}
-                          outerRadius={100}
+                          outerRadius={88}
                           fill="#8884d8"
                           dataKey="value"
                           label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
@@ -1507,13 +1524,13 @@ function Admin() {
                                 onClick={() => handleQuickStockChange(prod, -1)}
                                 disabled={prod.stock <= 0}
                                 aria-label={`Disminuir stock de ${prod.nombre}`}
-                                style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid #d1d5db', background: 'white', cursor: prod.stock <= 0 ? 'not-allowed' : 'pointer', opacity: prod.stock <= 0 ? 0.4 : 1, fontWeight: 'bold' }}
+                                style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #d1d5db', background: 'white', cursor: prod.stock <= 0 ? 'not-allowed' : 'pointer', opacity: prod.stock <= 0 ? 0.4 : 1, fontWeight: 'bold' }}
                               >
                                 -
                               </button>
                               <span
                                 style={{
-                                  padding: '0.2rem 0.55rem',
+                                  padding: '0.25rem 0.55rem',
                                   borderRadius: '999px',
                                   fontSize: '0.8rem',
                                   fontWeight: 'bold',
@@ -1529,7 +1546,7 @@ function Admin() {
                                 type="button"
                                 onClick={() => handleQuickStockChange(prod, 1)}
                                 aria-label={`Aumentar stock de ${prod.nombre}`}
-                                style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid #d1d5db', background: 'white', cursor: 'pointer', fontWeight: 'bold' }}
+                                style={{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid #d1d5db', background: 'white', cursor: 'pointer', fontWeight: 'bold' }}
                               >
                                 +
                               </button>
@@ -1644,7 +1661,7 @@ function Admin() {
                         <div className="prod-name">{pedido.clienteNombre || 'Cliente anónimo'}</div>
                         <div className="prod-desc">{pedido.clienteEmail || ''}</div>
                       </td>
-                      <td>{pedido.fecha ? new Date(pedido.fecha.toDate ? pedido.fecha.toDate() : pedido.fecha).toLocaleDateString() : '-'}</td>
+                      <td>{toDateSafe(pedido.fecha)?.toLocaleDateString('es-CO') || '-'}</td>
                       <td><div className="prod-price">${Number(pedido.total || 0).toLocaleString('es-CO')}</div></td>
                       <td>
                         <span 
@@ -1737,7 +1754,7 @@ function Admin() {
                         </span>
                       </td>
                       <td>
-                        {cliente.ultimoPedido ? new Date(cliente.ultimoPedido.seconds ? cliente.ultimoPedido.seconds * 1000 : cliente.ultimoPedido).toLocaleDateString() : '-'}
+                        {toDateSafe(cliente.ultimoPedido)?.toLocaleDateString('es-CO') || '-'}
                       </td>
                     </tr>
                   ))}
@@ -1763,11 +1780,11 @@ function Admin() {
 
       {/* Modal para Crear/Editar */}
       {isModalOpen && (
-        <div className="modal-overlay">
-          <div className="modal-content">
+        <div className="modal-overlay" onClick={handleCloseModal}>
+          <div className="modal-content" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>{editingId ? 'Editar Vela' : 'Nueva Vela'}</h2>
-              <button className="btn-close" onClick={handleCloseModal}>
+              <button type="button" className="btn-close" aria-label="Cerrar modal de producto" onClick={handleCloseModal}>
                 <CloseIcon />
               </button>
             </div>
@@ -2015,129 +2032,139 @@ function Admin() {
       )}
       {/* Modal para Detalles del Pedido */}
       {isOrderModalOpen && selectedOrder && (
-        <div className="modal-overlay">
-          <div className="modal-content">
+        <div
+          className="modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Detalles del pedido ${selectedOrder.id.slice(0, 6)}`}
+          onClick={handleCloseOrderModal}
+        >
+          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Detalles del Pedido #{selectedOrder.id.slice(0,6)}</h2>
-              <button className="btn-close" onClick={handleCloseOrderModal}>
+              <button type="button" className="btn-close" onClick={handleCloseOrderModal} aria-label="Cerrar detalles del pedido">
                 <CloseIcon />
               </button>
             </div>
-            
-            <div className="order-details-body" style={{ padding: '1.5rem' }}>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Información del Cliente</h3>
-                <p style={{ margin: '0.25rem 0' }}><strong>Nombre:</strong> {selectedOrder.clienteNombre || 'N/A'}</p>
-                <p style={{ margin: '0.25rem 0' }}><strong>Email:</strong> {selectedOrder.clienteEmail || 'N/A'}</p>
-                <p style={{ margin: '0.25rem 0' }}><strong>Teléfono:</strong> {selectedOrder.clienteTelefono || 'N/A'}</p>
-                <p style={{ margin: '0.25rem 0' }}>
-                  <strong>Dirección:</strong> {selectedOrder.clienteDireccion || 'N/A'}
-                  <span style={{ 
-                    marginLeft: '10px', 
-                    padding: '3px 8px', 
-                    borderRadius: '4px', 
-                    fontSize: '0.75rem', 
-                    fontWeight: 'bold', 
-                    background: isLocalBogotaOrder(selectedOrder) ? '#dcfce7' : '#e0e7ff', 
-                    color: isLocalBogotaOrder(selectedOrder) ? '#166534' : '#3730a3' 
-                  }}>
-                    {isLocalBogotaOrder(selectedOrder) ? 'Local (Bogotá)' : 'Envío Nacional'}
-                  </span>
-                </p>
-              </div>
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Detalles de la Compra</h3>
-                <p style={{ margin: '0.25rem 0' }}><strong>Fecha:</strong> {toDateSafe(selectedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}</p>
-                <p style={{ margin: '0.25rem 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <strong>Estado en ERP:</strong> 
-                  <span className={`status-badge status-${(selectedOrder.estado || 'Pendiente').toLowerCase()}`} style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
-                    {selectedOrder.estado || 'Pendiente'}
-                  </span>
-                </p>
-                {selectedOrder.metodoPago && (
-                  <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>
-                )}
-                {(selectedOrder.notaPedido || selectedOrder.notas) && (
-                  <div style={{ margin: '0.6rem 0', padding: '0.75rem', backgroundColor: '#fff7ed', borderLeft: '4px solid #f97316', borderRadius: '6px', fontSize: '0.9rem', color: '#9a3412' }}>
-                    <strong>🎁 Nota / Dedicatoria:</strong> {selectedOrder.notaPedido || selectedOrder.notas}
-                  </div>
-                )}
-                {isSafeHttpUrl(selectedOrder.comprobanteUrl) && (
-                  <div style={{ margin: '0.75rem 0', padding: '0.75rem', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px' }}>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#047857', marginBottom: '0.5rem' }}>
-                      🧾 Comprobante de Pago Adjunto
+
+            <div style={{ overflowY: 'auto', flex: 1 }}>
+              <div className="order-details-body" style={{ padding: '1.25rem 1.5rem' }}>
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Información del Cliente</h3>
+                  <p style={{ margin: '0.25rem 0', wordBreak: 'break-word' }}><strong>Nombre:</strong> {selectedOrder.clienteNombre || 'N/A'}</p>
+                  <p style={{ margin: '0.25rem 0', wordBreak: 'break-word' }}><strong>Email:</strong> {selectedOrder.clienteEmail || 'N/A'}</p>
+                  <p style={{ margin: '0.25rem 0' }}><strong>Teléfono:</strong> {selectedOrder.clienteTelefono || 'N/A'}</p>
+                  <p style={{ margin: '0.25rem 0', wordBreak: 'break-word' }}>
+                    <strong>Dirección:</strong> {selectedOrder.clienteDireccion || 'N/A'}
+                    <span style={{ 
+                      marginLeft: '8px',
+                      marginTop: '4px',
+                      display: 'inline-block',
+                      padding: '3px 8px', 
+                      borderRadius: '4px', 
+                      fontSize: '0.75rem', 
+                      fontWeight: 'bold', 
+                      background: isLocalBogotaOrder(selectedOrder) ? '#dcfce7' : '#e0e7ff', 
+                      color: isLocalBogotaOrder(selectedOrder) ? '#166534' : '#3730a3' 
+                    }}>
+                      {isLocalBogotaOrder(selectedOrder) ? 'Local (Bogotá)' : 'Envío Nacional'}
+                    </span>
+                  </p>
+                </div>
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Detalles de la Compra</h3>
+                  <p style={{ margin: '0.25rem 0' }}><strong>Fecha:</strong> {toDateSafe(selectedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}</p>
+                  <p style={{ margin: '0.25rem 0', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong>Estado en ERP:</strong> 
+                    <span className={`status-badge status-${(selectedOrder.estado || 'Pendiente').toLowerCase()}`} style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
+                      {selectedOrder.estado || 'Pendiente'}
+                    </span>
+                  </p>
+                  {selectedOrder.metodoPago && (
+                    <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>
+                  )}
+                  {(selectedOrder.notaPedido || selectedOrder.notas) && (
+                    <div style={{ margin: '0.6rem 0', padding: '0.75rem', backgroundColor: '#fff7ed', borderLeft: '4px solid #f97316', borderRadius: '6px', fontSize: '0.9rem', color: '#9a3412', wordBreak: 'break-word' }}>
+                      <strong>🎁 Nota / Dedicatoria:</strong> {selectedOrder.notaPedido || selectedOrder.notas}
                     </div>
-                    <a href={selectedOrder.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block' }}>
-                      <img
-                        src={selectedOrder.comprobanteUrl}
-                        alt="Comprobante de pago"
-                        style={{ maxWidth: '180px', maxHeight: '180px', borderRadius: '6px', border: '1px solid #d1d5db', objectFit: 'cover', display: 'block' }}
-                      />
-                    </a>
-                  </div>
-                )}
-                <p style={{ margin: '0.25rem 0' }}><strong>Total:</strong> ${Number(selectedOrder.total || 0).toLocaleString('es-CO')}</p>
-              </div>
-              <div>
-                <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Artículos</h3>
-                <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                  {(Array.isArray(selectedOrder.items) ? selectedOrder.items : []).filter(item => item && typeof item === 'object').map((item, idx) => (
-                    <li key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid #eee' }}>
-                      <div>
-                        <strong>{item.nombre || 'Producto'}</strong> (x{item.cantidad || item.quantity || 1})
+                  )}
+                  {isSafeHttpUrl(selectedOrder.comprobanteUrl) && (
+                    <div style={{ margin: '0.75rem 0', padding: '0.75rem', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px' }}>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#047857', marginBottom: '0.5rem' }}>
+                        🧾 Comprobante de Pago Adjunto
                       </div>
-                      <div style={{ fontWeight: '500' }}>${Math.round(Number(item.precio || 0) * (item.cantidad || item.quantity || 1)).toLocaleString('es-CO')}</div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-            {/* Campos adicionales de Envío */}
-            {!isLocalBogotaOrder(selectedOrder) && (
-              <div style={{ padding: '0 1.5rem 1.5rem 1.5rem' }}>
-                <div style={{ background: '#f9f9f9', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #3730a3' }}>
-                  <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', fontWeight: 'bold', color: '#3730a3' }}>Datos de Envío Nacional</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      <input 
-                        type="text" 
-                        placeholder="Transportadora (ej. Interrapidisimo)" 
-                        value={selectedOrder.transportadora || ''}
-                        onChange={(e) => setSelectedOrder({...selectedOrder, transportadora: e.target.value})}
-                        style={{ flex: 1, padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', fontSize: '0.9rem' }}
-                      />
-                      <input 
-                        type="text" 
-                        placeholder="Número de Guía" 
-                        value={selectedOrder.guiaEnvio ?? selectedOrder.guia ?? ''}
-                        onChange={(e) => setSelectedOrder({...selectedOrder, guiaEnvio: e.target.value, guia: ''})}
-                        style={{ flex: 1, padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', fontSize: '0.9rem' }}
-                      />
+                      <a href={selectedOrder.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block' }}>
+                        <img
+                          src={selectedOrder.comprobanteUrl}
+                          alt="Comprobante de pago"
+                          style={{ maxWidth: '180px', maxHeight: '180px', borderRadius: '6px', border: '1px solid #d1d5db', objectFit: 'cover', display: 'block' }}
+                        />
+                      </a>
                     </div>
-                    <input 
-                      type="url" 
-                      placeholder="Link de rastreo (ej. https://rastreo.interrapidisimo.com...)" 
-                      value={selectedOrder.linkRastreo || ''}
-                      onChange={(e) => setSelectedOrder({...selectedOrder, linkRastreo: e.target.value})}
-                      style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', fontSize: '0.9rem', boxSizing: 'border-box' }}
-                    />
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>Guarda los datos aquí o antes de pasar el pedido a "Enviado".</p>
-                      <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={savingShippingInfo}
-                        onClick={handleSaveShippingInfo}
-                        style={{ fontSize: '0.82rem', padding: '0.4rem 0.85rem' }}
-                      >
-                        {savingShippingInfo ? 'Guardando...' : 'Guardar datos de envío'}
-                      </button>
+                  )}
+                  <p style={{ margin: '0.25rem 0' }}><strong>Total:</strong> ${Number(selectedOrder.total || 0).toLocaleString('es-CO')}</p>
+                </div>
+                <div>
+                  <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Artículos</h3>
+                  <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+                    {(Array.isArray(selectedOrder.items) ? selectedOrder.items : []).filter(item => item && typeof item === 'object').map((item, idx) => (
+                      <li key={idx} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', padding: '0.5rem 0', borderBottom: '1px solid #eee' }}>
+                        <div style={{ minWidth: 0, wordBreak: 'break-word' }}>
+                          <strong>{item.nombre || 'Producto'}</strong> (x{item.cantidad || item.quantity || 1})
+                        </div>
+                        <div style={{ fontWeight: '500', whiteSpace: 'nowrap' }}>${Math.round(Number(item.precio || 0) * (item.cantidad || item.quantity || 1)).toLocaleString('es-CO')}</div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+              {/* Campos adicionales de Envío */}
+              {!isLocalBogotaOrder(selectedOrder) && (
+                <div style={{ padding: '0 1.5rem 1.5rem 1.5rem' }}>
+                  <div style={{ background: '#f9f9f9', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #3730a3' }}>
+                    <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', fontWeight: 'bold', color: '#3730a3' }}>Datos de Envío Nacional</h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div className="form-row" style={{ gap: '10px' }}>
+                        <input 
+                          type="text" 
+                          placeholder="Transportadora (ej. Interrapidisimo)" 
+                          value={selectedOrder.transportadora || ''}
+                          onChange={(e) => setSelectedOrder({...selectedOrder, transportadora: e.target.value})}
+                          style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '6px', border: '1px solid #ccc', fontSize: '0.9rem' }}
+                        />
+                        <input 
+                          type="text" 
+                          placeholder="Número de Guía" 
+                          value={selectedOrder.guiaEnvio ?? selectedOrder.guia ?? ''}
+                          onChange={(e) => setSelectedOrder({...selectedOrder, guiaEnvio: e.target.value, guia: ''})}
+                          style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '6px', border: '1px solid #ccc', fontSize: '0.9rem' }}
+                        />
+                      </div>
+                      <input 
+                        type="url" 
+                        placeholder="Link de rastreo (ej. https://rastreo.interrapidisimo.com...)" 
+                        value={selectedOrder.linkRastreo || ''}
+                        onChange={(e) => setSelectedOrder({...selectedOrder, linkRastreo: e.target.value})}
+                        style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '6px', border: '1px solid #ccc', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                      />
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                        <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>Guarda los datos aquí o antes de pasar el pedido a "Enviado".</p>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={savingShippingInfo}
+                          onClick={handleSaveShippingInfo}
+                          style={{ fontSize: '0.82rem', padding: '0.45rem 0.85rem' }}
+                        >
+                          {savingShippingInfo ? 'Guardando...' : 'Guardar datos de envío'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
-            <div className="modal-actions" style={{ padding: '1rem 1.5rem', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              )}
+            </div>
+            <div className="modal-actions" style={{ padding: '1rem 1.5rem', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <label style={{ fontWeight: 'bold', fontSize: '0.9rem', color: '#4b5563', whiteSpace: 'nowrap' }}>Cambiar estado:</label>
                 <CustomStatusDropdown 
