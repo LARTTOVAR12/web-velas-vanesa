@@ -23,6 +23,7 @@ import LoginModal from './components/LoginModal';
 import FavoritesDrawer from './components/FavoritesDrawer';
 import OrdersModal from './components/OrdersModal';
 import TrackOrderModal from './components/TrackOrderModal';
+import LegalModal from './components/LegalModal';
 import {
   escapeHtml,
   parseFiniteNumber,
@@ -35,6 +36,9 @@ import {
   isOutOfStock,
   hasProductVariants,
   getCartItemKey,
+  getProductVariantPrice,
+  getProductPriceBounds,
+  getVolumeDiscountInfo,
   getCompareAtPrice,
   getPromoBadgeLabel,
   getProductGallery,
@@ -42,6 +46,15 @@ import {
   PLACEHOLDER_PRODUCTS,
   updateDocumentSeo
 } from './utils/storeHelpers';
+import {
+  initAnalytics,
+  trackViewItem,
+  trackAddToCart,
+  trackBeginCheckout,
+  trackPurchase,
+  trackLead
+} from './utils/analytics';
+import { updateStoreJsonLd, updateProductJsonLd } from './utils/seo';
 
 function Store() {
   const [productos, setProductos] = useState([]);
@@ -258,8 +271,21 @@ function Store() {
     shippingFreeThreshold: 50000,
     nequiNumber: '',
     daviplataNumber: '',
-    bankAccountInfo: ''
+    bankAccountInfo: '',
+    specialNoticeEnabled: false,
+    specialNoticeText: '',
+    specialNoticeType: 'info',
+    volumeDiscountEnabled: false,
+    volumeTiers: [],
+    gaMeasurementId: '',
+    metaPixelId: ''
   });
+
+  const [legalModalSection, setLegalModalSection] = useState(null);
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  const [restockForm, setRestockForm] = useState({ nombre: '', contacto: '' });
+  const [submittingRestock, setSubmittingRestock] = useState(false);
+  const [restockSentProductId, setRestockSentProductId] = useState(null);
   
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -331,9 +357,23 @@ function Store() {
 
   useEffect(() => {
     setSelectedGalleryIndex(0);
-    setSelectedAroma(Array.isArray(selectedProduct?.aromas) && selectedProduct.aromas.length > 0 ? selectedProduct.aromas[0] : '');
-    setSelectedTamano(Array.isArray(selectedProduct?.tamanos) && selectedProduct.tamanos.length > 0 ? selectedProduct.tamanos[0] : '');
+    const initialAroma = Array.isArray(selectedProduct?.aromas) && selectedProduct.aromas.length > 0 ? selectedProduct.aromas[0] : '';
+    const initialTamano = Array.isArray(selectedProduct?.tamanos) && selectedProduct.tamanos.length > 0 ? selectedProduct.tamanos[0] : '';
+    setSelectedAroma(initialAroma);
+    setSelectedTamano(initialTamano);
+    setRestockSentProductId(null);
     updateDocumentSeo(selectedProduct);
+
+    if (selectedProduct && selectedProductId) {
+      const summary = reviewsSummary[selectedProductId];
+      updateProductJsonLd(
+        selectedProduct,
+        summary ? { avg: summary.average, count: summary.count } : null
+      );
+      trackViewItem(selectedProduct, getProductVariantPrice(selectedProduct, initialTamano));
+    } else {
+      updateProductJsonLd(null);
+    }
 
     if (selectedProductId) {
       setRecentlyViewedIds(prev => {
@@ -360,10 +400,15 @@ function Store() {
     return map;
   }, [productos]);
 
+  const cartTotalUnits = useMemo(
+    () => cart.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0),
+    [cart]
+  );
+
   const cartSubtotal = useMemo(() => {
     return Math.round(cart.reduce((sum, item) => {
       const live = productsById.get(String(item.id));
-      const unitPrice = parseFiniteNumber(live?.precio, parseFiniteNumber(item.precio, 0));
+      const unitPrice = getProductVariantPrice(live || item, item.selectedTamano);
       return sum + Math.max(0, unitPrice) * (Number(item.quantity) || 0);
     }, 0));
   }, [cart, productsById]);
@@ -378,7 +423,12 @@ function Store() {
     return Math.max(0, Math.round(baseShipping));
   }, [cartSubtotal, checkoutData.ubicacion, storeConfig]);
 
-  const discountAmount = useMemo(() => {
+  const volumeDiscountInfo = useMemo(
+    () => getVolumeDiscountInfo(cartTotalUnits, cartSubtotal, storeConfig),
+    [cartTotalUnits, cartSubtotal, storeConfig]
+  );
+
+  const couponDiscountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
     const minPurchase = parseFiniteNumber(appliedCoupon.minPurchase, 0);
     if (minPurchase > 0 && cartSubtotal < minPurchase) {
@@ -395,8 +445,55 @@ function Store() {
     return Math.max(0, Math.min(discount, cartSubtotal));
   }, [cartSubtotal, appliedCoupon]);
 
+  const discountAmount = Math.min(cartSubtotal, volumeDiscountInfo.discountAmount + couponDiscountAmount);
   const cartTotal = Math.max(0, Math.round(cartSubtotal + cartShipping - discountAmount));
   const whatsappClean = normalizeWhatsAppNumber(storeConfig.whatsappNumber);
+
+  const faqItems = useMemo(() => {
+    const shipCost = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
+    const freeAt = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000)));
+    const bogotaCopy = shipCost === 0
+      ? 'En Bogotá y la Sabana el envío es GRATIS'
+      : (freeAt > 0
+        ? `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)} y es GRATIS en compras desde $${formatCOP(freeAt)}`
+        : `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)}`);
+    return [
+      {
+        q: '🕯️ ¿Cómo hacer que mi vela de cera de soja dure más tiempo?',
+        a: 'En el primer encendido, deja que la cera se derrita por completo hasta los bordes del envase (aprox. 2 a 3 horas) para evitar el efecto túnel. Recorta la mecha a 5 mm antes de cada uso y evita corrientes de aire.'
+      },
+      {
+        q: '🚚 ¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
+        a: `${bogotaCopy}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`
+      },
+      {
+        q: '💳 ¿Qué métodos de pago aceptan?',
+        a: 'Aceptamos Nequi, Daviplata, Transferencia Bancaria / Bre-B y Contra Entrega en Bogotá y Sabana. Puedes adjuntar tu comprobante directamente al hacer el pedido o desde la sección "Mis Pedidos".'
+      },
+      {
+        q: '🎉 ¿Hacen velas personalizadas para bodas, cumpleaños o empresas?',
+        a: '¡Sí! Personalizamos aromas, colores y etiquetas desde 10 unidades. Usa el botón "Cotizar Evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
+      }
+    ];
+  }, [storeConfig.shippingBogota, storeConfig.shippingFreeThreshold]);
+
+  useEffect(() => {
+    initAnalytics({
+      gaMeasurementId: storeConfig.gaMeasurementId,
+      metaPixelId: storeConfig.metaPixelId
+    });
+  }, [storeConfig.gaMeasurementId, storeConfig.metaPixelId]);
+
+  useEffect(() => {
+    updateStoreJsonLd({ storeSettings: storeConfig, faqItems });
+  }, [storeConfig, faqItems]);
+
+  useEffect(() => {
+    if (showCart && cart.length > 0) {
+      trackBeginCheckout(cartTotal, cartTotalUnits);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showCart]);
 
   useEffect(() => {
     // Escuchar cambios de autenticación
@@ -727,6 +824,7 @@ function Store() {
 
     const aromaChoice = options.aroma ?? (Array.isArray(liveProduct.aromas) && liveProduct.aromas.length > 0 ? liveProduct.aromas[0] : '');
     const tamanoChoice = options.tamano ?? (Array.isArray(liveProduct.tamanos) && liveProduct.tamanos.length > 0 ? liveProduct.tamanos[0] : '');
+    const variantPrice = getProductVariantPrice(liveProduct, tamanoChoice);
     const itemKey = (aromaChoice || tamanoChoice)
       ? `${liveProduct.id}::${aromaChoice}::${tamanoChoice}`
       : String(liveProduct.id);
@@ -752,12 +850,14 @@ function Store() {
       if (found) {
         return prev.map(item =>
           getCartItemKey(item) === itemKey
-            ? { ...item, ...liveProduct, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: item.quantity + 1 }
+            ? { ...item, ...liveProduct, precio: variantPrice, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: item.quantity + 1 }
             : item
         );
       }
-      return [...prev, { ...liveProduct, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: 1 }];
+      return [...prev, { ...liveProduct, precio: variantPrice, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: 1 }];
     });
+
+    trackAddToCart(liveProduct, variantPrice, 1);
 
     Swal.fire({
       icon: 'success',
@@ -899,6 +999,10 @@ function Store() {
       Swal.fire('Atención', 'Por favor ingresa tu teléfono y dirección para la entrega.', 'warning');
       return;
     }
+    if (!acceptedPolicies) {
+      Swal.fire('Acepta las políticas', 'Por favor marca la casilla de Política de Privacidad y Términos y Condiciones para confirmar tu pedido.', 'warning');
+      return;
+    }
 
     const clienteNombre = (user ? (user.displayName || 'Usuario') : checkoutData.nombre.trim()).slice(0, 150);
     const clienteEmail = user ? user.email : 'sin-email@velitas.com';
@@ -996,7 +1100,7 @@ function Store() {
         // Recalcular precios y nombres base autoritativos desde Firestore
         const sanitizedItems = baseItemsDraft.map(item => {
           const prodData = liveProductsMap[item.id];
-          const livePrice = Math.max(0, Math.round(parseFiniteNumber(prodData?.precio, item.precio)));
+          const livePrice = Math.max(0, Math.round(getProductVariantPrice(prodData, item.tamano) || parseFiniteNumber(prodData?.precio, item.precio)));
           const liveBaseName = String(prodData?.nombre || item.baseNombre || 'Producto');
           const variantLabels = [];
           if (item.aroma) variantLabels.push(`Aroma: ${item.aroma}`);
@@ -1010,13 +1114,16 @@ function Store() {
         });
 
         const liveSubtotal = Math.round(sanitizedItems.reduce((sum, it) => sum + it.precio * it.quantity, 0));
+        const liveUnitsCount = sanitizedItems.reduce((sum, it) => sum + it.quantity, 0);
         const freeThreshold = parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000);
         const baseShipping = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
         const liveShipping = ubicacionFinal === 'nacional'
           ? 0
           : (freeThreshold > 0 && liveSubtotal >= freeThreshold ? 0 : baseShipping);
 
-        let liveDiscount = 0;
+        const liveVolumeInfo = getVolumeDiscountInfo(liveUnitsCount, liveSubtotal, storeConfig);
+        const liveVolumeDiscount = liveVolumeInfo.discountAmount;
+        let liveCouponDiscount = 0;
         let appliedCodeFinal = '';
 
         if (appliedCoupon && appliedCoupon.id) {
@@ -1043,14 +1150,15 @@ function Store() {
             const rawDiscount = liveCoupon.type === 'percentage'
               ? Math.round(liveSubtotal * (Math.min(100, couponVal) / 100))
               : Math.round(couponVal);
-            liveDiscount = Math.max(0, Math.min(rawDiscount, liveSubtotal));
+            liveCouponDiscount = Math.max(0, Math.min(rawDiscount, liveSubtotal));
           }
-          if (liveDiscount > 0) {
+          if (liveCouponDiscount > 0) {
             appliedCodeFinal = String(liveCoupon.code || appliedCoupon.code || '').slice(0, 50);
             couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
           }
         }
 
+        const liveDiscount = Math.max(0, Math.min(liveSubtotal, liveVolumeDiscount + liveCouponDiscount));
         const liveTotal = Math.max(0, Math.round(liveSubtotal + liveShipping - liveDiscount));
 
         const pedidoData = {
@@ -1067,10 +1175,14 @@ function Store() {
           descuento: liveDiscount,
           total: liveTotal,
           fecha: new Date().toISOString(),
-          estado: 'Pendiente'
+          estado: 'Pendiente',
+          politicasAceptadas: true
         };
 
-        if (appliedCodeFinal && liveDiscount > 0) {
+        if (liveVolumeDiscount > 0) {
+          pedidoData.descuentoVolumen = liveVolumeDiscount;
+        }
+        if (appliedCodeFinal && liveCouponDiscount > 0) {
           pedidoData.cupon = appliedCodeFinal;
         }
         if (checkoutData.notaPedido && checkoutData.notaPedido.trim()) {
@@ -1092,6 +1204,7 @@ function Store() {
       });
 
       const { pedidoData, sanitizedItems, subtotal, costoEnvio, descuento, total } = finalOrderSummary;
+      trackPurchase({ transactionId: docRef.id, value: total, shipping: costoEnvio, items: sanitizedItems });
       const safeSubjectName = clienteNombre.replace(/[\r\n]+/g, ' ').trim();
       const maxEmailItems = 25;
       const emailItemsHtml = sanitizedItems.slice(0, maxEmailItems).map(item => `
@@ -1451,6 +1564,7 @@ function Store() {
         estado: 'Pendiente'
       });
       Swal.fire('¡Solicitud enviada!', 'Hemos recibido tu solicitud. Nos pondremos en contacto contigo por WhatsApp muy pronto para detallar tu cotización.', 'success');
+      trackLead('cotizacion_evento');
       setShowQuoteModal(false);
       setQuoteData({ nombre: '', email: '', telefono: '', tipoEvento: 'Boda', fechaEvento: '', cantidad: '', detalles: '' });
     } catch (error) {
@@ -1458,6 +1572,45 @@ function Store() {
       Swal.fire('Error', 'Hubo un error al enviar tu solicitud.', 'error');
     } finally {
       setIsSubmittingQuote(false);
+    }
+  };
+
+  const handleRestockAlertSubmit = async (e, product) => {
+    e.preventDefault();
+    if (!product?.id || submittingRestock) return;
+    const cleanContact = restockForm.contacto.trim();
+    const cleanName = restockForm.nombre.trim().slice(0, 150);
+    if (cleanContact.length < 5) {
+      Swal.fire('Dato incompleto', 'Ingresa tu número de WhatsApp o correo electrónico.', 'warning');
+      return;
+    }
+    setSubmittingRestock(true);
+    try {
+      await addDoc(collection(db, "alertas_stock"), {
+        productId: String(product.id),
+        productNombre: String(product.nombre || 'Vela').slice(0, 200),
+        nombre: cleanName,
+        contacto: cleanContact.slice(0, 254),
+        fecha: serverTimestamp(),
+        atendido: false
+      });
+      trackLead('alerta_stock');
+      setRestockSentProductId(String(product.id));
+      setRestockForm({ nombre: '', contacto: '' });
+      Swal.fire({
+        icon: 'success',
+        title: '¡Te avisaremos!',
+        text: `Guardamos tu contacto para avisarte apenas "${product.nombre}" vuelva a estar disponible.`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3200
+      });
+    } catch (error) {
+      console.error("Error guardando alerta de stock:", error);
+      Swal.fire('Error', 'No pudimos registrar tu solicitud. Intenta nuevamente.', 'error');
+    } finally {
+      setSubmittingRestock(false);
     }
   };
 
@@ -1539,10 +1692,10 @@ function Store() {
     });
 
     if (sortBy === 'price_asc') {
-      return [...filtered].sort((a, b) => (parseFloat(a.precio) || 0) - (parseFloat(b.precio) || 0));
+      return [...filtered].sort((a, b) => getProductPriceBounds(a).minPrice - getProductPriceBounds(b).minPrice);
     }
     if (sortBy === 'price_desc') {
-      return [...filtered].sort((a, b) => (parseFloat(b.precio) || 0) - (parseFloat(a.precio) || 0));
+      return [...filtered].sort((a, b) => getProductPriceBounds(b).minPrice - getProductPriceBounds(a).minPrice);
     }
     return filtered;
   }, [baseItems, searchQuery, selectedCategory, onlyAvailable, onlyOffers, onlyFavorites, favorites, sortBy]);
@@ -1747,6 +1900,31 @@ function Store() {
         </div>
       )}
 
+      {!storeConfig.vacationMode && storeConfig.specialNoticeEnabled && storeConfig.specialNoticeText && (() => {
+        const noticePalette = storeConfig.specialNoticeType === 'warning'
+          ? { bg: '#fffbeb', color: '#92400e', border: '#fcd34d', icon: '📅' }
+          : storeConfig.specialNoticeType === 'promo'
+            ? { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', icon: '✨' }
+            : { bg: '#eff6ff', color: '#1e40af', border: '#bfdbfe', icon: 'ℹ️' };
+        return (
+          <div
+            role="status"
+            style={{
+              backgroundColor: noticePalette.bg,
+              color: noticePalette.color,
+              borderBottom: `1px solid ${noticePalette.border}`,
+              padding: '0.65rem 1rem',
+              textAlign: 'center',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              lineHeight: 1.45
+            }}
+          >
+            {noticePalette.icon} {storeConfig.specialNoticeText}
+          </div>
+        );
+      })()}
+
       <QuoteModal
         isOpen={showQuoteModal}
         onClose={() => setShowQuoteModal(false)}
@@ -1820,10 +1998,36 @@ function Store() {
                       </div>
                     );
                   })()}
+                  {volumeDiscountInfo.enabled && (
+                    <div style={{
+                      backgroundColor: volumeDiscountInfo.activeTier ? '#ecfdf5' : '#faf5ff',
+                      border: `1px solid ${volumeDiscountInfo.activeTier ? '#a7f3d0' : '#e9d5ff'}`,
+                      borderRadius: '10px',
+                      padding: '0.7rem 0.95rem',
+                      marginBottom: '1rem',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      color: volumeDiscountInfo.activeTier ? '#047857' : '#6b21a8'
+                    }}>
+                      {volumeDiscountInfo.activeTier ? (
+                        <>
+                          🏷️ ¡Descuento por volumen aplicado ({volumeDiscountInfo.percent}% dto.)!
+                          {volumeDiscountInfo.nextTier && (
+                            <span style={{ display: 'block', fontWeight: 500, marginTop: '0.2rem', color: '#065f46' }}>
+                              Agrega {volumeDiscountInfo.unitsForNext} {volumeDiscountInfo.unitsForNext === 1 ? 'vela' : 'velas'} más para subir a {volumeDiscountInfo.nextTier.percent}% dto.
+                            </span>
+                          )}
+                        </>
+                      ) : volumeDiscountInfo.nextTier ? (
+                        <>🏷️ Agrega {volumeDiscountInfo.unitsForNext} {volumeDiscountInfo.unitsForNext === 1 ? 'vela' : 'velas'} más para obtener {volumeDiscountInfo.nextTier.percent}% de descuento por volumen.</>
+                      ) : null}
+                    </div>
+                  )}
                   <div style={{ flex: 1 }}>
                     {cart.map(item => {
                       const itemKey = getCartItemKey(item);
                       const live = getLiveProduct(item) || item;
+                      const unitPrice = getProductVariantPrice(live, item.selectedTamano);
                       const tracked = isTrackedStock(live);
                       const totalForProd = cart
                         .filter(c => String(c.id) === String(item.id))
@@ -1839,7 +2043,7 @@ function Store() {
                                 {[item.selectedAroma && `Aroma: ${item.selectedAroma}`, item.selectedTamano && `Tamaño: ${item.selectedTamano}`].filter(Boolean).join(' · ')}
                               </div>
                             )}
-                            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>${formatCOP(unitPrice)}</p>
                             {tracked && (
                               <small style={{ color: live.stock <= 0 ? '#dc2626' : '#6b7280', fontSize: '0.75rem' }}>
                                 {live.stock <= 0 ? 'Agotado' : `Disponibles: ${live.stock}`}
@@ -2048,10 +2252,16 @@ function Store() {
                       <span>Subtotal:</span>
                       <span>${cartSubtotal.toLocaleString('es-CO')}</span>
                     </div>
-                    {discountAmount > 0 && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '1rem', color: '#059669' }}>
-                        <span>Descuento:</span>
-                        <span>-${discountAmount.toLocaleString('es-CO')}</span>
+                    {volumeDiscountInfo.discountAmount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.95rem', color: '#059669' }}>
+                        <span>Descuento volumen ({volumeDiscountInfo.percent}%):</span>
+                        <span>-${volumeDiscountInfo.discountAmount.toLocaleString('es-CO')}</span>
+                      </div>
+                    )}
+                    {couponDiscountAmount > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.95rem', color: '#059669' }}>
+                        <span>Cupón ({appliedCoupon?.code}):</span>
+                        <span>-${couponDiscountAmount.toLocaleString('es-CO')}</span>
                       </div>
                     )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1rem', color: 'var(--text-main)' }}>
@@ -2064,18 +2274,43 @@ function Store() {
                               : `$${cartShipping.toLocaleString('es-CO')}`)}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem', fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-main)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.25rem', fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-main)' }}>
                       <span>Total:</span>
                       <span>${cartTotal.toLocaleString('es-CO')}</span>
                     </div>
 
-                    <div style={{ backgroundColor: '#fff7ed', padding: '0.8rem', borderRadius: '8px', marginBottom: '1.5rem', fontSize: '0.85rem', color: '#c2410c', border: '1px solid #ffedd5' }}>
+                    {storeConfig.specialNoticeEnabled && storeConfig.specialNoticeText && (
+                      <div style={{ backgroundColor: '#eff6ff', padding: '0.7rem 0.85rem', borderRadius: '8px', marginBottom: '0.85rem', fontSize: '0.82rem', color: '#1e40af', border: '1px solid #bfdbfe' }}>
+                        📅 {storeConfig.specialNoticeText}
+                      </div>
+                    )}
+
+                    <div style={{ backgroundColor: '#fff7ed', padding: '0.8rem', borderRadius: '8px', marginBottom: '1rem', fontSize: '0.85rem', color: '#c2410c', border: '1px solid #ffedd5' }}>
                       {checkoutData.ubicacion === 'nacional' ? (
                         <><strong>🚚 Envío Nacional:</strong> Pagas el flete a la transportadora al recibir (2 a 10 días hábiles).</>
                       ) : (
                         <><strong>🚚 Entrega estimada:</strong> 2 a 10 días hábiles (Bogotá y Sabana).</>
                       )}
                     </div>
+
+                    <label style={{ display: 'flex', alignItems: 'flex-start', gap: '0.55rem', marginBottom: '1rem', fontSize: '0.8rem', color: '#4b5563', lineHeight: 1.45, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={acceptedPolicies}
+                        onChange={(e) => setAcceptedPolicies(e.target.checked)}
+                        style={{ marginTop: '2px', width: '16px', height: '16px', accentColor: 'var(--primary-color)', flexShrink: 0, cursor: 'pointer' }}
+                      />
+                      <span>
+                        Acepto la{' '}
+                        <button type="button" onClick={() => setLegalModalSection('privacidad')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--primary-color)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit', fontWeight: 600 }}>
+                          Política de Privacidad (Ley 1581)
+                        </button>{' '}
+                        y los{' '}
+                        <button type="button" onClick={() => setLegalModalSection('terminos')} style={{ background: 'none', border: 'none', padding: 0, color: 'var(--primary-color)', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit', fontWeight: 600 }}>
+                          Términos y Condiciones
+                        </button>.
+                      </span>
+                    </label>
 
                     <button 
                       className="btn-primary" 
@@ -2197,7 +2432,7 @@ function Store() {
                 })()}
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', flexWrap: 'wrap' }}>
                   <p style={{ fontSize: '1.35rem', fontWeight: 700, color: '#1f2937', margin: 0 }}>
-                    ${parseFloat(liveSelected.precio).toLocaleString('es-CO')}
+                    ${formatCOP(getProductVariantPrice(liveSelected, selectedTamano))}
                   </p>
                   {getCompareAtPrice(liveSelected) && (
                     <span style={{ fontSize: '1rem', color: '#9ca3af', textDecoration: 'line-through' }}>
@@ -2251,7 +2486,11 @@ function Store() {
                       Tamaño / Presentación: <span style={{ color: 'var(--primary-color)' }}>{selectedTamano}</span>
                     </span>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
-                      {tamanosList.map(tamano => (
+                      {tamanosList.map(tamano => {
+                        const sizePrice = getProductVariantPrice(liveSelected, tamano);
+                        const basePrice = parseFiniteNumber(liveSelected.precio, 0);
+                        const showSizePrice = sizePrice > 0 && sizePrice !== basePrice;
+                        return (
                         <button
                           type="button"
                           key={tamano}
@@ -2268,9 +2507,10 @@ function Store() {
                             cursor: 'pointer'
                           }}
                         >
-                          {tamano}
+                          {tamano}{showSizePrice ? ` · $${formatCOP(sizePrice)}` : ''}
                         </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -2283,13 +2523,48 @@ function Store() {
                     </p>
                   </div>
                 ) : isTrackedStock(liveSelected) ? (
-                  <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
-                    {out
-                      ? '❌ Agotado temporalmente'
-                      : liveSelected.stock <= 5
-                        ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
-                        : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
-                  </div>
+                  <>
+                    <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
+                      {out
+                        ? '❌ Agotado temporalmente'
+                        : liveSelected.stock <= 5
+                          ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
+                          : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
+                    </div>
+                    {out && (
+                      <div style={{ padding: '0.85rem 1rem', backgroundColor: '#faf8f6', border: '1px solid #fed7aa', borderRadius: '10px' }}>
+                        {restockSentProductId === String(liveSelected.id) ? (
+                          <p style={{ margin: 0, fontSize: '0.86rem', color: '#047857', fontWeight: 600 }}>
+                            ✅ ¡Listo! Te avisaremos apenas vuelva a estar disponible.
+                          </p>
+                        ) : (
+                          <form onSubmit={(e) => handleRestockAlertSubmit(e, liveSelected)} style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                            <strong style={{ fontSize: '0.88rem', color: '#9a3412' }}>🔔 Avísame cuando vuelva</strong>
+                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <input
+                                type="text"
+                                placeholder="Tu nombre (opcional)"
+                                value={restockForm.nombre}
+                                onChange={(e) => setRestockForm(prev => ({ ...prev, nombre: e.target.value }))}
+                                style={{ flex: '1 1 130px', padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+                              />
+                              <input
+                                type="text"
+                                required
+                                placeholder="WhatsApp o correo *"
+                                value={restockForm.contacto}
+                                onChange={(e) => setRestockForm(prev => ({ ...prev, contacto: e.target.value }))}
+                                style={{ flex: '1 1 160px', padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+                              />
+                            </div>
+                            <button type="submit" disabled={submittingRestock} className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '0.45rem 0.9rem', fontSize: '0.84rem', fontWeight: 600 }}>
+                              {submittingRestock ? 'Guardando...' : 'Avisarme cuando haya stock'}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
+                  </>
                 ) : null}
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: 'auto', flexWrap: 'wrap' }}>
@@ -2697,7 +2972,14 @@ function Store() {
                     <p className="product-desc">{item.descripcion}</p>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
                       <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <p className="product-price" style={{ margin: 0 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                        {(() => {
+                          const { minPrice, hasRange } = getProductPriceBounds(item);
+                          return (
+                            <p className="product-price" style={{ margin: 0 }}>
+                              {hasRange ? `Desde $${formatCOP(minPrice)}` : `$${formatCOP(minPrice)}`}
+                            </p>
+                          );
+                        })()}
                         {getCompareAtPrice(item) && (
                           <span style={{ fontSize: '0.82rem', color: '#9ca3af', textDecoration: 'line-through' }}>
                             ${getCompareAtPrice(item).toLocaleString('es-CO')}
@@ -2705,14 +2987,14 @@ function Store() {
                         )}
                       </div>
                       <motion.button 
-                        whileHover={outOfStock ? undefined : { scale: 1.05 }}
-                        whileTap={outOfStock ? undefined : { scale: 0.95 }}
-                        disabled={outOfStock || storeConfig.vacationMode}
-                        className="btn-primary"
-                        onClick={() => hasProductVariants(item) ? openProductModal(item) : addToCart(item)}
-                        style={{ padding: '0.5rem 1rem', minHeight: '36px', fontSize: '0.85rem', opacity: (outOfStock || storeConfig.vacationMode) ? 0.5 : 1, cursor: (outOfStock || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
+                        whileHover={storeConfig.vacationMode ? undefined : { scale: 1.05 }}
+                        whileTap={storeConfig.vacationMode ? undefined : { scale: 0.95 }}
+                        disabled={storeConfig.vacationMode}
+                        className={outOfStock ? 'btn-secondary' : 'btn-primary'}
+                        onClick={() => (outOfStock || hasProductVariants(item)) ? openProductModal(item) : addToCart(item)}
+                        style={{ padding: '0.5rem 1rem', minHeight: '36px', fontSize: '0.85rem', opacity: storeConfig.vacationMode ? 0.5 : 1, cursor: storeConfig.vacationMode ? 'not-allowed' : 'pointer' }}
                       >
-                        {outOfStock ? 'Agotado' : (hasProductVariants(item) ? 'Elegir' : 'Añadir')}
+                        {outOfStock ? 'Avisarme' : (hasProductVariants(item) ? 'Elegir' : 'Añadir')}
                       </motion.button>
                     </div>
                   </div>
@@ -2767,33 +3049,7 @@ function Store() {
             Consejos para aprovechar al máximo cada vela y respuestas rápidas sobre envíos y pagos.
           </p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {[
-              {
-                q: '🕯️ ¿Cómo hacer que mi vela de cera de soja dure más tiempo?',
-                a: 'En el primer encendido, deja que la cera se derrita por completo hasta los bordes del envase (aprox. 2 a 3 horas) para evitar el efecto túnel. Recorta la mecha a 5 mm antes de cada uso y evita corrientes de aire.'
-              },
-              {
-                q: '🚚 ¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
-                a: (() => {
-                  const shipCost = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
-                  const freeAt = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000)));
-                  const bogotaCopy = shipCost === 0
-                    ? 'En Bogotá y la Sabana el envío es GRATIS'
-                    : (freeAt > 0
-                      ? `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)} y es GRATIS en compras desde $${formatCOP(freeAt)}`
-                      : `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)}`);
-                  return `${bogotaCopy}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`;
-                })()
-              },
-              {
-                q: '💳 ¿Qué métodos de pago aceptan?',
-                a: 'Aceptamos Nequi, Daviplata, Transferencia Bancaria / Bre-B y Contra Entrega en Bogotá y Sabana. Puedes adjuntar tu comprobante directamente al hacer el pedido o desde la sección "Mis Pedidos".'
-              },
-              {
-                q: '🎉 ¿Hacen velas personalizadas para bodas, cumpleaños o empresas?',
-                a: '¡Sí! Personalizamos aromas, colores y etiquetas desde 10 unidades. Usa el botón "Cotizar Evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
-              }
-            ].map((item, idx) => (
+            {faqItems.map((item, idx) => (
               <details key={idx} className="faq-details" style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
                 <summary style={{ fontWeight: 600, color: '#1f2937', cursor: 'pointer', listStyle: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span>{item.q}</span>
@@ -2862,6 +3118,17 @@ function Store() {
                 </button>
               </div>
             )}
+            <div style={{ display: 'flex', justifyContent: 'center', gap: '1.25rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
+              <button type="button" onClick={() => setLegalModalSection('privacidad')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+                Política de Privacidad (Ley 1581)
+              </button>
+              <button type="button" onClick={() => setLegalModalSection('terminos')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+                Términos y Condiciones
+              </button>
+              <button type="button" onClick={() => setLegalModalSection('envios')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+                Envíos y Garantías
+              </button>
+            </div>
             <div style={{ borderTop: '1px solid #374151', paddingTop: '1.5rem', color: '#d1d5db', fontSize: '0.85rem' }}>
               &copy; {new Date().getFullYear()} Velitas Vanesa. Todos los derechos reservados.
             </div>
@@ -2869,6 +3136,14 @@ function Store() {
         </footer>
 
       </main>
+
+      <LegalModal
+        isOpen={Boolean(legalModalSection)}
+        activeSection={legalModalSection || 'privacidad'}
+        onChangeSection={(sec) => setLegalModalSection(sec)}
+        onClose={() => setLegalModalSection(null)}
+        storeSettings={storeConfig}
+      />
 
       {/* Subtle Floating PWA Install Pill */}
       {installPromptEvent && !isAppInstalled && !installBannerDismissed && (

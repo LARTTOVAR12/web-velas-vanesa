@@ -57,6 +57,85 @@ export const hasProductVariants = (item) =>
 
 export const getCartItemKey = (item) => item.cartKey || String(item.id);
 
+export const getProductVariantPrice = (product, selectedSize = '') => {
+  const basePrice = Math.max(0, parseFiniteNumber(product?.precio, 0));
+  if (!selectedSize || !product?.preciosPorTamano || typeof product.preciosPorTamano !== 'object') {
+    return basePrice;
+  }
+  const raw = product.preciosPorTamano[selectedSize];
+  const parsed = parseFiniteNumber(raw, null);
+  return parsed !== null && parsed > 0 ? parsed : basePrice;
+};
+
+export const getProductPriceBounds = (product) => {
+  const basePrice = Math.max(0, parseFiniteNumber(product?.precio, 0));
+  const map = product?.preciosPorTamano;
+  if (!map || typeof map !== 'object') {
+    return { minPrice: basePrice, maxPrice: basePrice, hasRange: false };
+  }
+  const sizes = Array.isArray(product?.tamanos) && product.tamanos.length > 0
+    ? product.tamanos
+    : Object.keys(map);
+  const prices = [];
+  sizes.forEach((size) => {
+    const val = parseFiniteNumber(map[size], null);
+    if (val !== null && val > 0) {
+      prices.push(val);
+    } else if (basePrice > 0) {
+      prices.push(basePrice);
+    }
+  });
+  if (prices.length === 0) {
+    return { minPrice: basePrice, maxPrice: basePrice, hasRange: false };
+  }
+  const minPrice = Math.min(...prices);
+  const maxPrice = Math.max(...prices);
+  return { minPrice, maxPrice, hasRange: maxPrice > minPrice };
+};
+
+export const normalizeVolumeTiers = (rawTiers) => {
+  if (!Array.isArray(rawTiers)) return [];
+  const seen = new Map();
+  rawTiers.forEach((tier) => {
+    if (!tier || typeof tier !== 'object') return;
+    const minQty = Math.floor(Number(tier.minQty));
+    const percent = Number(tier.percent);
+    if (Number.isFinite(minQty) && minQty >= 2 && Number.isFinite(percent) && percent > 0 && percent <= 50) {
+      seen.set(minQty, { minQty, percent: Math.round(percent * 10) / 10 });
+    }
+  });
+  return Array.from(seen.values()).sort((a, b) => a.minQty - b.minQty).slice(0, 5);
+};
+
+export const getVolumeDiscountInfo = (totalUnits, subtotal, storeSettings) => {
+  const enabled = Boolean(storeSettings?.volumeDiscountEnabled);
+  const tiers = normalizeVolumeTiers(storeSettings?.volumeTiers);
+  if (!enabled || tiers.length === 0) {
+    return { enabled: false, tiers: [], activeTier: null, nextTier: null, unitsForNext: 0, percent: 0, discountAmount: 0 };
+  }
+  const units = Math.max(0, Math.floor(Number(totalUnits) || 0));
+  let activeTier = null;
+  let nextTier = null;
+  for (const tier of tiers) {
+    if (units >= tier.minQty) {
+      activeTier = tier;
+    } else if (!nextTier) {
+      nextTier = tier;
+    }
+  }
+  const percent = activeTier ? activeTier.percent : 0;
+  const discountAmount = percent > 0 ? Math.round((Math.max(0, Number(subtotal) || 0) * percent) / 100) : 0;
+  return {
+    enabled: true,
+    tiers,
+    activeTier,
+    nextTier,
+    unitsForNext: nextTier ? Math.max(0, nextTier.minQty - units) : 0,
+    percent,
+    discountAmount
+  };
+};
+
 export const getCompareAtPrice = (item) => {
   const current = parseFloat(item?.precio) || 0;
   const previous = parseFloat(item?.precioAnterior) || 0;

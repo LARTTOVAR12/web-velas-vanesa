@@ -148,6 +148,7 @@ const isSafeHttpUrl = (url) => {
 function Admin() {
   const [productos, setProductos] = useState([]);
   const [pedidos, setPedidos] = useState([]);
+  const [stockAlerts, setStockAlerts] = useState([]);
   const [pendingQuotesCount, setPendingQuotesCount] = useState(0);
   const [storeConfig, setStoreConfig] = useState({
     whatsappNumber: '+573228575725',
@@ -206,6 +207,7 @@ function Admin() {
     storagePaths: [],
     aromasText: '', // aromas separados por coma
     tamanosText: '', // tamaños separados por coma
+    preciosPorTamano: {}, // mapa opcional { [tamano]: precio }
     tipoEntrega: 'inmediata', // 'inmediata' o 'bajo_pedido'
     diasFabricacion: 10, // días por defecto
     stock: '', // vacío = sin límite; 0 = agotado; >0 = stock controlado
@@ -241,16 +243,19 @@ function Admin() {
     let unsubPedidos = () => {};
     let unsubConfig = () => {};
     let unsubQuotes = () => {};
+    let unsubStockAlerts = () => {};
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       unsubProductos();
       unsubPedidos();
       unsubConfig();
       unsubQuotes();
+      unsubStockAlerts();
       unsubProductos = () => {};
       unsubPedidos = () => {};
       unsubConfig = () => {};
       unsubQuotes = () => {};
+      unsubStockAlerts = () => {};
 
       setUser(currentUser);
       if (isVerifiedAdminUser(currentUser)) {
@@ -307,6 +312,14 @@ function Admin() {
         }, (error) => {
           console.error("Error obteniendo cotizaciones:", error);
         });
+
+        unsubStockAlerts = onSnapshot(collection(db, "alertas_stock"), (snapshot) => {
+          const alerts = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          alerts.sort((a, b) => (toDateSafe(b.fecha)?.getTime() || 0) - (toDateSafe(a.fecha)?.getTime() || 0));
+          setStockAlerts(alerts);
+        }, (error) => {
+          console.error("Error obteniendo alertas de stock:", error);
+        });
       } else {
         setLoading(false);
       }
@@ -317,6 +330,7 @@ function Admin() {
       unsubPedidos();
       unsubConfig();
       unsubQuotes();
+      unsubStockAlerts();
     };
   }, []);
 
@@ -543,6 +557,7 @@ function Admin() {
         storagePaths: Array.isArray(prod.storagePaths) ? prod.storagePaths : [],
         aromasText: Array.isArray(prod.aromas) ? prod.aromas.join(', ') : '',
         tamanosText: Array.isArray(prod.tamanos) ? prod.tamanos.join(', ') : '',
+        preciosPorTamano: (prod.preciosPorTamano && typeof prod.preciosPorTamano === 'object') ? { ...prod.preciosPorTamano } : {},
         tipoEntrega: prod.tipoEntrega || 'inmediata',
         diasFabricacion: prod.diasFabricacion || 10,
         stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
@@ -550,7 +565,7 @@ function Admin() {
       });
     } else {
       setEditingId(null);
-      setFormData({ nombre: '', descripcion: '', precio: '', precioAnterior: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '', publicado: true });
+      setFormData({ nombre: '', descripcion: '', precio: '', precioAnterior: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', preciosPorTamano: {}, tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '', publicado: true });
     }
     setImageFile(null);
     setGalleryFiles([]);
@@ -888,6 +903,19 @@ function Admin() {
       const cleanAromas = Array.from(new Set(parsedAromas.map(a => a.slice(0, 100)).filter(Boolean))).slice(0, 20);
       const cleanTamanos = Array.from(new Set(parsedTamanos.map(t => t.slice(0, 100)).filter(Boolean))).slice(0, 10);
 
+      const cleanPreciosPorTamano = {};
+      if (formData.preciosPorTamano && typeof formData.preciosPorTamano === 'object') {
+        cleanTamanos.forEach((size) => {
+          const rawVal = formData.preciosPorTamano[size];
+          if (rawVal !== '' && rawVal !== null && rawVal !== undefined) {
+            const numVal = Number(rawVal);
+            if (Number.isFinite(numVal) && numVal > 0 && numVal <= 1000000000) {
+              cleanPreciosPorTamano[size] = Math.round(numVal);
+            }
+          }
+        });
+      }
+
       const productToSave = {
         nombre: trimmedNombre.slice(0, 200),
         descripcion: formData.descripcion.trim().slice(0, 2000),
@@ -901,6 +929,7 @@ function Admin() {
         storagePaths: uploadedGalleryPaths.slice(0, 5),
         aromas: cleanAromas,
         tamanos: cleanTamanos,
+        preciosPorTamano: cleanPreciosPorTamano,
         tipoEntrega: formData.tipoEntrega || 'inmediata',
         diasFabricacion: parseInt(formData.diasFabricacion, 10) || 10,
         stock: parsedStock,
@@ -935,6 +964,33 @@ function Admin() {
       console.error("Error al actualizar stock:", error);
       Swal.fire('Error', 'No se pudo actualizar el stock.', 'error');
     }
+  };
+
+  const handleToggleStockAlert = async (alertDoc) => {
+    if (!isAdminUser || !alertDoc?.id) return;
+    try {
+      await updateDoc(doc(db, "alertas_stock", alertDoc.id), { atendido: !alertDoc.atendido });
+    } catch (error) {
+      console.error("Error actualizando alerta de stock:", error);
+      Swal.fire('Error', 'No se pudo actualizar la alerta.', 'error');
+    }
+  };
+
+  const handleDeleteStockAlert = async (alertId) => {
+    if (!isAdminUser || !alertId) return;
+    try {
+      await deleteDoc(doc(db, "alertas_stock", alertId));
+    } catch (error) {
+      console.error("Error eliminando alerta de stock:", error);
+      Swal.fire('Error', 'No se pudo eliminar la alerta.', 'error');
+    }
+  };
+
+  const getCustomerWhatsAppLink = (rawPhone, message) => {
+    const digits = String(rawPhone || '').replace(/\D/g, '');
+    if (digits.length < 7) return null;
+    const normalized = digits.length === 10 && digits.startsWith('3') ? `57${digits}` : digits;
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
   };
 
   const handleTogglePublicado = async (prod) => {
@@ -1437,6 +1493,49 @@ function Admin() {
               </button>
             </div>
 
+            {stockAlerts.length > 0 && (
+              <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '1rem 1.15rem', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+                  <strong style={{ color: '#92400e', fontSize: '0.95rem' }}>
+                    🔔 Solicitudes "Avísame cuando vuelva" ({stockAlerts.filter(a => !a.atendido).length} pendientes de {stockAlerts.length})
+                  </strong>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '220px', overflowY: 'auto' }}>
+                  {stockAlerts.slice(0, 20).map((alerta) => {
+                    const waLink = !String(alerta.contacto || '').includes('@')
+                      ? getCustomerWhatsAppLink(
+                          alerta.contacto,
+                          `¡Hola${alerta.nombre ? ` ${alerta.nombre}` : ''}! 🕯️ Ya tenemos nuevamente disponible "${alerta.productNombre}" en Velitas Vanesa. Puedes verla aquí: ${window.location.origin}/producto/${alerta.productId}`
+                        )
+                      : null;
+                    return (
+                      <div key={alerta.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', backgroundColor: alerta.atendido ? '#f9fafb' : '#ffffff', padding: '0.55rem 0.75rem', borderRadius: '8px', border: '1px solid #f3f4f6', opacity: alerta.atendido ? 0.65 : 1 }}>
+                        <div style={{ fontSize: '0.84rem', color: '#374151', minWidth: 0 }}>
+                          <strong>{alerta.productNombre}</strong> · {alerta.nombre ? `${alerta.nombre} — ` : ''}<span style={{ color: '#6b7280' }}>{alerta.contacto}</span>
+                          <span style={{ marginLeft: '0.45rem', fontSize: '0.75rem', color: '#9ca3af' }}>
+                            ({toDateSafe(alerta.fecha)?.toLocaleDateString('es-CO') || ''})
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {waLink && (
+                            <a href={waLink} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.76rem', fontWeight: 600, padding: '0.3rem 0.6rem', borderRadius: '6px', backgroundColor: '#dcfce7', color: '#166534', textDecoration: 'none' }}>
+                              WhatsApp
+                            </a>
+                          )}
+                          <button type="button" onClick={() => handleToggleStockAlert(alerta)} className="btn-secondary" style={{ fontSize: '0.76rem', padding: '0.3rem 0.6rem' }}>
+                            {alerta.atendido ? 'Reabrir' : 'Atendida'}
+                          </button>
+                          <button type="button" onClick={() => handleDeleteStockAlert(alerta.id)} className="btn-secondary" style={{ fontSize: '0.76rem', padding: '0.3rem 0.55rem', color: '#b91c1c' }} aria-label="Eliminar alerta">
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
               <input
                 type="text"
@@ -1927,6 +2026,41 @@ function Admin() {
                 </div>
               </div>
 
+              {(() => {
+                const sizesList = Array.from(new Set(
+                  String(formData.tamanosText || '').split(',').map(s => s.trim()).filter(Boolean)
+                )).slice(0, 10);
+                if (sizesList.length === 0) return null;
+                return (
+                  <div className="form-group" style={{ backgroundColor: '#faf8f6', padding: '0.85rem', borderRadius: '10px', border: '1px solid #e5e7eb' }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem' }}>
+                      Precio por tamaño (opcional — si queda vacío usa el Precio de Venta base)
+                    </label>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.55rem' }}>
+                      {sizesList.map((size) => (
+                        <div key={size} style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 600, color: '#51443b' }}>{size}</span>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder={formData.precio ? `$${formData.precio} (base)` : 'Precio COP'}
+                            value={formData.preciosPorTamano?.[size] ?? ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setFormData(prev => ({
+                                ...prev,
+                                preciosPorTamano: { ...(prev.preciosPorTamano || {}), [size]: val }
+                              }));
+                            }}
+                            style={{ padding: '0.45rem 0.65rem', fontSize: '0.88rem' }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="form-row">
                 <div className="form-group">
                   <label>Precio de Venta</label>
@@ -2174,6 +2308,29 @@ function Admin() {
                   direction="up"
                 />
               </div>
+              {(() => {
+                const guia = selectedOrder.guiaEnvio || selectedOrder.guia;
+                const msgParts = [
+                  `¡Hola ${selectedOrder.clienteNombre || ''}! 🕯️ Te escribimos de Velitas Vanesa sobre tu pedido #${selectedOrder.id.slice(0, 6)}.`,
+                  `Estado actual: ${selectedOrder.estado || 'Pendiente'}.`,
+                  selectedOrder.transportadora ? `Transportadora: ${selectedOrder.transportadora}.` : '',
+                  guia ? `Número de guía: ${guia}.` : '',
+                  selectedOrder.linkRastreo ? `Rastreo: ${selectedOrder.linkRastreo}` : ''
+                ].filter(Boolean).join(' ');
+                const waUrl = getCustomerWhatsAppLink(selectedOrder.clienteTelefono, msgParts);
+                if (!waUrl) return null;
+                return (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secondary"
+                    style={{ backgroundColor: '#dcfce7', color: '#166534', borderColor: '#86efac', fontWeight: 600, fontSize: '0.85rem', textDecoration: 'none' }}
+                  >
+                    Notificar por WhatsApp
+                  </a>
+                );
+              })()}
             </div>
           </div>
         </div>
