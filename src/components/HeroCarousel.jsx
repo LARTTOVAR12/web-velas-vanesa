@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { ArrowRightIcon } from './StoreIcons';
+import { getResponsiveCloudinaryUrl } from '../cloudinary';
 
-export default function HeroCarousel({ heroImages, onExploreClick }) {
+export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick }) {
   const [currentHeroImage, setCurrentHeroImage] = useState(0);
 
   useEffect(() => {
@@ -17,7 +18,8 @@ export default function HeroCarousel({ heroImages, onExploreClick }) {
     return () => clearInterval(interval);
   }, [heroImages]);
 
-  const activeImage = heroImages[currentHeroImage] || heroImages[0];
+  const rawImage = heroImages[currentHeroImage] || heroImages[0] || (bannersLoaded ? '/logo.jpg' : '');
+  const activeImage = rawImage ? getResponsiveCloudinaryUrl(rawImage, 900) : '';
 
   return (
     <div className="hero-wrapper">
@@ -36,16 +38,25 @@ export default function HeroCarousel({ heroImages, onExploreClick }) {
           </button>
         </div>
         <div className="hero-image-container">
-          <img
-            src={activeImage}
-            alt="Velas aromáticas artesanales de cera de soja Velitas Vanesa"
-            className="hero-image"
-            width={450}
-            height={550}
-            fetchPriority="high"
-            decoding="async"
-            style={{ transition: 'opacity 0.4s ease-in-out' }}
-          />
+          {activeImage ? (
+            <img
+              src={activeImage}
+              alt="Velas aromáticas artesanales de cera de soja Velitas Vanesa"
+              className="hero-image"
+              width={450}
+              height={550}
+              fetchPriority="high"
+              decoding="async"
+              onError={(e) => {
+                if (e.currentTarget.src !== `${window.location.origin}/logo.jpg`) {
+                  e.currentTarget.src = '/logo.jpg';
+                }
+              }}
+              style={{ transition: 'opacity 0.4s ease-in-out' }}
+            />
+          ) : (
+            <div className="hero-image hero-image-skeleton" aria-hidden="true" />
+          )}
         </div>
         {heroImages.length > 1 && (
           <div className="carousel-indicators" role="tablist" aria-label="Imágenes destacadas">

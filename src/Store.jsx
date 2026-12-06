@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
-import { uploadImageToCloudinary } from './cloudinary';
+import { uploadImageToCloudinary, getResponsiveCloudinaryUrl } from './cloudinary';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { motion } from 'framer-motion';
@@ -349,11 +349,8 @@ function Store() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProductId]);
 
-  const [heroImages, setHeroImages] = useState([
-    "https://images.unsplash.com/photo-1605814515220-41cb76bb1cb8?auto=format&fit=crop&q=80&w=1200",
-    "https://images.unsplash.com/photo-1602874801007-bd458cb6c975?auto=format&fit=crop&q=80&w=1200",
-    "https://images.unsplash.com/photo-1572975945377-f273012920c7?auto=format&fit=crop&q=80&w=1200"
-  ]);
+  const [heroImages, setHeroImages] = useState([]);
+  const [bannersLoaded, setBannersLoaded] = useState(false);
 
   const productsById = useMemo(() => {
     const map = new Map();
@@ -460,8 +457,10 @@ function Store() {
           setHeroImages(urls);
         }
       }
+      setBannersLoaded(true);
     }, (error) => {
       console.error("Error fetching banners:", error);
+      setBannersLoaded(true);
     });
 
     // Fetch store config
@@ -1574,22 +1573,22 @@ function Store() {
         <div className="header-actions">
           <div className="header-icons">
           {showSearch ? (
-            <div ref={searchBoxRef} style={{ position: 'relative' }}>
-              <div style={{ display: 'flex', alignItems: 'center', backgroundColor: '#f3f4f6', borderRadius: '20px', padding: '0.2rem 0.5rem', marginRight: '0.5rem' }}>
+            <div ref={searchBoxRef} className="header-search-wrap">
+              <div className="header-search-pill">
                 <input
                   type="text"
                   aria-label="Buscar velas por nombre, aroma o categoría"
                   placeholder="Buscar velas..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ border: 'none', background: 'transparent', padding: '0.3rem', width: '130px', fontSize: '0.9rem' }}
+                  className="header-search-input"
                   autoFocus
                 />
-                <button type="button" aria-label="Cerrar buscador" onClick={() => { setShowSearch(false); setSearchQuery(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem', display: 'flex', alignItems: 'center', color: '#4b5563' }}><CloseIcon /></button>
+                <button type="button" aria-label="Cerrar buscador" onClick={() => { setShowSearch(false); setSearchQuery(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.25rem', display: 'flex', alignItems: 'center', color: '#4b5563', flexShrink: 0 }}><CloseIcon /></button>
               </div>
               
               {searchQuery.trim().length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', right: '0.5rem', marginTop: '0.5rem', width: 'min(320px, calc(100vw - 2rem))', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.15)', zIndex: 100, maxHeight: '400px', overflowY: 'auto' }}>
+                <div className="header-search-dropdown">
                   {searchResults.length > 0 ? (
                     <div style={{ padding: '0.5rem' }}>
                       {searchResults.map(item => {
@@ -1598,7 +1597,7 @@ function Store() {
                         return (
                           <div
                             key={item.id}
-                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', opacity: outOfStock ? 0.65 : 1, transition: 'background-color 0.2s' }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.7rem', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', opacity: outOfStock ? 0.65 : 1, transition: 'background-color 0.2s' }}
                             onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
                             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                             onClick={() => {
@@ -1607,10 +1606,10 @@ function Store() {
                               setShowSearch(false);
                             }}
                           >
-                            <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100`} alt={item.nombre} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px' }} />
-                            <div style={{ flex: 1 }}>
-                              <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#1f2937' }}>{item.nombre}</h4>
-                              <p style={{ margin: 0, fontSize: '0.85rem', color: outOfStock ? '#dc2626' : '#6b7280', fontWeight: 'bold' }}>
+                            <img src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || '/logo.jpg'} alt={item.nombre} width={50} height={50} loading="lazy" style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }} />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <h4 style={{ margin: '0 0 0.2rem 0', fontSize: '0.9rem', color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.nombre}</h4>
+                              <p style={{ margin: 0, fontSize: '0.85rem', color: outOfStock ? '#dc2626' : '#51443b', fontWeight: 'bold' }}>
                                 {outOfStock ? 'Agotado' : `$${formatCOP(item.precio)}`}
                               </p>
                             </div>
@@ -1629,7 +1628,7 @@ function Store() {
                                 setSearchQuery('');
                                 setShowSearch(false);
                               }}
-                              style={{ backgroundColor: outOfStock ? '#9ca3af' : 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '50%', width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: outOfStock ? 'not-allowed' : 'pointer' }}
+                              style={{ backgroundColor: outOfStock ? '#9ca3af' : 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '50%', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: outOfStock ? 'not-allowed' : 'pointer', flexShrink: 0, fontSize: '1.1rem' }}
                             >
                               +
                             </button>
@@ -1638,7 +1637,7 @@ function Store() {
                       })}
                     </div>
                   ) : (
-                    <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.9rem' }}>
+                    <div style={{ padding: '1.5rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.9rem' }}>
                       No encontramos velas con ese nombre.
                     </div>
                   )}
@@ -2119,13 +2118,13 @@ function Store() {
         onClose={closeProductModal}
         labelledBy="product-detail-title"
         zIndex={110}
-        contentClassName="modal-content"
-        contentStyle={{ backgroundColor: 'white', padding: '2rem', borderRadius: '14px', maxWidth: '660px', width: '92%', maxHeight: '90dvh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
+        contentClassName="modal-content product-modal-card"
+        contentStyle={{ backgroundColor: 'white', borderRadius: '16px', maxWidth: '660px', width: '94%', maxHeight: '90dvh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}
       >
       {selectedProduct && (() => {
         const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
         const galleryImages = getProductGallery(liveSelected);
-        const activeImg = galleryImages[selectedGalleryIndex] || galleryImages[0];
+        const activeImg = getResponsiveCloudinaryUrl(galleryImages[selectedGalleryIndex] || galleryImages[0], 800);
         const aromasList = Array.isArray(liveSelected.aromas) ? liveSelected.aromas : [];
         const tamanosList = Array.isArray(liveSelected.tamanos) ? liveSelected.tamanos : [];
         const out = isOutOfStock(liveSelected);
@@ -2137,7 +2136,7 @@ function Store() {
               type="button"
               aria-label="Cerrar detalle del producto"
               onClick={closeProductModal}
-              style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#4b5563', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}
+              style={{ position: 'absolute', top: '0.75rem', right: '0.75rem', zIndex: 10, backgroundColor: 'rgba(255, 255, 255, 0.94)', border: '1px solid rgba(0,0,0,0.08)', boxShadow: '0 2px 8px rgba(0,0,0,0.14)', cursor: 'pointer', color: '#1f2937', width: '38px', height: '38px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}
             >
               <CloseIcon />
             </button>
@@ -2400,7 +2399,14 @@ function Store() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
                   <span style={{ fontSize: '0.9rem', color: '#6b7280', fontWeight: 'bold' }}>Tu calificación:</span>
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <button type="button" key={star} onClick={() => setReviewRating(star)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+                    <button
+                      type="button"
+                      key={star}
+                      aria-label={`Calificar con ${star} ${star === 1 ? 'estrella' : 'estrellas'}`}
+                      aria-pressed={star <= reviewRating}
+                      onClick={() => setReviewRating(star)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', minWidth: '34px', minHeight: '34px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
                       <StarIcon size={24} filled={star <= reviewRating} />
                     </button>
                   ))}
@@ -2460,6 +2466,7 @@ function Store() {
       <main id="main-content">
         <HeroCarousel
           heroImages={heroImages}
+          bannersLoaded={bannersLoaded}
           onExploreClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
         />
 
@@ -2655,7 +2662,7 @@ function Store() {
                     <motion.img 
                       whileHover={{ scale: 1.05 }}
                       transition={{ duration: 0.3 }}
-                      src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${item.id}`} 
+                      src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 500) || '/logo.jpg'} 
                       alt={item.nombre} 
                       loading="lazy"
                       decoding="async"
@@ -2703,7 +2710,7 @@ function Store() {
                         disabled={outOfStock || storeConfig.vacationMode}
                         className="btn-primary"
                         onClick={() => hasProductVariants(item) ? openProductModal(item) : addToCart(item)}
-                        style={{ padding: '0.4rem 1rem', fontSize: '0.85rem', opacity: (outOfStock || storeConfig.vacationMode) ? 0.5 : 1, cursor: (outOfStock || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
+                        style={{ padding: '0.5rem 1rem', minHeight: '36px', fontSize: '0.85rem', opacity: (outOfStock || storeConfig.vacationMode) ? 0.5 : 1, cursor: (outOfStock || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
                       >
                         {outOfStock ? 'Agotado' : (hasProductVariants(item) ? 'Elegir' : 'Añadir')}
                       </motion.button>
@@ -2866,19 +2873,21 @@ function Store() {
       {/* Subtle Floating PWA Install Pill */}
       {installPromptEvent && !isAppInstalled && !installBannerDismissed && (
         <div
+          className="pwa-install-pill"
           style={{
             position: 'fixed',
-            bottom: '22px',
-            left: '20px',
-            zIndex: 999,
+            bottom: '18px',
+            left: '14px',
+            zIndex: 35,
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
+            gap: '6px',
             backgroundColor: '#ffffff',
             border: '1px solid #fed7aa',
             borderRadius: '9999px',
-            padding: '6px 10px 6px 14px',
+            padding: '5px 8px 5px 12px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.14)',
+            maxWidth: 'calc(100vw - 88px)',
           }}
         >
           <button
@@ -2887,17 +2896,18 @@ function Store() {
             style={{
               background: 'none',
               border: 'none',
-              color: '#c2410c',
+              color: '#9a3412',
               fontWeight: 700,
-              fontSize: '0.85rem',
+              fontSize: '0.84rem',
               cursor: 'pointer',
-              padding: '4px 2px',
+              padding: '6px 4px',
+              minHeight: '34px',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
             }}
           >
-            <span>📲</span>
+            <span aria-hidden="true">📲</span>
             <span>Instalar App</span>
           </button>
           <button
@@ -2907,9 +2917,9 @@ function Store() {
             style={{
               background: '#f3f4f6',
               border: 'none',
-              color: '#6b7280',
-              width: '24px',
-              height: '24px',
+              color: '#4b5563',
+              width: '32px',
+              height: '32px',
               borderRadius: '50%',
               cursor: 'pointer',
               display: 'flex',
@@ -2917,6 +2927,7 @@ function Store() {
               justifyContent: 'center',
               fontSize: '0.8rem',
               fontWeight: 700,
+              flexShrink: 0,
             }}
           >
             ✕
@@ -2929,26 +2940,27 @@ function Store() {
         href={`https://wa.me/${whatsappClean}?text=Hola%20Velitas%20Vanesa,%20me%20gustar%C3%ADa%20hacer%20una%20consulta.`}
         target="_blank"
         rel="noopener noreferrer"
+        className="whatsapp-fab"
         style={{
           position: 'fixed',
-          bottom: '20px',
-          right: '20px',
+          bottom: '16px',
+          right: '16px',
           backgroundColor: '#25D366',
           color: 'white',
           borderRadius: '50%',
-          width: '60px',
-          height: '60px',
+          width: '54px',
+          height: '54px',
           display: 'flex',
           justifyContent: 'center',
           alignItems: 'center',
-          boxShadow: '0 4px 10px rgba(0,0,0,0.3)',
-          zIndex: 1000,
+          boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
+          zIndex: 35,
           cursor: 'pointer',
           textDecoration: 'none'
         }}
         aria-label="Chat en WhatsApp"
       >
-        <svg xmlns="http://www.w3.org/2000/svg" width="35" height="35" fill="currentColor" viewBox="0 0 16 16">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor" viewBox="0 0 16 16">
           <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/>
         </svg>
       </a>

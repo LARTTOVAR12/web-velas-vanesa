@@ -12,6 +12,19 @@ export const optimizeCloudinaryUrl = (url) => {
   return url.replace('/upload/', '/upload/f_auto,q_auto/');
 };
 
+export const getResponsiveCloudinaryUrl = (url, maxWidth = 800) => {
+  if (!url || typeof url !== 'string') return url;
+  if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
+  const transform = `f_auto,q_auto,c_limit,w_${maxWidth}`;
+  if (url.includes('/upload/f_auto,q_auto/')) {
+    return url.replace('/upload/f_auto,q_auto/', `/upload/${transform}/`);
+  }
+  if (/\/upload\/f_auto[^/]*\//.test(url)) {
+    return url.replace(/\/upload\/f_auto[^/]*\//, `/upload/${transform}/`);
+  }
+  return url.replace('/upload/', `/upload/${transform}/`);
+};
+
 export const isLegacyFirebaseStorageTarget = (target) => {
   if (!target || typeof target !== 'string') return false;
   if (target.startsWith('cloudinary:') || target.includes('res.cloudinary.com')) {
