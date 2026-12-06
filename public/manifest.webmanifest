@@ -9,7 +9,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#fbf3f0",
-  "theme_color": "#c68e5c",
+  "theme_color": "#9a6234",
   "categories": ["shopping", "lifestyle"],
   "icons": [
     {

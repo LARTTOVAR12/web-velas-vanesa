@@ -1,4 +1,4 @@
-const CACHE_NAME = 'velitas-vanesa-v2';
+const CACHE_NAME = 'velitas-vanesa-v3';
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',

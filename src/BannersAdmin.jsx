@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, writeBatch } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { db } from './firebase';
+import { storage } from './firebaseStorage';
 import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget } from './cloudinary';
 import Swal from 'sweetalert2';
 import './index.css';

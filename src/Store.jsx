@@ -5,142 +5,43 @@ import { db, auth, googleProvider } from './firebase';
 import { uploadImageToCloudinary } from './cloudinary';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
-import { motion, AnimatePresence } from 'framer-motion';
-
-// SVG Icons
-const SearchIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-);
-
-const UserIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-);
-
-const CartIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
-);
-
-const ArrowRightIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-);
-
-const GoogleIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 12c0-.84-.08-1.66-.23-2.45H12v4.64h5.6c-.24 1.5-1.12 2.77-2.38 3.63v3.02h3.85C21.32 18.78 22 15.68 22 12z"></path><path d="M12 22c2.81 0 5.17-.93 6.9-2.52l-3.85-3.02c-.93.63-2.12 1.01-3.05 1.01-2.35 0-4.34-1.58-5.05-3.71H3v3.13C4.73 20.35 8.08 22 12 22z"></path><path d="M6.95 13.76A5.95 5.95 0 0 1 6.55 12c0-.62.11-1.22.31-1.78V7.09H3a9.97 9.97 0 0 0-.15 9.8L6.95 13.76z"></path><path d="M12 6.47c1.53 0 2.91.53 3.99 1.56l2.99-2.99C17.17 3.32 14.81 2.37 12 2.37 8.08 2.37 4.73 4.02 3 7.09l3.95 3.13C7.66 8.05 9.65 6.47 12 6.47z"></path></svg>
-)
-
-const CloseIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-);
-
-const StarIcon = ({ filled = true, size = 16 }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "#fbbf24" : "none"} stroke={filled ? "#fbbf24" : "#d1d5db"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-);
-
-const MenuIcon = () => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-);
-
-const HeartIcon = ({ filled = false, size = 20 }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "#e11d48" : "none"} stroke={filled ? "#e11d48" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-);
-
-const ShareIcon = ({ size = 18 }) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
-);
-
-
-const escapeHtml = (value) =>
-  String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
-const isSafeHttpUrl = (url) => {
-  if (!url || typeof url !== 'string') return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-};
-
-const parseFiniteNumber = (val, fallback) => {
-  if (val === '' || val === null || val === undefined) return fallback;
-  const parsed = Number(val);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const formatCOP = (val) => {
-  const num = Number(val);
-  return Number.isFinite(num) ? Math.round(num).toLocaleString('es-CO') : '0';
-};
-
-const toDateSafe = (val) => {
-  if (!val) return null;
-  if (typeof val.toDate === 'function') return val.toDate();
-  if (typeof val.seconds === 'number') return new Date(val.seconds * 1000);
-  const d = new Date(val);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
-
-const normalizeWhatsAppNumber = (raw) => {
-  const digits = String(raw || '+573228575725').replace(/\D/g, '');
-  if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
-  return digits || '573228575725';
-};
-
-const stripVariantSuffix = (name) =>
-  String(name || '').replace(/\s*\((Aroma|Tamaño):[^)]*\)\s*$/i, '').trim();
-
-const isVerifiedAdminUser = (u) =>
-  Boolean(u && u.emailVerified && (u.email === 'velitasvans@gmail.com' || u.email === 'erp-sync@velasvanesa.com'));
-
-const PLACEHOLDER_PRODUCTS = [
-  { id: 1, nombre: 'Vela Vainilla', precio: '35000', promocion: '-20%', categoria: 'Dulces', rating: 4.8, numReviews: 24, image: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=800' },
-  { id: 2, nombre: 'Vela Canela', precio: '35000', categoria: 'Especiadas', rating: 4.5, numReviews: 18, image: 'https://images.unsplash.com/photo-1602928321679-560bb453f190?auto=format&fit=crop&q=80&w=800' },
-  { id: 3, nombre: 'Vela Lavanda', precio: '35000', promocion: '-15%', categoria: 'Relajantes', rating: 4.9, numReviews: 45, image: 'https://images.unsplash.com/photo-1572620703889-b883011400e9?auto=format&fit=crop&q=80&w=800' }
-];
-
-const isTrackedStock = (item) =>
-  Boolean(item && item.tipoEntrega !== 'bajo_pedido' && typeof item.stock === 'number');
-
-const isOutOfStock = (item) => isTrackedStock(item) && item.stock <= 0;
-
-const hasProductVariants = (item) =>
-  Boolean(item && ((Array.isArray(item.aromas) && item.aromas.length > 0) || (Array.isArray(item.tamanos) && item.tamanos.length > 0)));
-
-const getCartItemKey = (item) => item.cartKey || String(item.id);
-
-const getCompareAtPrice = (item) => {
-  const current = parseFloat(item?.precio) || 0;
-  const previous = parseFloat(item?.precioAnterior) || 0;
-  return previous > current ? previous : null;
-};
-
-const getPromoBadgeLabel = (item) => {
-  if (item?.promocion || item?.discount) return item.promocion || item.discount;
-  const prev = getCompareAtPrice(item);
-  const curr = parseFloat(item?.precio) || 0;
-  if (prev && curr > 0) {
-    const pct = Math.round(((prev - curr) / prev) * 100);
-    if (pct >= 1) return `-${pct}%`;
-  }
-  return '';
-};
-
-const getProductGallery = (product) => {
-  if (!product) return [];
-  const main = product.image || product.imageUrl;
-  const extras = Array.isArray(product.imagenes) ? product.imagenes.filter(Boolean) : [];
-  const list = [main, ...extras].filter(Boolean);
-  if (list.length === 0) {
-    return [`https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${product.id}`];
-  }
-  return Array.from(new Set(list));
-};
+import { motion } from 'framer-motion';
+import {
+  SearchIcon,
+  UserIcon,
+  CartIcon,
+  CloseIcon,
+  StarIcon,
+  MenuIcon,
+  HeartIcon,
+  ShareIcon
+} from './components/StoreIcons';
+import AccessibleModal from './components/AccessibleModal';
+import HeroCarousel from './components/HeroCarousel';
+import QuoteModal from './components/QuoteModal';
+import LoginModal from './components/LoginModal';
+import FavoritesDrawer from './components/FavoritesDrawer';
+import OrdersModal from './components/OrdersModal';
+import TrackOrderModal from './components/TrackOrderModal';
+import {
+  escapeHtml,
+  parseFiniteNumber,
+  formatCOP,
+  toDateSafe,
+  normalizeWhatsAppNumber,
+  stripVariantSuffix,
+  isVerifiedAdminUser,
+  isTrackedStock,
+  isOutOfStock,
+  hasProductVariants,
+  getCartItemKey,
+  getCompareAtPrice,
+  getPromoBadgeLabel,
+  getProductGallery,
+  getTodayISO,
+  PLACEHOLDER_PRODUCTS,
+  updateDocumentSeo
+} from './utils/storeHelpers';
 
 function Store() {
   const [productos, setProductos] = useState([]);
@@ -304,8 +205,33 @@ function Store() {
   const [selectedGalleryIndex, setSelectedGalleryIndex] = useState(0);
   const [selectedAroma, setSelectedAroma] = useState('');
   const [selectedTamano, setSelectedTamano] = useState('');
-  const [currentHeroImage, setCurrentHeroImage] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('Todas');
+  const userMenuRef = useRef(null);
+  const searchBoxRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setShowUserMenu(false);
+      }
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
+        setShowSearch(false);
+      }
+    };
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        setShowUserMenu(false);
+        setShowSearch(false);
+        setIsMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, []);
   const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc'
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [onlyOffers, setOnlyOffers] = useState(false);
@@ -407,9 +333,7 @@ function Store() {
     setSelectedGalleryIndex(0);
     setSelectedAroma(Array.isArray(selectedProduct?.aromas) && selectedProduct.aromas.length > 0 ? selectedProduct.aromas[0] : '');
     setSelectedTamano(Array.isArray(selectedProduct?.tamanos) && selectedProduct.tamanos.length > 0 ? selectedProduct.tamanos[0] : '');
-    document.title = selectedProduct?.nombre
-      ? `${selectedProduct.nombre} | Velitas Vanesa`
-      : 'Velitas Vanesa — Velas Aromáticas Artesanales';
+    updateDocumentSeo(selectedProduct);
 
     if (selectedProductId) {
       setRecentlyViewedIds(prev => {
@@ -478,14 +402,6 @@ function Store() {
   const whatsappClean = normalizeWhatsAppNumber(storeConfig.whatsappNumber);
 
   useEffect(() => {
-    if (heroImages.length === 0) return;
-    const interval = setInterval(() => {
-      setCurrentHeroImage((prev) => (prev + 1) % heroImages.length);
-    }, 5000);
-    return () => clearInterval(interval);
-  }, [heroImages.length]);
-
-  useEffect(() => {
     // Escuchar cambios de autenticación
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -542,7 +458,6 @@ function Store() {
         const urls = bannersData.map(b => b.url).filter(Boolean);
         if (urls.length > 0) {
           setHeroImages(urls);
-          setCurrentHeroImage(prev => (prev >= urls.length ? 0 : prev));
         }
       }
     }, (error) => {
@@ -904,11 +819,6 @@ function Store() {
       }
     }
     setCart(prev => prev.map(item => getCartItemKey(item) === String(itemKey) ? { ...item, quantity: newQuantity } : item));
-  };
-
-  const getTodayISO = () => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   };
 
   const handleApplyCoupon = async () => {
@@ -1640,6 +1550,7 @@ function Store() {
 
   return (
     <div className="store-layout">
+      <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
       {storeConfig.topBannerText && (
         <div className="top-banner">
           {storeConfig.topBannerText}
@@ -1648,32 +1559,33 @@ function Store() {
 
       <header className="header">
         <Link to="/" className="logo-container">
-          <img src="/logo.jpg" alt="Velitas Vanesa" className="logo-img" />
+          <img src="/logo.jpg" alt="Velitas Vanesa" width={40} height={40} className="logo-img" />
           <span>Velitas Vanesa</span>
         </Link>
-        
-        <nav className={`nav-links ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
-          <a href="#" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Tienda</a>
+
+        <nav aria-label="Principal" className={`nav-links ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
+          <a href="#main-content" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Tienda</a>
           <a href="#products-section" onClick={(e) => { e.preventDefault(); document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Catálogo</a>
-          <a href="#" onClick={(e) => { e.preventDefault(); setShowQuoteModal(true); setIsMobileMenuOpen(false); }} style={{ color: '#8b5cf6', fontWeight: 'bold' }}>Cotizar Evento</a>
+          <button type="button" className="nav-action-btn" onClick={() => { setShowQuoteModal(true); setIsMobileMenuOpen(false); }} style={{ color: '#7c3aed', fontWeight: 700 }}>Cotizar Evento</button>
           <a href="#nosotros-section" onClick={(e) => { e.preventDefault(); document.getElementById('nosotros-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Nosotros</a>
-          <a href="#" onClick={(e) => { e.preventDefault(); setShowTrackModal(true); setIsMobileMenuOpen(false); }} style={{ color: 'var(--primary-color)', fontWeight: 'bold' }}>Rastrear Pedido</a>
+          <button type="button" className="nav-action-btn" onClick={() => { setShowTrackModal(true); setIsMobileMenuOpen(false); }} style={{ color: 'var(--primary-color)', fontWeight: 700 }}>Rastrear Pedido</button>
         </nav>
 
         <div className="header-actions">
           <div className="header-icons">
           {showSearch ? (
-            <div style={{ position: 'relative' }}>
+            <div ref={searchBoxRef} style={{ position: 'relative' }}>
               <div style={{ display: 'flex', alignItems: 'center', backgroundColor: '#f3f4f6', borderRadius: '20px', padding: '0.2rem 0.5rem', marginRight: '0.5rem' }}>
-                <input 
-                  type="text" 
-                  placeholder="Buscar velas..." 
+                <input
+                  type="text"
+                  aria-label="Buscar velas por nombre, aroma o categoría"
+                  placeholder="Buscar velas..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  style={{ border: 'none', background: 'transparent', outline: 'none', padding: '0.3rem', width: '130px', fontSize: '0.9rem' }}
+                  style={{ border: 'none', background: 'transparent', padding: '0.3rem', width: '130px', fontSize: '0.9rem' }}
                   autoFocus
                 />
-                <button onClick={() => { setShowSearch(false); setSearchQuery(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem', display: 'flex', alignItems: 'center', color: '#666' }}><CloseIcon /></button>
+                <button type="button" aria-label="Cerrar buscador" onClick={() => { setShowSearch(false); setSearchQuery(''); }} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.2rem', display: 'flex', alignItems: 'center', color: '#4b5563' }}><CloseIcon /></button>
               </div>
               
               {searchQuery.trim().length > 0 && (
@@ -1738,10 +1650,17 @@ function Store() {
           )}
           
           {/* USER ICON / LOGIN LOGIC */}
-          <div style={{ position: 'relative' }}>
-            <button className="icon-btn" aria-label="Cuenta de usuario" onClick={handleLoginClick}>
+          <div ref={userMenuRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Cuenta de usuario"
+              aria-expanded={showUserMenu}
+              aria-haspopup="menu"
+              onClick={handleLoginClick}
+            >
               {user && user.photoURL ? (
-                 <img src={user.photoURL} alt={user.displayName || 'Usuario'} className="user-avatar" />
+                 <img src={user.photoURL} alt={user.displayName || 'Usuario'} width={28} height={28} className="user-avatar" />
               ) : (
                  <UserIcon />
               )}
@@ -1788,7 +1707,7 @@ function Store() {
             )}
           </button>
 
-          <button className="icon-btn cart-btn" style={{ position: 'relative' }} aria-label="Cart" onClick={() => setShowCart(true)}>
+          <button type="button" className="icon-btn cart-btn" style={{ position: 'relative' }} aria-label="Abrir carrito de compras" onClick={() => setShowCart(true)}>
             <CartIcon />
             {cart.length > 0 && (
               <span style={{
@@ -1811,236 +1730,61 @@ function Store() {
             )}
           </button>
         </div>
-        <button className="mobile-menu-btn icon-btn" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+        <button
+          type="button"
+          className="mobile-menu-btn icon-btn"
+          aria-label={isMobileMenuOpen ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+          aria-expanded={isMobileMenuOpen}
+          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+        >
           {isMobileMenuOpen ? <CloseIcon /> : <MenuIcon />}
         </button>
       </div>
     </header>
 
       {storeConfig.vacationMode && (
-        <div style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '1rem', textAlign: 'center', fontWeight: 'bold', borderBottom: '1px solid #f87171' }}>
+        <div role="status" style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '1rem', textAlign: 'center', fontWeight: 'bold', borderBottom: '1px solid #f87171' }}>
           ⚠️ La tienda se encuentra en modo mantenimiento/vacaciones. No estamos recibiendo pedidos por el momento.
         </div>
       )}
 
-      {/* QUOTE MODAL */}
-      <AnimatePresence>
-      {showQuoteModal && (
-        <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content auth-modal" initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}>
+      <QuoteModal
+        isOpen={showQuoteModal}
+        onClose={() => setShowQuoteModal(false)}
+        quoteData={quoteData}
+        setQuoteData={setQuoteData}
+        onSubmit={handleQuoteSubmit}
+        isSubmitting={isSubmittingQuote}
+      />
+
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onSignInWithGoogle={signInWithGoogle}
+      />
+
+      <FavoritesDrawer
+        isOpen={showFavorites}
+        onClose={() => setShowFavorites(false)}
+        user={user}
+        onOpenLogin={() => setShowLoginModal(true)}
+        favoriteProducts={favoriteProducts}
+        vacationMode={storeConfig.vacationMode}
+        onOpenProduct={openProductModal}
+        onAddToCart={addToCart}
+        onToggleFavorite={toggleFavorite}
+      />
+
+      {/* CART DRAWER */}
+      <AccessibleModal
+        isOpen={showCart}
+        onClose={() => setShowCart(false)}
+        labelledBy="cart-drawer-title"
+        variant="drawer"
+      >
             <div className="modal-header">
-              <h2>Cotizar Evento Especial</h2>
-              <button className="btn-close" onClick={() => setShowQuoteModal(false)}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="modal-body" style={{ padding: '1.5rem', overflowY: 'auto', maxHeight: '70vh' }}>
-              <p style={{ marginBottom: '1.5rem', color: '#6b7280', fontSize: '0.9rem', lineHeight: '1.5' }}>
-                ¿Tienes una boda, cumpleaños o evento corporativo? Personalizamos tus velas con aromas, colores y etiquetas únicas.
-              </p>
-              <form onSubmit={handleQuoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label style={{ fontSize: '0.85rem' }}>Nombre Completo *</label>
-                  <input type="text" required maxLength={150} value={quoteData.nombre} onChange={(e) => setQuoteData({...quoteData, nombre: e.target.value})} style={{ padding: '0.6rem' }} />
-                </div>
-                <div className="form-row">
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.85rem' }}>Email *</label>
-                    <input type="email" required maxLength={254} value={quoteData.email} onChange={(e) => setQuoteData({...quoteData, email: e.target.value})} style={{ padding: '0.6rem' }} />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.85rem' }}>WhatsApp *</label>
-                    <input type="tel" required maxLength={40} value={quoteData.telefono} onChange={(e) => setQuoteData({...quoteData, telefono: e.target.value})} style={{ padding: '0.6rem' }} />
-                  </div>
-                </div>
-                <div className="form-row">
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.85rem' }}>Tipo de Evento *</label>
-                    <select required value={quoteData.tipoEvento} onChange={(e) => setQuoteData({...quoteData, tipoEvento: e.target.value})} style={{ padding: '0.6rem' }}>
-                      <option value="Boda">Boda</option>
-                      <option value="Cumpleaños">Cumpleaños</option>
-                      <option value="Bautizo/Comunión">Bautizo / Comunión</option>
-                      <option value="Corporativo">Regalo Corporativo</option>
-                      <option value="Otro">Otro</option>
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label style={{ fontSize: '0.85rem' }}>Fecha del Evento *</label>
-                    <input type="date" required min={getTodayISO()} value={quoteData.fechaEvento} onChange={(e) => setQuoteData({...quoteData, fechaEvento: e.target.value})} style={{ padding: '0.6rem' }} />
-                  </div>
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label style={{ fontSize: '0.85rem' }}>Cantidad Estimada *</label>
-                  <input type="number" min="10" max="100000" required placeholder="Mínimo 10 unidades" value={quoteData.cantidad} onChange={(e) => setQuoteData({...quoteData, cantidad: e.target.value})} style={{ padding: '0.6rem' }} />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label style={{ fontSize: '0.85rem' }}>Detalles Adicionales (Aroma, color, personalización)</label>
-                  <textarea rows="3" maxLength={2000} value={quoteData.detalles} onChange={(e) => setQuoteData({...quoteData, detalles: e.target.value})} style={{ padding: '0.6rem' }}></textarea>
-                </div>
-                <button type="submit" className="btn-primary" disabled={isSubmittingQuote} style={{ marginTop: '0.5rem' }}>
-                  {isSubmittingQuote ? 'Enviando...' : 'Enviar Solicitud'}
-                </button>
-              </form>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-
-      {/* LOGIN MODAL */}
-      <AnimatePresence>
-      {showLoginModal && (
-        <motion.div className="modal-overlay" style={{ zIndex: 130 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content auth-modal" initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}>
-            <div className="modal-header">
-              <h2>Iniciar Sesión</h2>
-              <button className="btn-close" onClick={() => setShowLoginModal(false)}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="auth-body">
-              <p className="auth-subtitle">Inicia sesión para guardar tus favoritos y gestionar tus pedidos.</p>
-              
-              <button onClick={signInWithGoogle} className="btn-google">
-                <GoogleIcon />
-                Continuar con Google
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-
-      {/* FAVORITES MODAL */}
-      <AnimatePresence>
-        {showFavorites && (
-          <motion.div
-            className="modal-overlay"
-            style={{ zIndex: 100 }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowFavorites(false)}
-          >
-            <motion.div
-              className="modal-content cart-modal"
-              style={{ marginLeft: 'auto', marginRight: 0, height: '100vh', borderRadius: '20px 0 0 20px', maxWidth: '400px' }}
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="modal-header">
-                <h2>Mis Favoritos ({favoriteProducts.length})</h2>
-                <button className="btn-close" onClick={() => setShowFavorites(false)}>
-                  <CloseIcon />
-                </button>
-              </div>
-              <div className="cart-body" style={{ padding: '1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                {!user && (
-                  <div style={{ backgroundColor: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '10px', padding: '0.85rem 1rem', fontSize: '0.84rem', color: '#9f1239' }}>
-                    <p style={{ margin: '0 0 0.5rem 0' }}>Inicia sesión con Google para guardar tus favoritos en todos tus dispositivos.</p>
-                    <button
-                      type="button"
-                      onClick={() => { setShowFavorites(false); setShowLoginModal(true); }}
-                      style={{ background: '#e11d48', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      Iniciar Sesión
-                    </button>
-                  </div>
-                )}
-
-                {favoriteProducts.length === 0 ? (
-                  <div style={{ textAlign: 'center', margin: 'auto', color: 'var(--text-muted)' }}>
-                    <HeartIcon filled={false} size={36} />
-                    <p style={{ marginTop: '1rem' }}>Aún no tienes velas en favoritos.</p>
-                    <p style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>Toca el corazón en cualquier vela para guardarla aquí.</p>
-                    <button className="btn-secondary" style={{ marginTop: '1rem' }} onClick={() => setShowFavorites(false)}>
-                      Explorar Catálogo
-                    </button>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    {favoriteProducts.map(item => {
-                      const out = isOutOfStock(item);
-                      return (
-                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', paddingBottom: '1rem', borderBottom: '1px solid var(--border-color)' }}>
-                          <img
-                            src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
-                            alt={item.nombre}
-                            onClick={() => { setShowFavorites(false); openProductModal(item); }}
-                            style={{ width: '64px', height: '64px', borderRadius: '12px', objectFit: 'cover', cursor: 'pointer' }}
-                          />
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <h4
-                              onClick={() => { setShowFavorites(false); openProductModal(item); }}
-                              style={{ margin: '0 0 0.25rem 0', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                            >
-                              {item.nombre}
-                            </h4>
-                            <p style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>
-                              ${parseFloat(item.precio).toLocaleString('es-CO')}
-                            </p>
-                            <button
-                              type="button"
-                              disabled={out || storeConfig.vacationMode}
-                              onClick={() => {
-                                if (hasProductVariants(item)) {
-                                  setShowFavorites(false);
-                                  openProductModal(item);
-                                } else {
-                                  addToCart(item);
-                                }
-                              }}
-                              className="btn-primary"
-                              style={{ padding: '0.3rem 0.75rem', fontSize: '0.78rem', opacity: (out || storeConfig.vacationMode) ? 0.5 : 1, cursor: (out || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
-                            >
-                              {out ? 'Agotado' : (hasProductVariants(item) ? 'Elegir opciones' : 'Añadir al carrito')}
-                            </button>
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={`Quitar ${item.nombre} de favoritos`}
-                            onClick={() => toggleFavorite(item)}
-                            style={{ border: 'none', background: '#fff1f2', borderRadius: '50%', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
-                          >
-                            <HeartIcon filled={true} size={18} />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* CART MODAL */}
-      <AnimatePresence>
-        {showCart && (
-          <motion.div 
-            className="modal-overlay" 
-            style={{ zIndex: 100 }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowCart(false)}
-          >
-            <motion.div 
-              className="modal-content cart-modal" 
-              style={{ marginLeft: 'auto', marginRight: 0, height: '100vh', borderRadius: '20px 0 0 20px', maxWidth: '400px' }}
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              onClick={(e) => e.stopPropagation()}
-            >
-            <div className="modal-header">
-              <h2>Tu Carrito</h2>
-              <button className="btn-close" onClick={() => setShowCart(false)}>
+              <h2 id="cart-drawer-title">Tu Carrito</h2>
+              <button type="button" className="btn-close" aria-label="Cerrar carrito" onClick={() => setShowCart(false)}>
                 <CloseIcon />
               </button>
             </div>
@@ -2346,236 +2090,38 @@ function Store() {
                 </div>
               )}
             </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+      </AccessibleModal>
 
-      {/* ORDERS MODAL */}
-      <AnimatePresence>
-      {showOrdersModal && (
-        <motion.div className="modal-overlay" style={{ zIndex: 100 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content auth-modal" style={{ maxWidth: '600px' }} initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}>
-            <div className="modal-header">
-              <h2>Mis Pedidos</h2>
-              <button className="btn-close" onClick={() => setShowOrdersModal(false)}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="auth-body" style={{ padding: '1.5rem', maxHeight: '70vh', overflowY: 'auto' }}>
-              {loadingOrders ? (
-                <div style={{ textAlign: 'center', padding: '2rem' }}>Cargando pedidos...</div>
-              ) : userOrders.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <CartIcon />
-                  <p style={{ marginTop: '1rem' }}>No tienes pedidos registrados.</p>
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                  {userOrders.map(order => (
-                    <div key={order.id} style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                          <strong>Pedido #{order.id.slice(0, 8)}</strong>
-                          <button
-                            type="button"
-                            title="Copiar código completo de seguimiento"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(order.id).then(() => {
-                                Swal.fire({ icon: 'success', title: 'Código copiado', text: order.id, toast: true, position: 'top-end', showConfirmButton: false, timer: 2000 });
-                              }).catch(() => window.prompt('Código completo de seguimiento:', order.id));
-                            }}
-                            style={{ background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '0.15rem 0.45rem', fontSize: '0.72rem', color: '#4b5563', cursor: 'pointer' }}
-                          >
-                            📋 Copiar ID
-                          </button>
-                        </div>
-                        <span className={`status-badge status-${(order.estado || 'pendiente').toLowerCase()}`} style={{ padding: '0.2rem 0.5rem', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 'bold' }}>
-                          {order.estado || 'Pendiente'}
-                        </span>
-                      </div>
-                      <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                        Fecha: {order.fecha ? new Date(order.fecha.toDate ? order.fecha.toDate() : (order.fecha.seconds ? order.fecha.seconds * 1000 : order.fecha)).toLocaleString() : 'N/A'}
-                      </p>
-                      {order.clienteDireccion && (
-                        <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                          <strong>Entregar en:</strong> {order.clienteDireccion} {order.clienteTelefono ? `(Tel: ${order.clienteTelefono})` : ''}
-                        </p>
-                      )}
-                      {(order.transportadora || order.guiaEnvio || order.guia || isSafeHttpUrl(order.linkRastreo)) && (
-                        <div style={{ margin: '0 0 0.75rem 0', padding: '0.6rem 0.75rem', backgroundColor: '#faf8f6', borderRadius: '8px', border: '1px dashed #d1d5db', fontSize: '0.85rem' }}>
-                          {order.transportadora && <div><strong>🚚 Transportadora:</strong> {order.transportadora}</div>}
-                          {(order.guiaEnvio || order.guia) && <div><strong>📍 Guía:</strong> {order.guiaEnvio || order.guia}</div>}
-                          {isSafeHttpUrl(order.linkRastreo) && (
-                            <a href={order.linkRastreo} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', fontWeight: 'bold', display: 'inline-block', marginTop: '0.25rem' }}>
-                              Rastrear envío &rarr;
-                            </a>
-                          )}
-                        </div>
-                      )}
-                      <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.5rem', fontSize: '0.9rem' }}>
-                        {(order.items || []).map((item, idx) => (
-                          <li key={idx}>
-                            {item.nombre} (x{item.quantity || item.cantidad || 1})
-                          </li>
-                        ))}
-                      </ul>
-                      {order.notaPedido && (
-                        <p style={{ margin: '0.5rem 0', padding: '0.5rem 0.75rem', backgroundColor: '#fff7ed', borderRadius: '8px', fontSize: '0.84rem', color: '#9a3412' }}>
-                          <strong>🎁 Nota:</strong> {order.notaPedido}
-                        </p>
-                      )}
-                      {isSafeHttpUrl(order.comprobanteUrl) && (
-                        <div style={{ margin: '0.5rem 0', fontSize: '0.84rem' }}>
-                          <a href={order.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#059669', fontWeight: 600 }}>
-                            🧾 Ver comprobante de pago adjunto &rarr;
-                          </a>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
-                          Total: ${parseFloat(order.total).toLocaleString('es-CO')}
-                        </div>
-                        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => handleReorder(order)}
-                            style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fff7ed', color: '#c2410c', border: '1px solid #fed7aa', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}
-                          >
-                            🔄 Volver a pedir
-                          </button>
-                          {order.estado === 'Pendiente' && order.metodoPago !== 'Contra Entrega' && !isSafeHttpUrl(order.comprobanteUrl) && (
-                            <label style={{ padding: '0.4rem 0.8rem', backgroundColor: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0', borderRadius: '6px', cursor: uploadingProofOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}>
-                              {uploadingProofOrderId === order.id ? 'Subiendo...' : '🧾 Subir comprobante'}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                style={{ display: 'none' }}
-                                disabled={uploadingProofOrderId === order.id}
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) handleUploadOrderProof(order.id, f);
-                                  e.target.value = '';
-                                }}
-                              />
-                            </label>
-                          )}
-                          {order.estado === 'Pendiente' && (
-                            <button 
-                              type="button"
-                              disabled={cancellingOrderId === order.id}
-                              onClick={() => handleCancelOrder(order.id)}
-                              style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: cancellingOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.85rem', opacity: cancellingOrderId === order.id ? 0.6 : 1 }}
-                            >
-                              {cancellingOrderId === order.id ? 'Cancelando...' : 'Cancelar Pedido'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+      <OrdersModal
+        isOpen={showOrdersModal}
+        onClose={() => setShowOrdersModal(false)}
+        loadingOrders={loadingOrders}
+        userOrders={userOrders}
+        uploadingProofOrderId={uploadingProofOrderId}
+        cancellingOrderId={cancellingOrderId}
+        onReorder={handleReorder}
+        onUploadProof={handleUploadOrderProof}
+        onCancelOrder={handleCancelOrder}
+      />
 
-      {/* TRACK ORDER MODAL */}
-      <AnimatePresence>
-      {showTrackModal && (
-        <motion.div className="modal-overlay" style={{ zIndex: 100 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content auth-modal" style={{ maxWidth: '500px' }} initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}>
-            <div className="modal-header">
-              <h2>Rastrear Pedido</h2>
-              <button className="btn-close" onClick={() => { setShowTrackModal(false); setTrackedOrder(null); setTrackId(''); }}>
-                <CloseIcon />
-              </button>
-            </div>
-            <div className="auth-body" style={{ padding: '1.5rem' }}>
-              <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', fontSize: '0.9rem' }}>
-                Ingresa el código de seguimiento que te dimos al finalizar tu compra para conocer el estado de tu pedido.
-              </p>
-              
-              <form onSubmit={handleTrackOrder} style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem' }}>
-                <input 
-                  type="text" 
-                  placeholder="Ej: 3f8a9b2c..." 
-                  value={trackId}
-                  onChange={(e) => setTrackId(e.target.value)}
-                  style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none' }}
-                  required
-                />
-                <button type="submit" className="btn-primary" disabled={trackingLoading} style={{ padding: '0 1.5rem' }}>
-                  {trackingLoading ? 'Buscando...' : 'Buscar'}
-                </button>
-              </form>
+      <TrackOrderModal
+        isOpen={showTrackModal}
+        onClose={() => { setShowTrackModal(false); setTrackedOrder(null); setTrackId(''); }}
+        trackId={trackId}
+        setTrackId={setTrackId}
+        trackingLoading={trackingLoading}
+        trackedOrder={trackedOrder}
+        onSubmit={handleTrackOrder}
+      />
 
-              {trackedOrder && (
-                <div style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.5rem', backgroundColor: '#faf8f6' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', alignItems: 'center' }}>
-                    <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Estado actual</h3>
-                    <span className={`status-badge status-${(trackedOrder.estado || 'pendiente').toLowerCase()}`} style={{ padding: '0.3rem 0.8rem', borderRadius: '99px', fontSize: '0.85rem', fontWeight: 'bold' }}>
-                      {trackedOrder.estado || 'Pendiente'}
-                    </span>
-                  </div>
-                  <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                    <strong>A nombre de:</strong> {trackedOrder.clienteNombre}
-                  </p>
-                  <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                    <strong>Fecha:</strong> {trackedOrder.fecha ? new Date(trackedOrder.fecha.toDate ? trackedOrder.fecha.toDate() : (trackedOrder.fecha.seconds ? trackedOrder.fecha.seconds * 1000 : trackedOrder.fecha)).toLocaleString() : 'N/A'}
-                  </p>
-                  {trackedOrder.clienteDireccion && (
-                    <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                      <strong>Entregar en:</strong> {trackedOrder.clienteDireccion} {trackedOrder.clienteTelefono ? `(Tel: ${trackedOrder.clienteTelefono})` : ''}
-                    </p>
-                  )}
-                  {(trackedOrder.transportadora || trackedOrder.guiaEnvio || trackedOrder.guia || isSafeHttpUrl(trackedOrder.linkRastreo)) && (
-                    <div style={{ margin: '0 0 1rem 0', padding: '0.75rem', backgroundColor: '#fff', borderRadius: '8px', border: '1px dashed #d1d5db' }}>
-                      <p style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                        <strong>🚚 Transportadora:</strong> {trackedOrder.transportadora || 'No especificada'}
-                      </p>
-                      <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                        <strong>📍 Guía:</strong> {trackedOrder.guiaEnvio || trackedOrder.guia || 'No especificada'}
-                      </p>
-                      {isSafeHttpUrl(trackedOrder.linkRastreo) && (
-                        <a
-                          href={trackedOrder.linkRastreo}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ display: 'inline-block', marginTop: '0.5rem', color: 'var(--primary-color)', fontWeight: 'bold', fontSize: '0.9rem' }}
-                        >
-                          Abrir enlace de rastreo &rarr;
-                        </a>
-                      )}
-                    </div>
-                  )}
-                  <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-                    <strong style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Productos:</strong>
-                    <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                      {(trackedOrder.items || []).map((item, idx) => (
-                        <li key={idx} style={{ marginBottom: '0.25rem' }}>
-                          {item.nombre} (x{item.quantity || item.cantidad || 1})
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-                    <strong style={{ fontSize: '1.1rem' }}>Total:</strong>
-                    <strong style={{ fontSize: '1.1rem', color: 'var(--primary-color)' }}>
-                      ${parseFloat(trackedOrder.total).toLocaleString('es-CO')}
-                    </strong>
-                  </div>
-                </div>
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence>
+      <AccessibleModal
+        isOpen={Boolean(selectedProduct)}
+        onClose={closeProductModal}
+        labelledBy="product-detail-title"
+        zIndex={110}
+        contentClassName="modal-content"
+        contentStyle={{ backgroundColor: 'white', padding: '2rem', borderRadius: '14px', maxWidth: '660px', width: '92%', maxHeight: '90dvh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}
+      >
       {selectedProduct && (() => {
         const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
         const galleryImages = getProductGallery(liveSelected);
@@ -2586,19 +2132,21 @@ function Store() {
         const disabledBtn = storeConfig.vacationMode || out;
         const fav = isFavorite(liveSelected.id);
         return (
-        <motion.div className="modal-overlay" onClick={closeProductModal} style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', maxWidth: '660px', width: '92%', maxHeight: '90vh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.5rem' }} initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}>
-            <button 
+          <>
+            <button
+              type="button"
+              aria-label="Cerrar detalle del producto"
               onClick={closeProductModal}
-              style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#6b7280' }}
+              style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#4b5563', width: '36px', height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}
             >
-              &times;
+              <CloseIcon />
             </button>
             <div style={{ display: 'flex', flexDirection: 'row', gap: '2rem', flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 250px' }}>
-                <img 
-                  src={activeImg} 
-                  alt={liveSelected.nombre} 
+                <img
+                  src={activeImg}
+                  alt={liveSelected.nombre}
+                  decoding="async"
                   style={{ width: '100%', height: 'auto', maxHeight: '340px', borderRadius: '8px', objectFit: 'cover' }}
                 />
                 {galleryImages.length > 1 && (
@@ -2607,6 +2155,8 @@ function Store() {
                       <button
                         type="button"
                         key={imgUrl + idx}
+                        aria-label={`Ver imagen ${idx + 1} de ${liveSelected.nombre}`}
+                        aria-pressed={idx === selectedGalleryIndex}
                         onClick={() => setSelectedGalleryIndex(idx)}
                         style={{
                           padding: 0,
@@ -2619,14 +2169,14 @@ function Store() {
                           background: 'none'
                         }}
                       >
-                        <img src={imgUrl} alt={`Vista ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                        <img src={imgUrl} alt={`Vista ${idx + 1}`} width={54} height={54} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                       </button>
                     ))}
                   </div>
                 )}
               </div>
               <div style={{ flex: '2 1 300px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <h2 style={{ fontSize: '2rem', margin: 0, color: '#1f2937' }}>{liveSelected.nombre}</h2>
+                <h2 id="product-detail-title" style={{ fontSize: '2rem', margin: 0, color: '#1f2937' }}>{liveSelected.nombre}</h2>
                 {(() => {
                   const realCount = productReviews.length;
                   const realAvg = realCount > 0
@@ -2662,27 +2212,28 @@ function Store() {
                   )}
                 </div>
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', color: '#4b5563', lineHeight: '1.6' }}>
-                  <h4 style={{ margin: '0 0 0.5rem 0', color: '#374151' }}>Descripción</h4>
+                  <h3 style={{ margin: '0 0 0.5rem 0', color: '#374151', fontSize: '1rem' }}>Descripción</h3>
                   <p style={{ margin: 0 }}>{liveSelected.descripcion || 'Sin descripción disponible.'}</p>
                 </div>
 
                 {aromasList.length > 0 && (
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
+                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
                       Aroma: <span style={{ color: 'var(--primary-color)' }}>{selectedAroma}</span>
-                    </label>
+                    </span>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                       {aromasList.map(aroma => (
                         <button
                           type="button"
                           key={aroma}
+                          aria-pressed={selectedAroma === aroma}
                           onClick={() => setSelectedAroma(aroma)}
                           style={{
                             padding: '0.35rem 0.85rem',
                             borderRadius: '99px',
                             border: `1px solid ${selectedAroma === aroma ? 'var(--primary-color)' : '#d1d5db'}`,
                             backgroundColor: selectedAroma === aroma ? '#fff7ed' : 'white',
-                            color: selectedAroma === aroma ? '#c2410c' : '#374151',
+                            color: selectedAroma === aroma ? '#9a3412' : '#374151',
                             fontWeight: selectedAroma === aroma ? 600 : 400,
                             fontSize: '0.84rem',
                             cursor: 'pointer'
@@ -2697,21 +2248,22 @@ function Store() {
 
                 {tamanosList.length > 0 && (
                   <div>
-                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
+                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
                       Tamaño / Presentación: <span style={{ color: 'var(--primary-color)' }}>{selectedTamano}</span>
-                    </label>
+                    </span>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
                       {tamanosList.map(tamano => (
                         <button
                           type="button"
                           key={tamano}
+                          aria-pressed={selectedTamano === tamano}
                           onClick={() => setSelectedTamano(tamano)}
                           style={{
                             padding: '0.35rem 0.85rem',
                             borderRadius: '99px',
                             border: `1px solid ${selectedTamano === tamano ? 'var(--primary-color)' : '#d1d5db'}`,
                             backgroundColor: selectedTamano === tamano ? '#fff7ed' : 'white',
-                            color: selectedTamano === tamano ? '#c2410c' : '#374151',
+                            color: selectedTamano === tamano ? '#9a3412' : '#374151',
                             fontWeight: selectedTamano === tamano ? 600 : 400,
                             fontSize: '0.84rem',
                             cursor: 'pointer'
@@ -2900,45 +2452,16 @@ function Store() {
               </div>
             </div>
 
-          </motion.div>
-        </motion.div>
+          </>
         );
       })()}
-      </AnimatePresence>
+      </AccessibleModal>
 
-      <main>
-        <div className="hero-wrapper">
-          <section className="hero">
-            <div className="hero-content">
-              <h1>Ambientes Cálidos,<br/>Naturalmente<br/>Radiantes.</h1>
-              <p>Velas aromáticas formuladas cuidadosamente con ingredientes limpios y cera de soja para nutrir, iluminar y restaurar tu espacio, todos los días.</p>
-              <button 
-                className="hero-btn"
-                onClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
-              >
-                Explorar Productos <ArrowRightIcon />
-              </button>
-            </div>
-            <div className="hero-image-container">
-              <img 
-                src={heroImages[currentHeroImage]} 
-                alt="Aesthetic interior with candle light" 
-                className="hero-image"
-                style={{ transition: 'all 0.5s ease-in-out' }}
-              />
-            </div>
-            <div className="carousel-indicators">
-              {heroImages.map((_, index) => (
-                <div 
-                  key={index} 
-                  className={`indicator ${currentHeroImage === index ? 'active' : ''}`}
-                  onClick={() => setCurrentHeroImage(index)}
-                  style={{ cursor: 'pointer' }}
-                ></div>
-              ))}
-            </div>
-          </section>
-        </div>
+      <main id="main-content">
+        <HeroCarousel
+          heroImages={heroImages}
+          onExploreClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
+        />
 
         <section id="products-section" className="products-section">
           <div className="section-header">
@@ -2949,7 +2472,9 @@ function Store() {
           <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem', padding: '0 1rem' }}>
             {categories.map(cat => (
               <button
+                type="button"
                 key={cat}
+                aria-pressed={cat === selectedCategory}
                 onClick={() => setSelectedCategory(cat)}
                 style={{
                   padding: '0.5rem 1.25rem',
@@ -2981,13 +2506,14 @@ function Store() {
             </select>
             <button
               type="button"
+              aria-pressed={onlyAvailable}
               onClick={() => setOnlyAvailable(prev => !prev)}
               style={{
                 padding: '0.45rem 0.9rem',
                 borderRadius: '99px',
-                border: `1px solid ${onlyAvailable ? '#10b981' : 'var(--border-color)'}`,
+                border: `1px solid ${onlyAvailable ? '#047857' : 'var(--border-color)'}`,
                 backgroundColor: onlyAvailable ? '#ecfdf5' : 'white',
-                color: onlyAvailable ? '#047857' : 'var(--text-main)',
+                color: onlyAvailable ? '#065f46' : 'var(--text-main)',
                 fontSize: '0.85rem',
                 fontWeight: onlyAvailable ? 600 : 400,
                 cursor: 'pointer'
@@ -2997,13 +2523,14 @@ function Store() {
             </button>
             <button
               type="button"
+              aria-pressed={onlyOffers}
               onClick={() => setOnlyOffers(prev => !prev)}
               style={{
                 padding: '0.45rem 0.9rem',
                 borderRadius: '99px',
-                border: `1px solid ${onlyOffers ? '#f97316' : 'var(--border-color)'}`,
+                border: `1px solid ${onlyOffers ? '#9a3412' : 'var(--border-color)'}`,
                 backgroundColor: onlyOffers ? '#fff7ed' : 'white',
-                color: onlyOffers ? '#c2410c' : 'var(--text-main)',
+                color: onlyOffers ? '#9a3412' : 'var(--text-main)',
                 fontSize: '0.85rem',
                 fontWeight: onlyOffers ? 600 : 400,
                 cursor: 'pointer'
@@ -3014,13 +2541,14 @@ function Store() {
             {(favoriteProducts.length > 0 || onlyFavorites) && (
               <button
                 type="button"
+                aria-pressed={onlyFavorites}
                 onClick={() => setOnlyFavorites(prev => !prev)}
                 style={{
                   padding: '0.45rem 0.9rem',
                   borderRadius: '99px',
-                  border: `1px solid ${onlyFavorites ? '#e11d48' : 'var(--border-color)'}`,
+                  border: `1px solid ${onlyFavorites ? '#be123c' : 'var(--border-color)'}`,
                   backgroundColor: onlyFavorites ? '#fff1f2' : 'white',
-                  color: onlyFavorites ? '#e11d48' : 'var(--text-main)',
+                  color: onlyFavorites ? '#be123c' : 'var(--text-main)',
                   fontSize: '0.85rem',
                   fontWeight: onlyFavorites ? 600 : 400,
                   cursor: 'pointer'
@@ -3129,11 +2657,21 @@ function Store() {
                       transition={{ duration: 0.3 }}
                       src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${item.id}`} 
                       alt={item.nombre} 
+                      loading="lazy"
+                      decoding="async"
                       style={{ filter: outOfStock ? 'grayscale(40%)' : 'none' }}
                     />
                   </div>
                   <div className="product-info">
-                    <h3 className="product-title">{item.nombre}</h3>
+                    <h3 className="product-title">
+                      <button
+                        type="button"
+                        onClick={() => openProductModal(item)}
+                        style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'inherit' }}
+                      >
+                        {item.nombre}
+                      </button>
+                    </h3>
                     {(() => {
                       const summary = reviewsSummary[String(item.id)];
                       const count = summary ? summary.count : (item.numReviews || 0);
@@ -3180,19 +2718,24 @@ function Store() {
 
         {recentlyViewedProducts.length > 0 && (
           <section style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
-            <h3 style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.25rem', textAlign: 'center' }}>
+            <h2 style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.25rem', textAlign: 'center' }}>
               Vistos Recientemente
-            </h3>
+            </h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
               {recentlyViewedProducts.map(item => (
-                <div
+                <button
+                  type="button"
                   key={item.id}
                   onClick={() => openProductModal(item)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.75rem', backgroundColor: 'white', border: '1px solid var(--border-color)', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.75rem', backgroundColor: 'white', border: '1px solid var(--border-color)', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.04)', textAlign: 'left', fontFamily: 'inherit' }}
                 >
                   <img
                     src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=120&sig=${item.id}`}
                     alt={item.nombre}
+                    width={58}
+                    height={58}
+                    loading="lazy"
+                    decoding="async"
                     style={{ width: '58px', height: '58px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
                   />
                   <div style={{ minWidth: 0 }}>
@@ -3200,10 +2743,10 @@ function Store() {
                       {item.nombre}
                     </div>
                     <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--primary-color)', marginTop: '0.2rem' }}>
-                      ${parseFloat(item.precio).toLocaleString('es-CO')}
+                      ${formatCOP(item.precio)}
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </section>
@@ -3244,10 +2787,10 @@ function Store() {
                 a: '¡Sí! Personalizamos aromas, colores y etiquetas desde 10 unidades. Usa el botón "Cotizar Evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
               }
             ].map((item, idx) => (
-              <details key={idx} style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
+              <details key={idx} className="faq-details" style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
                 <summary style={{ fontWeight: 600, color: '#1f2937', cursor: 'pointer', listStyle: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <span>{item.q}</span>
-                  <span style={{ color: 'var(--primary-color)', fontWeight: 700, marginLeft: '0.5rem' }}>+</span>
+                  <span className="faq-toggle" aria-hidden="true" style={{ color: 'var(--primary-color)', fontWeight: 700, marginLeft: '0.5rem', transition: 'transform 0.2s ease' }}>+</span>
                 </summary>
                 <p style={{ margin: '0.75rem 0 0 0', color: '#4b5563', fontSize: '0.92rem', lineHeight: 1.65 }}>
                   {item.a}
@@ -3290,14 +2833,14 @@ function Store() {
         <footer style={{ backgroundColor: '#1f2937', color: 'white', padding: '3rem 2rem', textAlign: 'center' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
             <h3 style={{ fontFamily: 'serif', fontSize: '1.5rem', marginBottom: '1rem' }}>Velitas Vanesa</h3>
-            <p style={{ color: '#9ca3af', fontSize: '0.9rem', marginBottom: '1.5rem' }}>Iluminando tus momentos más especiales.</p>
+            <p style={{ color: '#d1d5db', fontSize: '0.9rem', marginBottom: '1.5rem' }}>Iluminando tus momentos más especiales.</p>
             {installPromptEvent && !isAppInstalled && (
               <div style={{ marginBottom: '1.75rem' }}>
                 <button
                   type="button"
                   onClick={handleInstallApp}
                   style={{
-                    backgroundColor: '#f97316',
+                    backgroundColor: 'var(--primary-color)',
                     color: 'white',
                     border: 'none',
                     borderRadius: '9999px',
@@ -3305,14 +2848,14 @@ function Store() {
                     fontSize: '0.9rem',
                     fontWeight: 600,
                     cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
+                    boxShadow: '0 4px 14px rgba(154, 98, 52, 0.35)'
                   }}
                 >
                   📲 Instalar App de Velitas Vanesa
                 </button>
               </div>
             )}
-            <div style={{ borderTop: '1px solid #374151', paddingTop: '1.5rem', color: '#6b7280', fontSize: '0.85rem' }}>
+            <div style={{ borderTop: '1px solid #374151', paddingTop: '1.5rem', color: '#d1d5db', fontSize: '0.85rem' }}>
               &copy; {new Date().getFullYear()} Velitas Vanesa. Todos los derechos reservados.
             </div>
           </div>
