@@ -1,64 +1,563 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: productos/{productoId}
+//   - nombre: string (required, 1..200 chars)
+//   - precio: number (>= 0) | numeric string (required, 1..20 chars)
+//   - descripcion: string (optional, 0..2000 chars)
+//   - promocion: string (optional, 0..100 chars)
+//   - discount: string (optional, legacy/ERP alias, 0..100 chars)
+//   - categoria: string (optional, 0..100 chars)
+//   - image: string (optional, 0..2048 chars)
+//   - imageUrl: string (optional, legacy/ERP alias, 0..2048 chars)
+//   - storagePath: string (optional, Firebase Storage object path, 0..500 chars)
+//   - tipoEntrega: string (optional, 'inmediata' | 'bajo_pedido')
+//   - diasFabricacion: number (>= 0) | numeric string (optional)
+//   - stock: number (optional, null or 0..100000; null/omitted = unlimited stock)
+//   - [ERP sync metadata fields allowed for admin writes, max 30 keys]
+//
+// Collection: banners/{bannerId}
+//   - url: string (required, valid http/https URL, <= 2048 chars)
+//   - storagePath: string (optional, Firebase Storage object path, 0..500 chars)
+//   - order: number (required, 0..1000)
+//   - createdAt: string (<= 64 chars) | timestamp (optional, immutable on update)
+//
+// Collection: storeConfig/{configId} (e.g., 'general')
+//   - topBannerText: string (optional, 0..300 chars)
+//   - whatsappNumber: string (optional, 0..40 chars)
+//   - instagramUrl: string (optional, '' or valid http/https URL <= 2048 chars)
+//   - contactEmail: string (optional, '' or valid email <= 254 chars)
+//   - vacationMode: bool (optional)
+//   - shippingBogota: number | numeric string | '' (optional)
+//   - shippingFreeThreshold: number | numeric string | '' (optional)
+//   - nequiNumber: string (optional, 0..40 chars)
+//   - daviplataNumber: string (optional, 0..40 chars)
+//   - bankAccountInfo: string (optional, 0..300 chars)
+//
+// Collection: coupons/{couponId}
+//   - code: string (required, 1..50 chars)
+//   - type: string (required, 'percentage' | 'fixed')
+//   - value: number (required, > 0; <= 100 if percentage, <= 100000000 if fixed)
+//   - active: bool (required)
+//   - createdAt: string (<= 64 chars) | timestamp (optional, immutable on update)
+//   - expiresAt: string (<= 64 chars) | timestamp | null | '' (optional)
+//   - minPurchase: number (0..100000000) | null (optional)
+//   - maxUses: number (1..1000000) | null (optional)
+//   - usedCount: number (0..1000000) (optional)
+//
+// Collection: resenas/{resenaId}
+//   - productId: string (required, 1..128 chars)
+//   - userId: string (required, must equal request.auth.uid)
+//   - userName: string (required, 1..100 chars)
+//   - userPhoto: null | string (required, null or valid http/https URL <= 2048 chars)
+//   - rating: number (required, 1..5)
+//   - text: string (required, 1..1000 chars)
+//   - fecha: timestamp (required)
+//
+// Collection: pedidos/{pedidoId}
+//   Customer checkout create fields:
+//   - clienteNombre: string (required, 1..150 chars)
+//   - clienteEmail: string (required, valid email <= 254 chars)
+//   - clienteTelefono: string (required, 1..40 chars)
+//   - clienteDireccion: string (required, 1..300 chars)
+//   - ubicacion: string (required, 'bogota' | 'nacional')
+//   - userId: string (required, 'guest' if unauthenticated else request.auth.uid)
+//   - items: list of maps (required, 1..50 items)
+//   - subtotal: number (required, 0..1000000000)
+//   - costoEnvio: number (required, 0..10000000)
+//   - descuento: number (required, 0..subtotal)
+//   - total: number (required, 0..1000000000)
+//   - fecha: string (10..64 chars) | timestamp (required)
+//   - estado: string (required, must be 'Pendiente' on customer create)
+//   - cupon: string (optional, 1..50 chars)
+//   - metodoPago: string (optional, 'Nequi' | 'Daviplata' | 'Transferencia' | 'Contra Entrega')
+//   Admin-only fields (create from quote / fulfillment updates):
+//   - estado: 'Pendiente' | 'Procesando' | 'Enviado' | 'Entregado' | 'Cancelado'
+//   - transportadora, guiaEnvio, guia, linkRastreo, origen, cotizacionId
+//
+// Collection: cotizaciones/{cotizacionId}
+//   - nombre: string (required, 1..150 chars)
+//   - email: string (required, valid email <= 254 chars)
+//   - telefono: string (required, 1..40 chars)
+//   - tipoEvento: string (required, 1..100 chars)
+//   - fechaEvento: string (required, 4..40 chars)
+//   - cantidad: numeric string (1..20 chars) | number (1..1000000) (required)
+//   - detalles: string (optional, 0..2000 chars)
+//   - fechaSolicitud: timestamp | string (<= 64 chars) (required, immutable on update)
+//   - estado: string (required, 'Pendiente' on create; 'Pendiente' | 'Contactado' | 'Completado')
+//
+// Collection: mail/{mailId} (Firebase Trigger Email Extension)
+//   - to: string (required, valid email; non-admins locked to admin email or own verified email)
+//   - from: string (required for non-admins == 'velitasvans@gmail.com'; optional for admins)
+//   - message: map (required; non-admins strictly ['subject', 'html'] with bounded sizes)
+//
+// Collection: usuarios/{userId}
+//   - favoritos: list of strings (required, product IDs, 0..100 items)
+//   - updatedAt: string (<= 64 chars) | timestamp (optional)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Función para verificar si el usuario es el administrador
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isOwner(resource.data.userId);
+    }
+
+    function uidUnchanged() {
+      return !('userId' in request.resource.data) ||
+        request.resource.data.userId == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('userId' in request.resource.data) ||
+        request.resource.data.userId == resource.data.userId;
+    }
+
+    // Admin check aligned with storage.rules:
+    // - velitasvans@gmail.com uses Google Sign-In and MUST have email_verified == true.
+    // - erp-sync@velasvanesa.com is the internal ERP sync service account;
+    //   consider marking its email as verified or migrating to a custom claim (admin: true).
     function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.email == 'velitasvans@gmail.com' || 
+      return isAuthenticated() && (
+        (request.auth.token.email == 'velitasvans@gmail.com' && request.auth.token.email_verified == true) ||
         request.auth.token.email == 'erp-sync@velasvanesa.com'
       );
     }
 
-    // Reglas para la colección 'productos'
-    match /productos/{productoId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
     }
 
-    // Reglas para la colección 'banners'
-    match /banners/{bannerId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
     }
 
-    // Reglas para la configuración general de la tienda
-    match /storeConfig/{configId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    // Reglas para la colección 'coupons'
-    match /coupons/{couponId} {
-      allow read: if true;
-      allow write: if isAdmin();
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
     }
 
-    // Reglas para la colección 'pedidos'
-    match /pedidos/{pedidoId} {
-      allow create: if true;
-      allow get: if true;
-      allow list: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.userId);
-      allow update: if isAdmin() || (
-        request.auth != null && 
-        request.auth.uid == resource.data.userId && 
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() >= minLen && data[field].size() <= maxLen);
+    }
+
+    function isNonNegativeNumberOrNumericString(val, maxVal) {
+      return (val is number && val >= 0 && val <= maxVal) ||
+        (val is string && val.size() >= 1 && val.size() <= 20 && val.matches('^[0-9]+(\\.[0-9]+)?$'));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called on both create and update)
+    // ===============================================================
+
+    function isValidProduct(data) {
+      return data.keys().size() <= 30 &&
+        hasRequiredFields(['nombre', 'precio']) &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 200 &&
+        isNonNegativeNumberOrNumericString(data.precio, 1000000000) &&
+        isValidOptionalString(data, 'descripcion', 0, 2000) &&
+        isValidOptionalString(data, 'promocion', 0, 100) &&
+        isValidOptionalString(data, 'discount', 0, 100) &&
+        isValidOptionalString(data, 'categoria', 0, 100) &&
+        isValidOptionalString(data, 'image', 0, 2048) &&
+        isValidOptionalString(data, 'imageUrl', 0, 2048) &&
+        isValidOptionalString(data, 'storagePath', 0, 500) &&
+        (!('tipoEntrega' in data) || data.tipoEntrega in ['inmediata', 'bajo_pedido']) &&
+        (!('diasFabricacion' in data) || isNonNegativeNumberOrNumericString(data.diasFabricacion, 365)) &&
+        (!('stock' in data) || data.stock == null || (data.stock is number && data.stock >= 0 && data.stock <= 100000));
+    }
+
+    // Allows Store.jsx checkout transaction to atomically decrement stock on in-stock
+    // products without granting any other write access. Only integer decrements of 1..50
+    // units are permitted (never increments, never negative, never on 'bajo_pedido').
+    // SECURITY NOTE: For stronger anti-abuse protection in high-traffic production
+    // (preventing repeated unauthenticated stock-drain loops), move stock decrements
+    // into a server-side Cloud Function protected by App Check.
+    function isValidCheckoutStockDecrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']) &&
+        resource.data.stock is number &&
+        request.resource.data.stock is int &&
+        request.resource.data.stock >= 0 &&
+        request.resource.data.stock < resource.data.stock &&
+        (resource.data.stock - request.resource.data.stock) <= 50 &&
+        (!('tipoEntrega' in resource.data) || resource.data.tipoEntrega != 'bajo_pedido');
+    }
+
+    function isValidBanner(data) {
+      return hasOnlyAllowedFields(['url', 'order', 'createdAt', 'storagePath']) &&
+        hasRequiredFields(['url', 'order']) &&
+        isValidUrl(data.url) &&
+        isValidOptionalString(data, 'storagePath', 0, 500) &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        (!('createdAt' in data) ||
+          data.createdAt is timestamp ||
+          (data.createdAt is string && data.createdAt.size() <= 64));
+    }
+
+    function isValidStoreConfig(data) {
+      return hasOnlyAllowedFields([
+          'topBannerText',
+          'whatsappNumber',
+          'instagramUrl',
+          'contactEmail',
+          'vacationMode',
+          'shippingBogota',
+          'shippingFreeThreshold',
+          'nequiNumber',
+          'daviplataNumber',
+          'bankAccountInfo'
+        ]) &&
+        isValidOptionalString(data, 'topBannerText', 0, 300) &&
+        isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
+        (!('instagramUrl' in data) || data.instagramUrl == '' || isValidUrl(data.instagramUrl)) &&
+        (!('contactEmail' in data) || data.contactEmail == '' || isValidEmail(data.contactEmail)) &&
+        (!('vacationMode' in data) || data.vacationMode is bool) &&
+        (!('shippingBogota' in data) || data.shippingBogota == '' || isNonNegativeNumberOrNumericString(data.shippingBogota, 10000000)) &&
+        (!('shippingFreeThreshold' in data) || data.shippingFreeThreshold == '' || isNonNegativeNumberOrNumericString(data.shippingFreeThreshold, 100000000)) &&
+        isValidOptionalString(data, 'nequiNumber', 0, 40) &&
+        isValidOptionalString(data, 'daviplataNumber', 0, 40) &&
+        isValidOptionalString(data, 'bankAccountInfo', 0, 300);
+    }
+
+    function isValidCoupon(data) {
+      return hasOnlyAllowedFields([
+          'code',
+          'type',
+          'value',
+          'active',
+          'createdAt',
+          'expiresAt',
+          'minPurchase',
+          'maxUses',
+          'usedCount'
+        ]) &&
+        hasRequiredFields(['code', 'type', 'value', 'active']) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 50 &&
+        data.type in ['percentage', 'fixed'] &&
+        data.value is number && data.value > 0 &&
+        (data.type == 'percentage' ? data.value <= 100 : data.value <= 100000000) &&
+        data.active is bool &&
+        (!('createdAt' in data) ||
+          data.createdAt is timestamp ||
+          (data.createdAt is string && data.createdAt.size() <= 64)) &&
+        (!('expiresAt' in data) ||
+          data.expiresAt == null ||
+          data.expiresAt == '' ||
+          data.expiresAt is timestamp ||
+          (data.expiresAt is string && data.expiresAt.size() <= 64)) &&
+        (!('minPurchase' in data) ||
+          data.minPurchase == null ||
+          (data.minPurchase is number && data.minPurchase >= 0 && data.minPurchase <= 100000000)) &&
+        (!('maxUses' in data) ||
+          data.maxUses == null ||
+          (data.maxUses is number && data.maxUses >= 1 && data.maxUses <= 1000000)) &&
+        (!('usedCount' in data) ||
+          (data.usedCount is number && data.usedCount >= 0 && data.usedCount <= 1000000));
+    }
+
+    // Allows Store.jsx checkout transaction to atomically increment usedCount by exactly +1
+    // on active coupons without granting any other write access.
+    // SECURITY NOTE: For stronger anti-abuse protection in high-traffic production
+    // (preventing repeated unauthenticated coupon-exhaustion loops), move coupon redemption
+    // into a server-side Cloud Function protected by App Check.
+    function isValidCouponUsageIncrement() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']) &&
+        resource.data.active == true &&
+        request.resource.data.usedCount is int &&
+        request.resource.data.usedCount == (('usedCount' in resource.data && resource.data.usedCount is number) ? resource.data.usedCount : 0) + 1 &&
+        request.resource.data.usedCount <= 1000000 &&
+        (!('maxUses' in resource.data) || resource.data.maxUses == null || request.resource.data.usedCount <= resource.data.maxUses);
+    }
+
+    function isValidReview(data) {
+      return hasOnlyAllowedFields(['productId', 'userId', 'userName', 'userPhoto', 'rating', 'text', 'fecha']) &&
+        hasRequiredFields(['productId', 'userId', 'userName', 'userPhoto', 'rating', 'text', 'fecha']) &&
+        data.productId is string && data.productId.size() >= 1 && data.productId.size() <= 128 &&
+        data.userId is string && uidUnchanged() &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        (data.userPhoto == null || isValidUrl(data.userPhoto)) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.fecha is timestamp;
+    }
+
+    function isValidCustomerOrder(data) {
+      return hasOnlyAllowedFields([
+          'clienteNombre',
+          'clienteEmail',
+          'clienteTelefono',
+          'clienteDireccion',
+          'ubicacion',
+          'userId',
+          'items',
+          'subtotal',
+          'costoEnvio',
+          'descuento',
+          'total',
+          'fecha',
+          'estado',
+          'cupon',
+          'metodoPago'
+        ]) &&
+        hasRequiredFields([
+          'clienteNombre',
+          'clienteEmail',
+          'clienteTelefono',
+          'clienteDireccion',
+          'ubicacion',
+          'userId',
+          'items',
+          'subtotal',
+          'costoEnvio',
+          'descuento',
+          'total',
+          'fecha',
+          'estado'
+        ]) &&
+        data.clienteNombre is string && data.clienteNombre.size() >= 1 && data.clienteNombre.size() <= 150 &&
+        isValidEmail(data.clienteEmail) &&
+        data.clienteTelefono is string && data.clienteTelefono.size() >= 1 && data.clienteTelefono.size() <= 40 &&
+        data.clienteDireccion is string && data.clienteDireccion.size() >= 1 && data.clienteDireccion.size() <= 300 &&
+        data.ubicacion in ['bogota', 'nacional'] &&
+        ((request.auth == null && data.userId == 'guest') || isOwner(data.userId)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 50 && data.items[0] is map &&
+        data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000000 &&
+        data.costoEnvio is number && data.costoEnvio >= 0 && data.costoEnvio <= 10000000 &&
+        data.descuento is number && data.descuento >= 0 && data.descuento <= data.subtotal &&
+        data.total is number && data.total >= 0 && data.total <= 1000000000 &&
+        ((data.fecha is string && data.fecha.size() >= 10 && data.fecha.size() <= 64) || data.fecha is timestamp) &&
+        data.estado == 'Pendiente' &&
+        (!('cupon' in data) || (data.cupon is string && data.cupon.size() >= 1 && data.cupon.size() <= 50)) &&
+        (!('metodoPago' in data) || data.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']);
+    }
+
+    function isValidAdminOrder(data) {
+      return data.estado in ['Pendiente', 'Procesando', 'Enviado', 'Entregado', 'Cancelado'] &&
+        (!('total' in data) || (data.total is number && data.total >= 0 && data.total <= 1000000000)) &&
+        (!('items' in data) || (data.items is list && data.items.size() <= 100)) &&
+        isValidOptionalString(data, 'clienteNombre', 0, 150) &&
+        isValidOptionalString(data, 'clienteEmail', 0, 254) &&
+        isValidOptionalString(data, 'clienteTelefono', 0, 40) &&
+        isValidOptionalString(data, 'clienteDireccion', 0, 300) &&
+        isValidOptionalString(data, 'transportadora', 0, 100) &&
+        isValidOptionalString(data, 'guiaEnvio', 0, 100) &&
+        isValidOptionalString(data, 'guia', 0, 100) &&
+        isValidOptionalString(data, 'linkRastreo', 0, 2048) &&
+        isValidOptionalString(data, 'origen', 0, 50) &&
+        isValidOptionalString(data, 'cotizacionId', 0, 128) &&
+        isValidOptionalString(data, 'metodoPago', 0, 50);
+    }
+
+    function isValidOwnerOrderCancel() {
+      return isDocOwner() &&
+        uidNotModified() &&
         resource.data.estado == 'Pendiente' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
-        request.resource.data.estado == 'Cancelado'
+        request.resource.data.estado == 'Cancelado';
+    }
+
+    function isValidCotizacion(data) {
+      return hasOnlyAllowedFields([
+          'nombre',
+          'email',
+          'telefono',
+          'tipoEvento',
+          'fechaEvento',
+          'cantidad',
+          'detalles',
+          'fechaSolicitud',
+          'estado'
+        ]) &&
+        hasRequiredFields([
+          'nombre',
+          'email',
+          'telefono',
+          'tipoEvento',
+          'fechaEvento',
+          'cantidad',
+          'fechaSolicitud',
+          'estado'
+        ]) &&
+        data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 150 &&
+        isValidEmail(data.email) &&
+        data.telefono is string && data.telefono.size() >= 1 && data.telefono.size() <= 40 &&
+        data.tipoEvento is string && data.tipoEvento.size() >= 1 && data.tipoEvento.size() <= 100 &&
+        data.fechaEvento is string && data.fechaEvento.size() >= 4 && data.fechaEvento.size() <= 40 &&
+        ((data.cantidad is string && data.cantidad.size() >= 1 && data.cantidad.size() <= 20 && data.cantidad.matches('^[0-9]+$')) ||
+          (data.cantidad is number && data.cantidad >= 1 && data.cantidad <= 1000000)) &&
+        isValidOptionalString(data, 'detalles', 0, 2000) &&
+        (data.fechaSolicitud is timestamp || (data.fechaSolicitud is string && data.fechaSolicitud.size() <= 64)) &&
+        data.estado in ['Pendiente', 'Contactado', 'Completado'];
+    }
+
+    function isValidPublicMail(data) {
+      return hasOnlyAllowedFields(['to', 'from', 'message']) &&
+        hasRequiredFields(['to', 'from', 'message']) &&
+        data.from == 'velitasvans@gmail.com' &&
+        data.to is string &&
+        (
+          data.to == 'velitasvans@gmail.com' ||
+          (isAuthenticated() && request.auth.token.email_verified == true && data.to == request.auth.token.email)
+        ) &&
+        data.message is map &&
+        data.message.keys().hasOnly(['subject', 'html']) &&
+        data.message.keys().hasAll(['subject', 'html']) &&
+        data.message.subject is string && data.message.subject.size() >= 1 && data.message.subject.size() <= 200 &&
+        data.message.html is string && data.message.html.size() >= 1 && data.message.html.size() <= 15000;
+    }
+
+    function isValidAdminMail(data) {
+      return hasOnlyAllowedFields(['to', 'from', 'message']) &&
+        hasRequiredFields(['to', 'message']) &&
+        isValidEmail(data.to) &&
+        (!('from' in data) || isValidEmail(data.from)) &&
+        data.message is map &&
+        data.message.keys().hasOnly(['subject', 'html', 'text']) &&
+        data.message.keys().hasAll(['subject']) &&
+        data.message.subject is string && data.message.subject.size() >= 1 && data.message.subject.size() <= 200 &&
+        (!('html' in data.message) || (data.message.html is string && data.message.html.size() >= 1 && data.message.html.size() <= 30000)) &&
+        (!('text' in data.message) || (data.message.text is string && data.message.text.size() >= 1 && data.message.text.size() <= 15000));
+    }
+
+    function isValidUserFavorites(data) {
+      return hasOnlyAllowedFields(['favoritos', 'updatedAt']) &&
+        hasRequiredFields(['favoritos']) &&
+        data.favoritos is list &&
+        data.favoritos.size() <= 100 &&
+        (data.favoritos.size() == 0 ||
+          (data.favoritos[0] is string && data.favoritos[0].size() >= 1 && data.favoritos[0].size() <= 128)) &&
+        (!('updatedAt' in data) ||
+          data.updatedAt is timestamp ||
+          (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Public product catalog; admin-only writes with schema validation, plus
+    // tightly scoped atomic stock decrement during storefront checkout transactions
+    match /productos/{productoId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidProduct(request.resource.data);
+      allow update: if (isAdmin() && isValidProduct(request.resource.data)) ||
+        isValidCheckoutStockDecrement();
+      allow delete: if isAdmin();
+    }
+
+    // Public storefront banners; admin-only writes
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidBanner(request.resource.data);
+      allow update: if isAdmin() && isValidBanner(request.resource.data) && areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Public store configuration (e.g., storeConfig/general); admin-only writes
+    match /storeConfig/{configId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidStoreConfig(request.resource.data);
+      allow update: if isAdmin() && isValidStoreConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Public coupon lookup (queried by code in Store.jsx); admin-only writes, plus
+    // tightly scoped atomic +1 usedCount increment during storefront checkout transactions
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidCoupon(request.resource.data);
+      allow update: if (isAdmin() && isValidCoupon(request.resource.data) && areImmutableFieldsUnchanged(['createdAt'])) ||
+        isValidCouponUsageIncrement();
+      allow delete: if isAdmin();
+    }
+
+    // Public product reviews; authenticated users create own reviews, owners/admins can delete
+    match /resenas/{resenaId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidReview(request.resource.data);
+      allow update: if false;
+      allow delete: if isAdmin() || isDocOwner();
+    }
+
+    // Customer orders
+    // SECURITY NOTE (PII trade-off): `allow get: if true` is intentionally preserved so
+    // unauthenticated guests can track orders by exact Firestore auto-ID in Store.jsx.
+    // Because order documents contain customer PII (name, phone, address, email), anyone
+    // possessing an order ID can read it. For stronger privacy in production, migrate guest
+    // tracking to a Cloud Function or a sanitized public tracking collection without PII.
+    match /pedidos/{pedidoId} {
+      allow get: if true;
+      allow list: if isAdmin() || isDocOwner();
+      allow create: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
+        isValidCustomerOrder(request.resource.data);
+      allow update: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
+        isValidOwnerOrderCancel();
+      allow delete: if isAdmin();
+    }
+
+    // Event quote requests (contains PII: name, email, phone)
+    match /cotizaciones/{cotizacionId} {
+      allow read: if isAdmin();
+      allow create: if isValidCotizacion(request.resource.data) &&
+        request.resource.data.estado == 'Pendiente';
+      allow update: if isAdmin() && (
+        (isValidCotizacion(request.resource.data) && areImmutableFieldsUnchanged(['fechaSolicitud'])) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado']) &&
+          request.resource.data.estado in ['Pendiente', 'Contactado', 'Completado'])
       );
       allow delete: if isAdmin();
     }
 
-    // Reglas para la colección 'mail' (Firebase Trigger Email)
+    // Firebase Trigger Email queue (locked down to prevent open-relay spam abuse)
+    // Non-admins can only enqueue checkout alerts to velitasvans@gmail.com or order
+    // confirmations to their own verified email, with no cc/bcc/attachments fields.
     match /mail/{mailId} {
-      allow create: if true;
+      allow read: if isAdmin();
+      allow create: if (isAdmin() && isValidAdminMail(request.resource.data)) ||
+        isValidPublicMail(request.resource.data);
+      allow update, delete: if false;
     }
 
-    // Reglas para la colección 'cotizaciones'
-    match /cotizaciones/{cotizacionId} {
-      allow create: if true;
-      allow read, update, delete: if isAdmin();
+    // Per-user wishlist / favorites (strictly private to each authenticated owner)
+    match /usuarios/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserFavorites(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserFavorites(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

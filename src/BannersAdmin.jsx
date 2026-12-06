@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from './firebase';
 import Swal from 'sweetalert2';
 import './index.css';
@@ -17,8 +17,19 @@ export default function BannersAdmin() {
   const [banners, setBanners] = useState([]);
   const [newUrl, setNewUrl] = useState('');
   const [imageFile, setImageFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
   const [loading, setLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+
+  useEffect(() => {
+    if (!imageFile) {
+      setPreviewUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(imageFile);
+    setPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, "banners"), (snapshot) => {
@@ -44,15 +55,18 @@ export default function BannersAdmin() {
     setIsUploading(true);
     try {
       let finalUrl = newUrl.trim();
+      let storagePath = '';
 
       if (imageFile) {
-        const storageRef = ref(storage, `banners/banner_${Date.now()}_${imageFile.name}`);
+        storagePath = `banners/banner_${Date.now()}_${imageFile.name}`;
+        const storageRef = ref(storage, storagePath);
         const snapshot = await uploadBytes(storageRef, imageFile);
         finalUrl = await getDownloadURL(snapshot.ref);
       }
 
       await addDoc(collection(db, "banners"), {
         url: finalUrl,
+        storagePath,
         order: banners.length,
         createdAt: new Date().toISOString()
       });
@@ -79,7 +93,32 @@ export default function BannersAdmin() {
     }
   };
 
-  const handleDeleteBanner = async (id) => {
+  const handleMoveBanner = async (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= banners.length) return;
+    const reordered = [...banners];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    try {
+      await Promise.all(
+        reordered.map((banner, idx) => updateDoc(doc(db, "banners", banner.id), { order: idx }))
+      );
+      Swal.fire({
+        icon: 'success',
+        title: 'Orden actualizado',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 1800
+      });
+    } catch (error) {
+      console.error("Error reordering banners:", error);
+      Swal.fire('Error', 'No se pudo cambiar el orden del banner.', 'error');
+    }
+  };
+
+  const handleDeleteBanner = async (banner) => {
     try {
       const result = await Swal.fire({
         title: '¿Estás seguro?',
@@ -93,7 +132,11 @@ export default function BannersAdmin() {
       });
 
       if (result.isConfirmed) {
-        await deleteDoc(doc(db, "banners", id));
+        await deleteDoc(doc(db, "banners", banner.id));
+        const imgTarget = banner.storagePath || (typeof banner.url === 'string' && banner.url.includes('firebasestorage') ? banner.url : null);
+        if (imgTarget) {
+          deleteObject(ref(storage, imgTarget)).catch((err) => console.warn("No se pudo eliminar banner de Storage:", err));
+        }
         Swal.fire({
           icon: 'success',
           title: 'Eliminado',
@@ -126,8 +169,23 @@ export default function BannersAdmin() {
                 type="file"
                 accept="image/*"
                 onChange={(e) => {
-                  setImageFile(e.target.files[0]);
-                  if (e.target.files[0]) setNewUrl('');
+                  const file = e.target.files[0];
+                  if (file) {
+                    if (!file.type.startsWith('image/')) {
+                      Swal.fire('Archivo inválido', 'Solo se permiten archivos de imagen.', 'warning');
+                      e.target.value = '';
+                      return;
+                    }
+                    if (file.size >= 5 * 1024 * 1024) {
+                      Swal.fire('Imagen muy grande', 'El banner debe pesar menos de 5 MB.', 'warning');
+                      e.target.value = '';
+                      return;
+                    }
+                    setImageFile(file);
+                    setNewUrl('');
+                  } else {
+                    setImageFile(null);
+                  }
                 }}
                 style={{ width: '100%', padding: '0.5rem', borderRadius: '8px', border: '1px dashed #d1d5db', fontSize: '0.9rem', backgroundColor: '#f9fafb' }}
               />
@@ -154,6 +212,19 @@ export default function BannersAdmin() {
               />
               <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '0.5rem' }}>Recomendación: Usa imágenes horizontales (ej. 1920x600px) para un mejor aspecto en el carrusel.</p>
             </div>
+            {(previewUrl || newUrl.trim()) && (
+              <div style={{ borderRadius: '8px', overflow: 'hidden', border: '1px solid #e5e7eb', backgroundColor: '#f9fafb' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#6b7280', padding: '0.4rem 0.65rem', borderBottom: '1px solid #e5e7eb' }}>
+                  Vista previa
+                </div>
+                <img
+                  src={previewUrl || newUrl.trim()}
+                  alt="Vista previa del banner"
+                  style={{ width: '100%', height: '120px', objectFit: 'cover', display: 'block' }}
+                  onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                />
+              </div>
+            )}
             <button
               type="submit"
               disabled={(!newUrl.trim() && !imageFile) || isUploading}
@@ -189,13 +260,37 @@ export default function BannersAdmin() {
                       {banner.url}
                     </a>
                   </div>
-                  <button
-                    onClick={() => handleDeleteBanner(banner.id)}
-                    className="btn-icon delete"
-                    title="Eliminar banner"
-                  >
-                    <TrashIcon />
-                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveBanner(index, -1)}
+                      disabled={index === 0}
+                      className="btn-icon"
+                      title="Subir posición"
+                      aria-label={`Subir banner ${index + 1}`}
+                      style={{ opacity: index === 0 ? 0.35 : 1, cursor: index === 0 ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleMoveBanner(index, 1)}
+                      disabled={index === banners.length - 1}
+                      className="btn-icon"
+                      title="Bajar posición"
+                      aria-label={`Bajar banner ${index + 1}`}
+                      style={{ opacity: index === banners.length - 1 ? 0.35 : 1, cursor: index === banners.length - 1 ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      onClick={() => handleDeleteBanner(banner)}
+                      className="btn-icon delete"
+                      title="Eliminar banner"
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

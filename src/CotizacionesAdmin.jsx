@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, doc, updateDoc, deleteDoc, query, orderBy, addDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import Swal from 'sweetalert2';
@@ -16,6 +16,14 @@ const MessageIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
 );
 
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export default function CotizacionesAdmin() {
   const [cotizaciones, setCotizaciones] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,6 +31,23 @@ export default function CotizacionesAdmin() {
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [priceInput, setPriceInput] = useState('');
   const [quoteToComplete, setQuoteToComplete] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('Todos');
+
+  const filteredCotizaciones = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return cotizaciones.filter(c => {
+      const est = c.estado || 'Pendiente';
+      if (statusFilter !== 'Todos' && est !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (c.nombre || '').toLowerCase().includes(q) ||
+        (c.email || '').toLowerCase().includes(q) ||
+        (c.telefono || '').toLowerCase().includes(q) ||
+        (c.tipoEvento || '').toLowerCase().includes(q)
+      );
+    });
+  }, [cotizaciones, searchTerm, statusFilter]);
 
   useEffect(() => {
     const q = query(collection(db, "cotizaciones"), orderBy("fechaSolicitud", "desc"));
@@ -70,27 +95,37 @@ export default function CotizacionesAdmin() {
 
   const handleCompleteQuote = async (e) => {
     e.preventDefault();
-    if (!priceInput || isNaN(priceInput)) {
-      Swal.fire('Error', 'Ingrese un monto válido', 'error');
+    const totalAmount = parseFloat(priceInput);
+    if (!priceInput || Number.isNaN(totalAmount) || totalAmount <= 0) {
+      Swal.fire('Error', 'Ingrese un monto válido mayor a 0', 'error');
       return;
     }
 
     try {
+      const cantidad = Math.max(1, parseInt(quoteToComplete.cantidad, 10) || 1);
+      const precioUnitario = Number((totalAmount / cantidad).toFixed(2));
+
       const newOrder = {
         clienteNombre: quoteToComplete.nombre || 'Sin nombre',
         clienteEmail: quoteToComplete.email || 'sin-email@velitas.com',
         clienteTelefono: quoteToComplete.telefono || '',
         clienteDireccion: 'Por definir (Cotización)',
-        fecha: new Date(),
+        ubicacion: 'bogota',
+        fecha: new Date().toISOString(),
         estado: 'Procesando',
-        total: parseFloat(priceInput),
+        subtotal: totalAmount,
+        costoEnvio: 0,
+        descuento: 0,
+        total: totalAmount,
         items: [
           {
             nombre: `Cotización Evento: ${quoteToComplete.tipoEvento}`,
-            cantidad: quoteToComplete.cantidad || 1,
-            precio: parseFloat(priceInput)
+            cantidad,
+            quantity: cantidad,
+            precio: precioUnitario
           }
         ],
+        timestamp: Date.now(),
         origen: 'cotizacion',
         cotizacionId: quoteToComplete.id
       };
@@ -102,15 +137,16 @@ export default function CotizacionesAdmin() {
       if (newOrder.clienteEmail && newOrder.clienteEmail !== 'sin-email@velitas.com') {
         await addDoc(collection(db, 'mail'), {
           to: newOrder.clienteEmail,
+          from: 'velitasvans@gmail.com',
           message: {
             subject: 'Tu cotización ha sido aprobada 🎉 - Velitas Vanesa',
             html: `
               <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
-                <h2 style="color: #8b5cf6;">¡Hola ${newOrder.clienteNombre}!</h2>
-                <p>Nos complace informarte que tu cotización para el evento <strong>${quoteToComplete.tipoEvento}</strong> ha sido aprobada y ahora es un pedido oficial en nuestro sistema.</p>
+                <h2 style="color: #8b5cf6;">¡Hola ${escapeHtml(newOrder.clienteNombre)}!</h2>
+                <p>Nos complace informarte que tu cotización para el evento <strong>${escapeHtml(quoteToComplete.tipoEvento)}</strong> ha sido aprobada y ahora es un pedido oficial en nuestro sistema.</p>
                 <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-                  <p style="margin: 5px 0;"><strong>Valor Total a pagar:</strong> $${newOrder.total}</p>
-                  <p style="margin: 5px 0;"><strong>Cantidad de unidades:</strong> ${quoteToComplete.cantidad}</p>
+                  <p style="margin: 5px 0;"><strong>Valor Total a pagar:</strong> $${newOrder.total.toLocaleString('es-CO')}</p>
+                  <p style="margin: 5px 0;"><strong>Cantidad de unidades:</strong> ${cantidad}</p>
                 </div>
                 <p>Nos pondremos en contacto contigo pronto o puedes escribirnos respondiendo a este correo si tienes alguna duda sobre el pago o envío.</p>
                 <p style="margin-top: 30px; font-size: 0.9em; color: #666;">Gracias por elegir Velitas Vanesa ❤️</p>
@@ -158,18 +194,12 @@ export default function CotizacionesAdmin() {
     }
   };
 
-  const getStatusColor = (status) => {
-    switch(status) {
-      case 'Pendiente': return { bg: '#fee2e2', text: '#dc2626' };
-      case 'Contactado': return { bg: '#fef3c7', text: '#d97706' };
-      case 'Completado': return { bg: '#d1fae5', text: '#059669' };
-      default: return { bg: '#f3f4f6', text: '#374151' };
-    }
-  };
-
   const openWhatsApp = (phone) => {
-    const cleanPhone = phone.replace(/\D/g, '');
-    window.open(`https://wa.me/57${cleanPhone}`, '_blank');
+    if (!phone) return;
+    const cleanPhone = String(phone).replace(/\D/g, '');
+    if (!cleanPhone) return;
+    const formattedPhone = cleanPhone.startsWith('57') && cleanPhone.length > 10 ? cleanPhone : `57${cleanPhone}`;
+    window.open(`https://wa.me/${formattedPhone}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -182,13 +212,34 @@ export default function CotizacionesAdmin() {
         
         {/* TABLA DE COTIZACIONES */}
         <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-          <h3 style={{ marginBottom: '1.5rem', color: '#374151' }}>Solicitudes Recientes ({cotizaciones.length})</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+            <h3 style={{ margin: 0, color: '#374151' }}>Solicitudes ({filteredCotizaciones.length})</h3>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar cliente o evento..."
+                style={{ padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+              />
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                style={{ padding: '0.5rem 0.75rem', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: 'white', fontSize: '0.85rem' }}
+              >
+                <option value="Todos">Todos</option>
+                <option value="Pendiente">Pendiente</option>
+                <option value="Contactado">Contactado</option>
+                <option value="Completado">Completado</option>
+              </select>
+            </div>
+          </div>
           
           {loading ? (
             <div style={{ textAlign: 'center', padding: '2rem', color: '#6b7280' }}>Cargando cotizaciones...</div>
-          ) : cotizaciones.length === 0 ? (
+          ) : filteredCotizaciones.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3rem', border: '2px dashed #e5e7eb', borderRadius: '12px', color: '#9ca3af' }}>
-              <p style={{ fontWeight: 'bold' }}>No hay solicitudes de cotización.</p>
+              <p style={{ fontWeight: 'bold' }}>No hay solicitudes que coincidan.</p>
               <p style={{ fontSize: '0.9rem' }}>Las solicitudes que los clientes envíen aparecerán aquí.</p>
             </div>
           ) : (
@@ -204,9 +255,7 @@ export default function CotizacionesAdmin() {
                   </tr>
                 </thead>
                 <tbody>
-                  {cotizaciones.map(cotizacion => {
-                    const statusColors = getStatusColor(cotizacion.estado);
-                    return (
+                  {filteredCotizaciones.map(cotizacion => (
                       <tr key={cotizacion.id} style={{ backgroundColor: selectedCotizacion?.id === cotizacion.id ? '#f3f4f6' : 'transparent' }}>
                         <td>
                           <div style={{ fontWeight: 'bold', color: '#1f2937' }}>{cotizacion.nombre}</div>
@@ -236,8 +285,7 @@ export default function CotizacionesAdmin() {
                           </button>
                         </td>
                       </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>

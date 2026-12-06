@@ -1,14 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, onSnapshot } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { onAuthStateChanged } from 'firebase/auth';
-import { db, storage, auth } from './firebase';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDoc } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { db, storage, auth, googleProvider } from './firebase';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
 import Swal from 'sweetalert2';
 import BannersAdmin from './BannersAdmin';
 import SettingsAdmin from './SettingsAdmin';
 import CotizacionesAdmin from './CotizacionesAdmin';
 import CouponsAdmin from './CouponsAdmin';
+import ReviewsAdmin from './ReviewsAdmin';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import './index.css';
@@ -71,14 +72,67 @@ const ClipboardListIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path></svg>
 );
 
+const StarNavIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+);
+
+const downloadCsv = (filename, headers, rows) => {
+  const escapeCell = (val) => {
+    const str = String(val ?? '').replace(/"/g, '""');
+    return /[",\n\r]/.test(str) ? `"${str}"` : str;
+  };
+  const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+};
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const isSafeHttpUrl = (url) => {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 function Admin() {
   const [productos, setProductos] = useState([]);
   const [pedidos, setPedidos] = useState([]);
+  const [pendingQuotesCount, setPendingQuotesCount] = useState(0);
+  const [storeConfig, setStoreConfig] = useState({
+    whatsappNumber: '+573228575725',
+    contactEmail: 'velitasvans@gmail.com'
+  });
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
+
+  // Admin filters & search
+  const [productSearch, setProductSearch] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('Todas');
+  const [productStockFilter, setProductStockFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('Todos');
+  const [clientSearch, setClientSearch] = useState('');
   
   const isAdminUser = user && (user.email === 'velitasvans@gmail.com' || user.email === 'erp-sync@velasvanesa.com');
+  const whatsappClean = (storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
   
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -97,14 +151,29 @@ function Admin() {
     promocion: '', // e.g. "-20%"
     categoria: '', // e.g. "Dulces"
     image: '', // URL actual
+    storagePath: '',
     tipoEntrega: 'inmediata', // 'inmediata' o 'bajo_pedido'
     diasFabricacion: 10, // días por defecto
+    stock: '', // vacío = sin límite; 0 = agotado; >0 = stock controlado
   });
   const [imageFile, setImageFile] = useState(null);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreviewUrl('');
+      return;
+    }
+    const objectUrl = URL.createObjectURL(imageFile);
+    setImagePreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [imageFile]);
 
   useEffect(() => {
     let unsubProductos = () => {};
     let unsubPedidos = () => {};
+    let unsubConfig = () => {};
+    let unsubQuotes = () => {};
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
@@ -138,35 +207,104 @@ function Admin() {
         }, (error) => {
            console.error("Error obteniendo pedidos:", error);
         });
+
+        unsubConfig = onSnapshot(doc(db, "storeConfig", "general"), (docSnap) => {
+          if (docSnap.exists()) {
+            setStoreConfig(prev => ({ ...prev, ...docSnap.data() }));
+          }
+        });
+
+        unsubQuotes = onSnapshot(collection(db, "cotizaciones"), (snapshot) => {
+          const pending = snapshot.docs.filter(d => (d.data().estado || 'Pendiente') === 'Pendiente').length;
+          setPendingQuotesCount(pending);
+        }, (error) => {
+          console.error("Error obteniendo cotizaciones:", error);
+        });
       } else {
         setLoading(false);
         unsubProductos();
         unsubPedidos();
+        unsubConfig();
+        unsubQuotes();
       }
     });
     return () => {
       unsubscribe();
       unsubProductos();
       unsubPedidos();
+      unsubConfig();
+      unsubQuotes();
     };
   }, []);
 
-  const fetchProductos = async () => {}; // Mantenido por compatibilidad con llamadas existentes
-  const fetchPedidos = async () => {}; // Mantenido por compatibilidad con llamadas existentes
+  const handleAdminLogin = async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (error) {
+      console.error("Error iniciando sesión:", error);
+      Swal.fire('Error', 'No se pudo iniciar sesión con Google.', 'error');
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    try {
+      await signOut(auth);
+    } catch (error) {
+      console.error("Error cerrando sesión:", error);
+    }
+  };
 
   const handleStatusChange = async (pedidoId, newStatus) => {
+    if (newStatus === 'Entregado' && selectedOrder?.estado !== 'Entregado') {
+      const confirmResult = await Swal.fire({
+        title: '¿Marcar como Entregado desde la Web?',
+        html: 'Si cambias a <strong>Entregado</strong> desde este panel, <strong>no se descontará el inventario ni se registrará la venta en el CRM</strong>.<br/><br/>Recomendamos marcar "Entregado" desde el tablero Kanban del CRM.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#f97316',
+        cancelButtonColor: '#6b7280',
+        confirmButtonText: 'Sí, marcar aquí de todos modos',
+        cancelButtonText: 'Cancelar (lo haré en el CRM)'
+      });
+      if (!confirmResult.isConfirmed) return;
+    }
+
     try {
       const docRef = doc(db, "pedidos", pedidoId);
       const updateData = { estado: newStatus };
-      if (selectedOrder && selectedOrder.transportadora) updateData.transportadora = selectedOrder.transportadora;
-      if (selectedOrder && selectedOrder.guia) updateData.guiaEnvio = selectedOrder.guia;
-      if (selectedOrder && selectedOrder.guiaEnvio) updateData.guiaEnvio = selectedOrder.guiaEnvio;
-      if (selectedOrder && selectedOrder.linkRastreo) updateData.linkRastreo = selectedOrder.linkRastreo;
+      if (selectedOrder && selectedOrder.transportadora !== undefined) updateData.transportadora = selectedOrder.transportadora;
+      if (selectedOrder && selectedOrder.guiaEnvio !== undefined) {
+        updateData.guiaEnvio = selectedOrder.guiaEnvio;
+      } else if (selectedOrder && selectedOrder.guia !== undefined) {
+        updateData.guiaEnvio = selectedOrder.guia;
+      }
+      if (selectedOrder && selectedOrder.linkRastreo !== undefined) updateData.linkRastreo = selectedOrder.linkRastreo;
       
       await updateDoc(docRef, updateData);
+
+      // Si se cancela un pedido que no estaba cancelado, reponer stock de productos con inventario controlado
+      if (newStatus === 'Cancelado' && selectedOrder && selectedOrder.estado !== 'Cancelado' && Array.isArray(selectedOrder.items)) {
+        for (const item of selectedOrder.items) {
+          if (!item.id) continue;
+          const qty = Number(item.quantity || item.cantidad || 0);
+          if (qty <= 0) continue;
+          try {
+            const prodRef = doc(db, "productos", String(item.id));
+            const prodSnap = await getDoc(prodRef);
+            if (prodSnap.exists()) {
+              const prodData = prodSnap.data();
+              if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
+                await updateDoc(prodRef, { stock: prodData.stock + qty });
+              }
+            }
+          } catch (restockErr) {
+            console.warn("No se pudo reponer stock del producto:", item.id, restockErr);
+          }
+        }
+      }
       
       if (selectedOrder && selectedOrder.id === pedidoId) {
-        setSelectedOrder({ ...selectedOrder, estado: newStatus });
+        setSelectedOrder({ ...selectedOrder, ...updateData });
       }
 
       // Enviar correo de notificación de envío (Requiere Firebase Extension: Trigger Email)
@@ -179,15 +317,17 @@ function Admin() {
           if (isLocal) {
             mensajeEntrega = '<p style="font-size: 15px;">Nosotros mismos nos encargaremos de entregártelo para asegurarnos de que llegue impecable.</p>';
           } else {
-            const transTxt = selectedOrder.transportadora ? ` por <strong>${selectedOrder.transportadora}</strong>` : '';
-            const guiaTxt = selectedOrder.guiaEnvio ? `<br/>Guía de rastreo: <strong>${selectedOrder.guiaEnvio}</strong>` : (selectedOrder.guia ? `<br/>Guía de rastreo: <strong>${selectedOrder.guia}</strong>` : '');
+            const transTxt = selectedOrder.transportadora ? ` por <strong>${escapeHtml(selectedOrder.transportadora)}</strong>` : '';
+            const guiaVal = selectedOrder.guiaEnvio || selectedOrder.guia;
+            const guiaTxt = guiaVal ? `<br/>Guía de rastreo: <strong>${escapeHtml(guiaVal)}</strong>` : '';
             mensajeEntrega = `<p style="font-size: 15px;">Tu paquete ya está en manos de la transportadora${transTxt} y va asegurado hasta tu puerta.${guiaTxt}</p>`;
           }
 
-          const textoBoton = isLocal ? 'Contactar por WhatsApp' : 'Rastrear envío';
-          const linkBoton = isLocal 
-            ? `https://wa.me/573212883494?text=Hola,%20quisiera%20saber%20novedades%20del%20envío%20de%20mi%20pedido%20%23${pedidoId.slice(0,8)}`
-            : (selectedOrder.linkRastreo || '#');
+          const hasValidTrackingLink = isSafeHttpUrl(selectedOrder.linkRastreo);
+          const textoBoton = isLocal ? 'Contactar por WhatsApp' : (hasValidTrackingLink ? 'Rastrear envío' : 'Consultar por WhatsApp');
+          const linkBoton = isLocal || !hasValidTrackingLink
+            ? `https://wa.me/${whatsappClean}?text=Hola,%20quisiera%20saber%20novedades%20del%20envío%20de%20mi%20pedido%20%23${pedidoId.slice(0,8)}`
+            : selectedOrder.linkRastreo;
 
           await addDoc(collection(db, "mail"), {
             to: selectedOrder.clienteEmail,
@@ -196,17 +336,17 @@ function Admin() {
               subject: `Tu pedido #${pedidoId.slice(0,6)} está en camino 🚚`,
               html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${selectedOrder.clienteNombre}! 🚚💨</h2>
+                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${escapeHtml(selectedOrder.clienteNombre)}! 🚚💨</h2>
                   <p style="font-size: 15px;">Tu pedido con ID <strong>#${pedidoId.slice(0,8)}</strong> ha sido despachado y está en camino a la dirección:</p>
                   
                   <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
-                    <p style="margin: 5px 0;">📍 <strong>${selectedOrder.clienteDireccion}</strong></p>
+                    <p style="margin: 5px 0;">📍 <strong>${escapeHtml(selectedOrder.clienteDireccion)}</strong></p>
                   </div>
 
                   ${mensajeEntrega}
 
                   <div style="text-align: center; margin: 30px 0;">
-                    <a href="${linkBoton}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${textoBoton}</a>
+                    <a href="${escapeHtml(linkBoton)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${textoBoton}</a>
                   </div>
 
                   <p style="font-size: 14px; color: #666; text-align: center;">¡Pronto podrás disfrutar de tus velas! 🕯️✨</p>
@@ -219,9 +359,17 @@ function Admin() {
         }
       }
 
-      fetchPedidos();
+      Swal.fire({
+        icon: 'success',
+        title: 'Estado actualizado',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2500
+      });
     } catch (error) {
       console.error("Error al actualizar pedido:", error);
+      Swal.fire('Error', 'No se pudo actualizar el estado del pedido.', 'error');
     }
   };
 
@@ -231,16 +379,18 @@ function Admin() {
       setFormData({
         nombre: prod.nombre || '',
         descripcion: prod.descripcion || '',
-        precio: prod.precio || '',
+        precio: prod.precio ?? '',
         promocion: prod.promocion || prod.discount || '',
         categoria: prod.categoria || '',
         image: prod.image || prod.imageUrl || '',
+        storagePath: prod.storagePath || '',
         tipoEntrega: prod.tipoEntrega || 'inmediata',
         diasFabricacion: prod.diasFabricacion || 10,
+        stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
       });
     } else {
       setEditingId(null);
-      setFormData({ nombre: '', descripcion: '', precio: '', promocion: '', categoria: '', image: '', tipoEntrega: 'inmediata', diasFabricacion: 10 });
+      setFormData({ nombre: '', descripcion: '', precio: '', promocion: '', categoria: '', image: '', storagePath: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
     }
     setImageFile(null);
     setIsModalOpen(true);
@@ -292,8 +442,8 @@ function Admin() {
     // Header - Información de la empresa
     doc.setFontSize(10);
     doc.setTextColor(100, 100, 100);
-    doc.text("Tel: +57 320 238 6788", 14, 32);
-    doc.text("Email: velitasvans@gmail.com", 14, 37);
+    doc.text(`Tel: ${storeConfig.whatsappNumber || '+57 322 857 5725'}`, 14, 32);
+    doc.text(`Email: ${storeConfig.contactEmail || 'velitasvans@gmail.com'}`, 14, 37);
     doc.text("Bogotá, Colombia", 14, 42);
 
     // Detalles del recibo/factura
@@ -319,6 +469,9 @@ function Admin() {
     }
     doc.text(`Fecha: ${orderDateStr}`, 140, 37);
     doc.text(`Estado: ${order.estado || 'Pendiente'}`, 140, 42);
+    if (order.metodoPago) {
+      doc.text(`Pago: ${order.metodoPago}`, 140, 47);
+    }
 
     // Línea separadora
     doc.setDrawColor(200, 200, 200);
@@ -338,15 +491,24 @@ function Admin() {
     if(order.clienteCiudad) doc.text(`Ciudad: ${order.clienteCiudad}`, 14, 93);
     
     // Tabla de productos
-    const tableData = (order.items || order.productos || []).map(p => [
+    const orderItems = order.items || order.productos || [];
+    const tableData = orderItems.map(p => [
       p.nombre || p.name || 'Producto',
       p.cantidad || p.quantity || 1,
       `$${Number(p.precio || p.price || 0).toLocaleString('es-CO')}`,
-      `$${(Number(p.precio || p.price || 0) * (p.cantidad || p.quantity || 1)).toLocaleString('es-CO')}`
+      `$${Math.round(Number(p.precio || p.price || 0) * (p.cantidad || p.quantity || 1)).toLocaleString('es-CO')}`
     ]);
     
-    // Si hay costo de envío
-    const envioAmount = order.envioCosto || (order.departamentoSeleccionado === 'Cundinamarca' ? 8000 : (order.departamentoSeleccionado ? 15000 : 0));
+    const totalOrder = Number(order.total || 0);
+    const envioAmount = Number(order.costoEnvio ?? order.envioCosto ?? 0);
+    const descuentoAmount = Number(order.descuento ?? 0);
+    const computedItemsSum = orderItems.reduce(
+      (sum, p) => sum + Number(p.precio || p.price || 0) * (p.cantidad || p.quantity || 1),
+      0
+    );
+    const subtotal = order.subtotal !== undefined
+      ? Number(order.subtotal)
+      : (computedItemsSum > 0 ? Math.round(computedItemsSum) : Math.max(0, totalOrder - envioAmount + descuentoAmount));
     
     autoTable(doc, {
       startY: 100,
@@ -358,22 +520,31 @@ function Admin() {
     });
 
     // Totales
-    const finalY = doc.lastAutoTable.finalY + 10;
+    let currentY = doc.lastAutoTable.finalY + 10;
     doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
     
-    const subtotal = order.total - (order.incluyeEnvioEnTotal ? envioAmount : 0);
-    
-    doc.text(`Subtotal:`, 140, finalY);
-    doc.text(`$${subtotal.toLocaleString('es-CO')}`, 170, finalY);
-    
-    if (envioAmount > 0) {
-      doc.text(`Costo de Envío:`, 140, finalY + 6);
-      doc.text(`$${Number(envioAmount).toLocaleString('es-CO')}`, 170, finalY + 6);
+    doc.text(`Subtotal:`, 135, currentY);
+    doc.text(`$${subtotal.toLocaleString('es-CO')}`, 170, currentY);
+    currentY += 6;
+
+    if (descuentoAmount > 0) {
+      const couponLabel = order.cupon ? `Descuento (${order.cupon}):` : 'Descuento:';
+      doc.text(couponLabel, 135, currentY);
+      doc.text(`-$${descuentoAmount.toLocaleString('es-CO')}`, 170, currentY);
+      currentY += 6;
     }
+
+    const envioLabel = order.ubicacion === 'nacional' && envioAmount === 0
+      ? 'Contra Entrega'
+      : (envioAmount === 0 ? 'Gratis' : `$${envioAmount.toLocaleString('es-CO')}`);
+    doc.text(`Costo de Envío:`, 135, currentY);
+    doc.text(envioLabel, 170, currentY);
+    currentY += 7;
     
     doc.setFont("helvetica", "bold");
-    doc.text(`Total:`, 140, finalY + (envioAmount > 0 ? 12 : 6));
-    doc.text(`$${Number(order.total).toLocaleString('es-CO')}`, 170, finalY + (envioAmount > 0 ? 12 : 6));
+    doc.text(`Total:`, 135, currentY);
+    doc.text(`$${totalOrder.toLocaleString('es-CO')}`, 170, currentY);
 
     // Footer
     doc.setFont("helvetica", "italic");
@@ -390,9 +561,19 @@ function Admin() {
   };
 
   const handleFileChange = (e) => {
-    if (e.target.files[0]) {
-      setImageFile(e.target.files[0]);
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      Swal.fire('Archivo inválido', 'Solo se permiten archivos de imagen.', 'warning');
+      e.target.value = '';
+      return;
     }
+    if (file.size >= 5 * 1024 * 1024) {
+      Swal.fire('Imagen muy grande', 'La imagen debe pesar menos de 5 MB.', 'warning');
+      e.target.value = '';
+      return;
+    }
+    setImageFile(file);
   };
 
   const handleSave = async (e) => {
@@ -402,26 +583,49 @@ function Admin() {
       return;
     }
     
+    const parsedPrice = Number(formData.precio);
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      Swal.fire('Atención', 'Ingresa un precio válido.', 'warning');
+      return;
+    }
+
     setIsSaving(true);
     try {
       let finalImageUrl = formData.image;
+      let finalStoragePath = formData.storagePath || '';
 
       // Si hay archivo, subimos a Storage
       if (imageFile) {
-        const fileRef = ref(storage, `velas/${Date.now()}_${imageFile.name}`);
+        const newPath = `velas/${Date.now()}_${imageFile.name}`;
+        const fileRef = ref(storage, newPath);
         await uploadBytes(fileRef, imageFile);
         finalImageUrl = await getDownloadURL(fileRef);
+        finalStoragePath = newPath;
+      }
+
+      const rawStock = String(formData.stock ?? '').trim();
+      let parsedStock = null;
+      if (formData.tipoEntrega !== 'bajo_pedido' && rawStock !== '') {
+        const numericStock = parseInt(rawStock, 10);
+        if (Number.isNaN(numericStock) || numericStock < 0) {
+          Swal.fire('Atención', 'El stock debe ser un número entero igual o mayor a 0.', 'warning');
+          setIsSaving(false);
+          return;
+        }
+        parsedStock = numericStock;
       }
 
       const productToSave = {
-        nombre: formData.nombre,
-        descripcion: formData.descripcion,
-        precio: formData.precio,
-        promocion: formData.promocion,
-        categoria: formData.categoria || '',
+        nombre: formData.nombre.trim(),
+        descripcion: formData.descripcion.trim(),
+        precio: parsedPrice,
+        promocion: formData.promocion.trim(),
+        categoria: (formData.categoria || '').trim(),
         image: finalImageUrl,
+        storagePath: finalStoragePath,
         tipoEntrega: formData.tipoEntrega || 'inmediata',
-        diasFabricacion: formData.diasFabricacion || 10,
+        diasFabricacion: parseInt(formData.diasFabricacion, 10) || 10,
+        stock: parsedStock,
       };
 
       if (editingId) {
@@ -433,7 +637,6 @@ function Admin() {
         await addDoc(collection(db, "productos"), productToSave);
       }
 
-      fetchProductos();
       handleCloseModal();
     } catch (error) {
       console.error("Error al guardar producto:", error);
@@ -443,7 +646,19 @@ function Admin() {
     }
   };
 
-  const handleDelete = async (id) => {
+  const handleQuickStockChange = async (prod, delta) => {
+    if (!isAdminUser || prod.tipoEntrega === 'bajo_pedido') return;
+    const current = typeof prod.stock === 'number' ? prod.stock : 0;
+    const nextStock = Math.max(0, current + delta);
+    try {
+      await updateDoc(doc(db, "productos", prod.id), { stock: nextStock });
+    } catch (error) {
+      console.error("Error al actualizar stock:", error);
+      Swal.fire('Error', 'No se pudo actualizar el stock.', 'error');
+    }
+  };
+
+  const handleDelete = async (prod) => {
     const result = await Swal.fire({
       title: '¿Estás seguro?',
       text: "¿Seguro que deseas eliminar este producto?",
@@ -456,8 +671,11 @@ function Admin() {
     });
     if (result.isConfirmed) {
       try {
-        await deleteDoc(doc(db, "productos", id));
-        fetchProductos();
+        await deleteDoc(doc(db, "productos", prod.id));
+        const imgTarget = prod.storagePath || (typeof prod.image === 'string' && prod.image.includes('firebasestorage') ? prod.image : null);
+        if (imgTarget) {
+          deleteObject(ref(storage, imgTarget)).catch((err) => console.warn("No se pudo borrar imagen en Storage:", err));
+        }
         Swal.fire('Eliminado!', 'El producto ha sido eliminado.', 'success');
       } catch (error) {
         console.error("Error al eliminar producto:", error);
@@ -475,10 +693,16 @@ function Admin() {
     const locationSales = { bogota: 0, nacional: 0 };
 
     pedidos.forEach(pedido => {
-      totalRevenue += pedido.total || 0;
-      if ((pedido.estado || 'Pendiente').toLowerCase() === 'pendiente') {
+      const estadoLower = (pedido.estado || 'Pendiente').toLowerCase();
+      if (estadoLower === 'pendiente') {
         pendingOrders += 1;
       }
+      if (estadoLower === 'cancelado') {
+        return;
+      }
+
+      const pedidoTotal = Number(pedido.total) || 0;
+      totalRevenue += pedidoTotal;
 
       // Location computation for pie chart
       const loc = (pedido.ubicacion || 'bogota').toLowerCase();
@@ -490,13 +714,19 @@ function Admin() {
 
       if (pedido.fecha) {
         const date = new Date(pedido.fecha.seconds ? pedido.fecha.seconds * 1000 : pedido.fecha);
-        const month = date.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
-        monthlySales[month] = (monthlySales[month] || 0) + (pedido.total || 0);
+        if (!Number.isNaN(date.getTime())) {
+          const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+          const monthLabel = date.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
+          if (!monthlySales[monthKey]) {
+            monthlySales[monthKey] = { name: monthLabel, Ventas: 0 };
+          }
+          monthlySales[monthKey].Ventas += pedidoTotal;
+        }
       }
 
       if (pedido.items) {
         pedido.items.forEach(item => {
-          const qty = item.quantity || item.cantidad || 1;
+          const qty = Number(item.quantity || item.cantidad || 1);
           productSales[item.nombre] = (productSales[item.nombre] || 0) + qty;
         });
       }
@@ -507,7 +737,9 @@ function Admin() {
       { name: 'Nacional', value: locationSales.nacional }
     ];
 
-    const monthlyData = Object.keys(monthlySales).map(month => ({ name: month, Ventas: monthlySales[month] }));
+    const monthlyData = Object.keys(monthlySales)
+      .sort()
+      .map(key => monthlySales[key]);
     
     const topProductsData = Object.keys(productSales)
       .map(name => ({ name, Cantidad: productSales[name] }))
@@ -518,9 +750,12 @@ function Admin() {
 
     const clientesMap = {};
     pedidos.forEach(pedido => {
+      if ((pedido.estado || '').toLowerCase() === 'cancelado') return;
       // Usar email o teléfono como identificador único del cliente
-      const idCliente = pedido.clienteEmail || pedido.clienteTelefono || 'Desconocido';
-      if (idCliente === 'Desconocido' || idCliente === 'sin-email@velitas.com') return;
+      const idCliente = (pedido.clienteEmail && pedido.clienteEmail !== 'sin-email@velitas.com')
+        ? pedido.clienteEmail
+        : (pedido.clienteTelefono || 'Desconocido');
+      if (idCliente === 'Desconocido') return;
 
       if (!clientesMap[idCliente]) {
         clientesMap[idCliente] = {
@@ -534,7 +769,7 @@ function Admin() {
         };
       }
       
-      clientesMap[idCliente].totalComprado += pedido.total || 0;
+      clientesMap[idCliente].totalComprado += Number(pedido.total) || 0;
       clientesMap[idCliente].numeroPedidos += 1;
       
       // Actualizar último pedido si es más reciente
@@ -550,8 +785,127 @@ function Admin() {
 
     const clientesData = Object.values(clientesMap).sort((a, b) => b.totalComprado - a.totalComprado);
 
-    return { totalRevenue, totalOrders: pedidos.length, pendingOrders, monthlyData, topProductsData, COLORS, clientesData, locationData };
-  }, [pedidos]);
+    const lowStockCount = productos.filter(
+      p => p.tipoEntrega !== 'bajo_pedido' && typeof p.stock === 'number' && p.stock <= 5
+    ).length;
+    const outOfStockCount = productos.filter(
+      p => p.tipoEntrega !== 'bajo_pedido' && typeof p.stock === 'number' && p.stock === 0
+    ).length;
+    const validOrdersCount = pedidos.filter(p => (p.estado || '').toLowerCase() !== 'cancelado').length;
+    const averageTicket = validOrdersCount > 0 ? Math.round(totalRevenue / validOrdersCount) : 0;
+
+    return { totalRevenue, totalOrders: pedidos.length, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
+  }, [pedidos, productos]);
+
+  const productCategories = useMemo(() => {
+    const set = new Set(productos.map(p => p.categoria || 'Sin categoría'));
+    return ['Todas', ...Array.from(set)];
+  }, [productos]);
+
+  const filteredProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    return productos.filter(prod => {
+      const cat = prod.categoria || 'Sin categoría';
+      if (productCategoryFilter !== 'Todas' && cat !== productCategoryFilter) return false;
+      if (productStockFilter === 'low' && !(prod.tipoEntrega !== 'bajo_pedido' && typeof prod.stock === 'number' && prod.stock <= 5)) return false;
+      if (productStockFilter === 'out' && !(prod.tipoEntrega !== 'bajo_pedido' && typeof prod.stock === 'number' && prod.stock === 0)) return false;
+      if (productStockFilter === 'bajo_pedido' && prod.tipoEntrega !== 'bajo_pedido') return false;
+      if (!q) return true;
+      return (prod.nombre || '').toLowerCase().includes(q) || (prod.descripcion || '').toLowerCase().includes(q) || cat.toLowerCase().includes(q);
+    });
+  }, [productos, productSearch, productCategoryFilter, productStockFilter]);
+
+  const filteredPedidos = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return pedidos.filter(pedido => {
+      const est = pedido.estado || 'Pendiente';
+      if (orderStatusFilter !== 'Todos' && est !== orderStatusFilter) return false;
+      if (!q) return true;
+      return (
+        pedido.id.toLowerCase().includes(q) ||
+        (pedido.clienteNombre || '').toLowerCase().includes(q) ||
+        (pedido.clienteEmail || '').toLowerCase().includes(q) ||
+        (pedido.clienteTelefono || '').toLowerCase().includes(q)
+      );
+    });
+  }, [pedidos, orderSearch, orderStatusFilter]);
+
+  const filteredClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    if (!q) return dashboardStats.clientesData;
+    return dashboardStats.clientesData.filter(c =>
+      (c.nombre || '').toLowerCase().includes(q) ||
+      (c.email || '').toLowerCase().includes(q) ||
+      (c.telefono || '').toLowerCase().includes(q) ||
+      (c.direccion || '').toLowerCase().includes(q)
+    );
+  }, [dashboardStats.clientesData, clientSearch]);
+
+  const handleExportOrdersCsv = () => {
+    const headers = ['ID', 'Fecha', 'Cliente', 'Email', 'Telefono', 'Direccion', 'Ubicacion', 'MetodoPago', 'Estado', 'Cupon', 'Subtotal', 'Envio', 'Descuento', 'Total', 'Articulos'];
+    const rows = filteredPedidos.map(p => [
+      p.id,
+      p.fecha ? new Date(p.fecha.toDate ? p.fecha.toDate() : (p.fecha.seconds ? p.fecha.seconds * 1000 : p.fecha)).toLocaleString('es-CO') : '',
+      p.clienteNombre || '',
+      p.clienteEmail || '',
+      p.clienteTelefono || '',
+      p.clienteDireccion || '',
+      p.ubicacion || '',
+      p.metodoPago || '',
+      p.estado || 'Pendiente',
+      p.cupon || '',
+      p.subtotal ?? '',
+      p.costoEnvio ?? '',
+      p.descuento ?? '',
+      p.total ?? 0,
+      (p.items || []).map(i => `${i.quantity || i.cantidad || 1}x ${i.nombre}`).join(' | ')
+    ]);
+    downloadCsv(`pedidos_velitas_vanesa_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+  };
+
+  const handleExportClientsCsv = () => {
+    const headers = ['Nombre', 'Telefono', 'Email', 'Direccion', 'TotalComprado', 'NumeroPedidos', 'UltimoPedido'];
+    const rows = filteredClients.map(c => [
+      c.nombre,
+      c.telefono,
+      c.email,
+      c.direccion,
+      c.totalComprado,
+      c.numeroPedidos,
+      c.ultimoPedido ? new Date(c.ultimoPedido.seconds ? c.ultimoPedido.seconds * 1000 : c.ultimoPedido).toLocaleDateString('es-CO') : ''
+    ]);
+    downloadCsv(`clientes_velitas_vanesa_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+  };
+
+  if (!isAdminUser) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', padding: '2rem' }}>
+        <div style={{ backgroundColor: 'white', padding: '2.5rem', borderRadius: '16px', boxShadow: '0 10px 25px rgba(0,0,0,0.08)', maxWidth: '420px', width: '100%', textAlign: 'center' }}>
+          <img src="/logo.jpg" alt="Velitas Admin" style={{ height: '56px', width: 'auto', marginBottom: '1rem' }} />
+          <h2 style={{ margin: '0 0 0.75rem 0', color: '#1f2937' }}>Panel de Administración</h2>
+          <p style={{ color: '#6b7280', marginBottom: '1.5rem', lineHeight: 1.5 }}>
+            {user
+              ? `La cuenta ${user.email} no tiene permisos de administrador.`
+              : 'Inicia sesión con una cuenta de administrador para acceder a este panel.'}
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {!user ? (
+              <button onClick={handleAdminLogin} className="btn-primary" style={{ justifyContent: 'center', width: '100%' }}>
+                Iniciar sesión con Google
+              </button>
+            ) : (
+              <button onClick={handleAdminLogout} className="btn-secondary" style={{ justifyContent: 'center', width: '100%' }}>
+                Cambiar de cuenta
+              </button>
+            )}
+            <a href="/" className="btn-secondary" style={{ display: 'inline-block', textDecoration: 'none', textAlign: 'center', padding: '0.65rem 1rem' }}>
+              Volver a la Tienda
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-layout">
@@ -568,20 +922,21 @@ function Admin() {
           <a href="#" className={`nav-item ${activeTab === 'clientes' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('clientes'); }}><UsersIcon /> Clientes</a>
           <a href="#" className={`nav-item ${activeTab === 'cupones' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('cupones'); }}><TagIcon /> Cupones de Descuento</a>
           <a href="#" className={`nav-item ${activeTab === 'banners' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('banners'); }}><ImageIcon /> Banners Web</a>
+          <a href="#" className={`nav-item ${activeTab === 'resenas' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('resenas'); }}><StarNavIcon /> Reseñas</a>
           <a href="#" className={`nav-item ${activeTab === 'cotizaciones' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('cotizaciones'); }}><ClipboardListIcon /> Cotizaciones Eventos</a>
           <a href="#" className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`} onClick={(e) => { e.preventDefault(); setActiveTab('settings'); }}><SettingsIcon /> Ajustes de Tienda</a>
         </nav>
+        <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid #e5e7eb', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          <a href="/" className="nav-item" style={{ fontSize: '0.9rem' }}>← Ver Tienda</a>
+          <button type="button" onClick={handleAdminLogout} className="nav-item" style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', color: '#dc2626', fontSize: '0.9rem' }}>
+            Cerrar Sesión
+          </button>
+        </div>
       </aside>
 
       {/* Contenido Principal */}
       <main className="admin-main">
-        {!isAdminUser ? (
-          <div style={{ padding: '2rem', textAlign: 'center' }}>
-            <h2>Acceso Denegado</h2>
-            <p>Por favor, inicia sesión con una cuenta de administrador para acceder a este panel.</p>
-            <a href="/" className="btn-primary" style={{display: 'inline-block', marginTop: '1rem', textDecoration: 'none'}}>Ir a la Tienda</a>
-          </div>
-        ) : activeTab === 'dashboard' ? (
+        {activeTab === 'dashboard' && (
           <>
             <div className="main-header">
               <h1>Dashboard de Estadísticas</h1>
@@ -591,6 +946,7 @@ function Admin() {
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
                 <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Ingresos Totales</h3>
                 <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#1f2937', margin: 0 }}>${dashboardStats.totalRevenue.toLocaleString('es-CO')}</p>
+                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>Ticket prom.: ${dashboardStats.averageTicket.toLocaleString('es-CO')}</small>
               </div>
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
                 <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Pedidos Totales</h3>
@@ -600,12 +956,21 @@ function Admin() {
                 <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Pedidos Pendientes</h3>
                 <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#f97316', margin: 0 }}>{dashboardStats.pendingOrders}</p>
               </div>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: '4px solid #8b5cf6', cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); setActiveTab('cotizaciones'); }}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Cotizaciones Eventos</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#8b5cf6', margin: 0 }}>
-                  <ClipboardListIcon style={{ width: '1.5rem', height: '1.5rem', marginRight: '0.5rem', display: 'inline-block', verticalAlign: 'middle' }} />
-                  Ver
+              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: `4px solid ${dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#10b981'}`, cursor: 'pointer' }} onClick={() => setActiveTab('productos')}>
+                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Stock Bajo / Agotados</h3>
+                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#10b981', margin: 0 }}>
+                  {dashboardStats.lowStockCount}
                 </p>
+                {dashboardStats.outOfStockCount > 0 && (
+                  <small style={{ color: '#dc2626', fontSize: '0.75rem' }}>{dashboardStats.outOfStockCount} agotados</small>
+                )}
+              </div>
+              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: '4px solid #8b5cf6', cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); setActiveTab('cotizaciones'); }}>
+                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Cotizaciones Pendientes</h3>
+                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#8b5cf6', margin: 0 }}>
+                  {pendingQuotesCount}
+                </p>
+                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>Ver solicitudes &rarr;</small>
               </div>
             </div>
 
@@ -683,13 +1048,42 @@ function Admin() {
               </div>
             </div>
           </>
-        ) : activeTab === 'productos' && (
+        )}
+
+        {activeTab === 'productos' && (
           <>
             <div className="main-header">
               <h1>Gestión de Catálogo</h1>
               <button className="btn-primary" onClick={() => handleOpenModal()}>
                 <PlusIcon /> Nuevo Producto
               </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+              <input
+                type="text"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+                placeholder="Buscar vela por nombre, descripción o categoría..."
+                style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
+              />
+              <select
+                value={productCategoryFilter}
+                onChange={(e) => setProductCategoryFilter(e.target.value)}
+                style={{ padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: 'white', fontSize: '0.9rem' }}
+              >
+                {productCategories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+              </select>
+              <select
+                value={productStockFilter}
+                onChange={(e) => setProductStockFilter(e.target.value)}
+                style={{ padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: 'white', fontSize: '0.9rem' }}
+              >
+                <option value="all">Todo el stock</option>
+                <option value="low">Stock bajo / agotado (&le;5)</option>
+                <option value="out">Solo agotados (0)</option>
+                <option value="bajo_pedido">Bajo pedido</option>
+              </select>
             </div>
 
             {loading ? (
@@ -703,12 +1097,13 @@ function Admin() {
                       <th>Nombre & Descripción</th>
                       <th>Categoría</th>
                       <th>Precio</th>
+                      <th>Stock</th>
                       <th>Promoción</th>
                       <th className="text-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {productos.map(prod => (
+                    {filteredProducts.map(prod => (
                       <tr key={prod.id}>
                         <td>
                           {prod.image || prod.imageUrl ? (
@@ -726,7 +1121,52 @@ function Admin() {
                             {prod.categoria || 'Sin categoría'}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 'bold' }}>${prod.precio}</td>
+                        <td style={{ fontWeight: 'bold' }}>${Number(prod.precio || 0).toLocaleString('es-CO')}</td>
+                        <td>
+                          {prod.tipoEntrega === 'bajo_pedido' ? (
+                            <span style={{ backgroundColor: '#ede9fe', color: '#6d28d9', padding: '0.25rem 0.6rem', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
+                              Bajo pedido
+                            </span>
+                          ) : typeof prod.stock !== 'number' ? (
+                            <span style={{ backgroundColor: '#f3f4f6', color: '#6b7280', padding: '0.25rem 0.6rem', borderRadius: '999px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                              Sin límite
+                            </span>
+                          ) : (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickStockChange(prod, -1)}
+                                disabled={prod.stock <= 0}
+                                aria-label={`Disminuir stock de ${prod.nombre}`}
+                                style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid #d1d5db', background: 'white', cursor: prod.stock <= 0 ? 'not-allowed' : 'pointer', opacity: prod.stock <= 0 ? 0.4 : 1, fontWeight: 'bold' }}
+                              >
+                                -
+                              </button>
+                              <span
+                                style={{
+                                  padding: '0.2rem 0.55rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 'bold',
+                                  minWidth: '58px',
+                                  textAlign: 'center',
+                                  backgroundColor: prod.stock === 0 ? '#fee2e2' : prod.stock <= 5 ? '#fef3c7' : '#dcfce7',
+                                  color: prod.stock === 0 ? '#dc2626' : prod.stock <= 5 ? '#d97706' : '#15803d',
+                                }}
+                              >
+                                {prod.stock === 0 ? 'Agotado' : `${prod.stock} uds`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleQuickStockChange(prod, 1)}
+                                aria-label={`Aumentar stock de ${prod.nombre}`}
+                                style={{ width: '24px', height: '24px', borderRadius: '6px', border: '1px solid #d1d5db', background: 'white', cursor: 'pointer', fontWeight: 'bold' }}
+                              >
+                                +
+                              </button>
+                            </div>
+                          )}
+                        </td>
                         <td>
                           {prod.promocion || prod.discount ? (
                             <span className="badge-promo">{prod.promocion || prod.discount}</span>
@@ -738,16 +1178,16 @@ function Admin() {
                           <button className="btn-icon edit" onClick={() => handleOpenModal(prod)} title="Editar">
                             <EditIcon />
                           </button>
-                          <button className="btn-icon delete" onClick={() => handleDelete(prod.id)} title="Eliminar">
+                          <button className="btn-icon delete" onClick={() => handleDelete(prod)} title="Eliminar">
                             <TrashIcon />
                           </button>
                         </td>
                       </tr>
                     ))}
-                    {productos.length === 0 && (
+                    {filteredProducts.length === 0 && (
                       <tr>
-                        <td colSpan="5" className="text-center empty-state">
-                          No hay productos en el catálogo. ¡Añade el primero!
+                        <td colSpan="7" className="text-center empty-state">
+                          No se encontraron productos con los filtros aplicados.
                         </td>
                       </tr>
                     )}
@@ -761,7 +1201,32 @@ function Admin() {
         {activeTab === 'pedidos' && (
           <>
             <div className="main-header">
-              <h1>Gestión de Pedidos</h1>
+              <h1>Gestión de Pedidos ({filteredPedidos.length})</h1>
+              <button type="button" className="btn-secondary" onClick={handleExportOrdersCsv} disabled={filteredPedidos.length === 0}>
+                Exportar CSV
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+              <input
+                type="text"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="Buscar por #ID, cliente, correo o teléfono..."
+                style={{ flex: '1 1 260px', padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
+              />
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => setOrderStatusFilter(e.target.value)}
+                style={{ padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: 'white', fontSize: '0.9rem' }}
+              >
+                <option value="Todos">Todos los estados</option>
+                <option value="Pendiente">Pendiente</option>
+                <option value="Procesando">Procesando</option>
+                <option value="Enviado">Enviado</option>
+                <option value="Entregado">Entregado</option>
+                <option value="Cancelado">Cancelado</option>
+              </select>
             </div>
             
             <div className="table-card">
@@ -777,7 +1242,7 @@ function Admin() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pedidos.map(pedido => (
+                  {filteredPedidos.map(pedido => (
                     <tr key={pedido.id}>
                       <td><div className="prod-name">#{pedido.id.slice(0,6)}</div></td>
                       <td>
@@ -785,7 +1250,7 @@ function Admin() {
                         <div className="prod-desc">{pedido.clienteEmail || ''}</div>
                       </td>
                       <td>{pedido.fecha ? new Date(pedido.fecha.toDate ? pedido.fecha.toDate() : pedido.fecha).toLocaleDateString() : '-'}</td>
-                      <td><div className="prod-price">${pedido.total}</div></td>
+                      <td><div className="prod-price">${Number(pedido.total || 0).toLocaleString('es-CO')}</div></td>
                       <td>
                         <span 
                           className={`status-badge status-${(pedido.estado || 'Pendiente').toLowerCase()}`}
@@ -804,10 +1269,10 @@ function Admin() {
                       </td>
                     </tr>
                   ))}
-                  {pedidos.length === 0 && (
+                  {filteredPedidos.length === 0 && (
                     <tr>
                       <td colSpan="6" className="text-center empty-state">
-                        No hay pedidos en este momento.
+                        No hay pedidos que coincidan con el filtro.
                       </td>
                     </tr>
                   )}
@@ -820,10 +1285,25 @@ function Admin() {
         {activeTab === 'clientes' && (
           <>
             <div className="main-header">
-              <h1>Directorio de Clientes</h1>
-              <div style={{ color: '#6b7280', fontSize: '0.9rem' }}>
-                Total: {dashboardStats.clientesData.length} clientes únicos
+              <div>
+                <h1>Directorio de Clientes</h1>
+                <div style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+                  Mostrando {filteredClients.length} de {dashboardStats.clientesData.length} clientes únicos
+                </div>
               </div>
+              <button type="button" className="btn-secondary" onClick={handleExportClientsCsv} disabled={filteredClients.length === 0}>
+                Exportar CSV
+              </button>
+            </div>
+
+            <div style={{ marginBottom: '1.25rem' }}>
+              <input
+                type="text"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                placeholder="Buscar cliente por nombre, teléfono, correo o dirección..."
+                style={{ width: '100%', maxWidth: '420px', padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
+              />
             </div>
 
             <div className="table-card">
@@ -839,7 +1319,7 @@ function Admin() {
                   </tr>
                 </thead>
                 <tbody>
-                  {dashboardStats.clientesData.map((cliente, idx) => (
+                  {filteredClients.map((cliente, idx) => (
                     <tr key={idx}>
                       <td>
                         <div className="prod-name">{cliente.nombre}</div>
@@ -866,10 +1346,10 @@ function Admin() {
                       </td>
                     </tr>
                   ))}
-                  {dashboardStats.clientesData.length === 0 && (
+                  {filteredClients.length === 0 && (
                     <tr>
                       <td colSpan="6" className="text-center empty-state">
-                        No hay clientes registrados aún.
+                        No se encontraron clientes con ese criterio.
                       </td>
                     </tr>
                   )}
@@ -881,6 +1361,7 @@ function Admin() {
 
         {activeTab === 'cupones' && <CouponsAdmin />}
         {activeTab === 'banners' && <BannersAdmin />}
+        {activeTab === 'resenas' && <ReviewsAdmin productos={productos} />}
         {activeTab === 'cotizaciones' && <CotizacionesAdmin />}
         {activeTab === 'settings' && <SettingsAdmin />}
       </main>
@@ -901,10 +1382,10 @@ function Admin() {
               <div className="form-group image-upload-group">
                 <label>Imagen del Producto</label>
                 <div className="image-upload-area">
-                  {(imageFile || formData.image) ? (
+                  {(imagePreviewUrl || formData.image) ? (
                     <div className="image-preview">
                       <img 
-                        src={imageFile ? URL.createObjectURL(imageFile) : formData.image} 
+                        src={imagePreviewUrl || formData.image} 
                         alt="Preview" 
                       />
                       <button type="button" className="btn-change-img" onClick={() => document.getElementById('fileUpload').click()}>
@@ -1006,7 +1487,7 @@ function Admin() {
                     <option value="bajo_pedido">Bajo Pedido (Para Eventos)</option>
                   </select>
                 </div>
-                {formData.tipoEntrega === 'bajo_pedido' && (
+                {formData.tipoEntrega === 'bajo_pedido' ? (
                   <div className="form-group">
                     <label>Días de fabricación (hábiles)</label>
                     <input 
@@ -1015,6 +1496,19 @@ function Admin() {
                       value={formData.diasFabricacion} 
                       onChange={handleInputChange} 
                       min="1"
+                    />
+                  </div>
+                ) : (
+                  <div className="form-group">
+                    <label>Stock disponible (opcional)</label>
+                    <input 
+                      type="number" 
+                      name="stock" 
+                      value={formData.stock} 
+                      onChange={handleInputChange} 
+                      min="0"
+                      max="100000"
+                      placeholder="Vacío = sin límite"
                     />
                   </div>
                 )}
@@ -1071,7 +1565,10 @@ function Admin() {
                     {selectedOrder.estado || 'Pendiente'}
                   </span>
                 </p>
-                <p style={{ margin: '0.25rem 0' }}><strong>Total:</strong> ${selectedOrder.total}</p>
+                {selectedOrder.metodoPago && (
+                  <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>
+                )}
+                <p style={{ margin: '0.25rem 0' }}><strong>Total:</strong> ${Number(selectedOrder.total || 0).toLocaleString('es-CO')}</p>
               </div>
               <div>
                 <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Artículos</h3>
@@ -1079,9 +1576,9 @@ function Admin() {
                   {(selectedOrder.items || []).map((item, idx) => (
                     <li key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid #eee' }}>
                       <div>
-                        <strong>{item.nombre}</strong> (x{item.cantidad || item.quantity})
+                        <strong>{item.nombre}</strong> (x{item.cantidad || item.quantity || 1})
                       </div>
-                      <div style={{ fontWeight: '500' }}>${item.precio * (item.cantidad || item.quantity)}</div>
+                      <div style={{ fontWeight: '500' }}>${Math.round(Number(item.precio || 0) * (item.cantidad || item.quantity || 1)).toLocaleString('es-CO')}</div>
                     </li>
                   ))}
                 </ul>

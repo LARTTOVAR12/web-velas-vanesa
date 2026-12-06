@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { Link, useNavigate } from 'react-router-dom';
@@ -39,6 +39,33 @@ const MenuIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
 );
 
+const HeartIcon = ({ filled = false, size = 20 }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "#e11d48" : "none"} stroke={filled ? "#e11d48" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+);
+
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const isSafeHttpUrl = (url) => {
+  if (!url || typeof url !== 'string') return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+const isTrackedStock = (item) =>
+  Boolean(item && item.tipoEntrega !== 'bajo_pedido' && typeof item.stock === 'number');
+
+const isOutOfStock = (item) => isTrackedStock(item) && item.stock <= 0;
 
 function Store() {
   const [productos, setProductos] = useState([]);
@@ -51,14 +78,28 @@ function Store() {
     try {
       const saved = localStorage.getItem('velas_cart');
       return saved ? JSON.parse(saved) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
+  const [favorites, setFavorites] = useState(() => {
+    try {
+      const saved = localStorage.getItem('velas_favorites');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showFavorites, setShowFavorites] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('velas_cart', JSON.stringify(cart));
   }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem('velas_favorites', JSON.stringify(favorites));
+  }, [favorites]);
 
   useEffect(() => {
     if (cart.length > 0 && !sessionStorage.getItem('cart_reminder_shown')) {
@@ -81,7 +122,8 @@ function Store() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [showCart, setShowCart] = useState(false);
-  const [checkoutData, setCheckoutData] = useState({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota' });
+  const [checkoutData, setCheckoutData] = useState({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi' });
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [userOrders, setUserOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -94,8 +136,13 @@ function Store() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [currentHeroImage, setCurrentHeroImage] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('Todas');
+  const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc'
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyOffers, setOnlyOffers] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   
   const [productReviews, setProductReviews] = useState([]);
+  const [reviewsSummary, setReviewsSummary] = useState({});
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -112,7 +159,10 @@ function Store() {
     contactEmail: 'velitasvans@gmail.com',
     vacationMode: false,
     shippingBogota: 7000,
-    shippingFreeThreshold: 50000
+    shippingFreeThreshold: 50000,
+    nequiNumber: '',
+    daviplataNumber: '',
+    bankAccountInfo: ''
   });
   
   const [couponInput, setCouponInput] = useState('');
@@ -129,7 +179,7 @@ function Store() {
   ]);
 
   const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, item) => sum + parseFloat(item.precio) * item.quantity, 0);
+    return cart.reduce((sum, item) => sum + (parseFloat(item.precio) || 0) * item.quantity, 0);
   }, [cart]);
 
   const cartShipping = useMemo(() => {
@@ -150,6 +200,9 @@ function Store() {
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
+    if (appliedCoupon.minPurchase && cartSubtotal < Number(appliedCoupon.minPurchase)) {
+      return 0;
+    }
     let discount = 0;
     if (appliedCoupon.type === 'percentage') {
       discount = cartSubtotal * (appliedCoupon.value / 100);
@@ -159,7 +212,8 @@ function Store() {
     return Math.min(discount, cartSubtotal); // Don't discount more than subtotal
   }, [cartSubtotal, appliedCoupon]);
 
-  const cartTotal = cartSubtotal + cartShipping - discountAmount;
+  const cartTotal = Math.max(0, cartSubtotal + cartShipping - discountAmount);
+  const whatsappClean = (storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
 
   useEffect(() => {
     if (heroImages.length === 0) return;
@@ -175,22 +229,41 @@ function Store() {
       setUser(currentUser);
     });
 
-    const fetchDatos = async () => {
+    const unsubscribeProductos = onSnapshot(collection(db, "productos"), (prodSnapshot) => {
+      const productosData = prodSnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      }));
+      setProductos(productosData);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error obteniendo productos:", error);
+      setLoading(false);
+    });
+
+    const fetchReviewsSummary = async () => {
       try {
-        const prodSnapshot = await getDocs(collection(db, "productos"));
-        const productosData = prodSnapshot.docs.map(doc => ({
-          id: doc.id,
-          ...doc.data()
-        }));
-        setProductos(productosData);
-      } catch (error) {
-        console.error("Error obteniendo datos:", error);
-      } finally {
-        setLoading(false);
+        const reviewsSnapshot = await getDocs(collection(db, "resenas"));
+        const summary = {};
+        reviewsSnapshot.docs.forEach(reviewDoc => {
+          const data = reviewDoc.data();
+          const pid = data.productId ? String(data.productId) : null;
+          const ratingVal = Number(data.rating);
+          if (!pid || Number.isNaN(ratingVal)) return;
+          if (!summary[pid]) {
+            summary[pid] = { sum: 0, count: 0, average: 0 };
+          }
+          summary[pid].sum += ratingVal;
+          summary[pid].count += 1;
+          summary[pid].average = Number((summary[pid].sum / summary[pid].count).toFixed(1));
+        });
+        setReviewsSummary(summary);
+      } catch (err) {
+        console.error("Error obteniendo resumen de reseñas:", err);
       }
     };
 
-    fetchDatos();
+    fetchReviewsSummary();
 
     // Fetch dynamic banners
     const unsubscribeBanners = onSnapshot(collection(db, "banners"), (snapshot) => {
@@ -202,7 +275,11 @@ function Store() {
       bannersData.sort((a, b) => (a.order || 0) - (b.order || 0));
       
       if (bannersData.length > 0) {
-        setHeroImages(bannersData.map(b => b.url).filter(Boolean));
+        const urls = bannersData.map(b => b.url).filter(Boolean);
+        if (urls.length > 0) {
+          setHeroImages(urls);
+          setCurrentHeroImage(prev => (prev >= urls.length ? 0 : prev));
+        }
       }
     }, (error) => {
       console.error("Error fetching banners:", error);
@@ -217,6 +294,7 @@ function Store() {
 
     return () => {
       unsubscribe();
+      unsubscribeProductos();
       unsubscribeBanners();
       unsubscribeConfig();
     };
@@ -269,7 +347,17 @@ function Store() {
         fecha: new Date()
       };
       const docRef = await addDoc(collection(db, "resenas"), newReview);
-      setProductReviews([{ id: docRef.id, ...newReview }, ...productReviews]);
+      setProductReviews(prev => [{ id: docRef.id, ...newReview }, ...prev]);
+      setReviewsSummary(prev => {
+        const pid = selectedProduct.id.toString();
+        const existing = prev[pid] || { sum: 0, count: 0, average: 0 };
+        const nextSum = existing.sum + reviewRating;
+        const nextCount = existing.count + 1;
+        return {
+          ...prev,
+          [pid]: { sum: nextSum, count: nextCount, average: Number((nextSum / nextCount).toFixed(1)) }
+        };
+      });
       setReviewText('');
       setReviewRating(5);
       Swal.fire('¡Gracias!', 'Tu reseña ha sido publicada.', 'success');
@@ -308,6 +396,78 @@ function Store() {
     }
   };
 
+  // Sincronizar favoritos con Firestore al iniciar sesión
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const syncFavorites = async () => {
+      try {
+        const userRef = doc(db, "usuarios", user.uid);
+        const userSnap = await getDoc(userRef);
+        const remoteFavs = userSnap.exists() && Array.isArray(userSnap.data().favoritos)
+          ? userSnap.data().favoritos.map(String)
+          : [];
+        const localSaved = (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem('velas_favorites') || '[]');
+            return Array.isArray(raw) ? raw.map(String) : [];
+          } catch {
+            return [];
+          }
+        })();
+        const merged = Array.from(new Set([...remoteFavs, ...localSaved])).slice(0, 100);
+        if (!cancelled) {
+          setFavorites(merged);
+        }
+        if (merged.length !== remoteFavs.length || !userSnap.exists()) {
+          await setDoc(userRef, { favoritos: merged, updatedAt: new Date().toISOString() }, { merge: true });
+        }
+      } catch (error) {
+        console.error("Error sincronizando favoritos:", error);
+      }
+    };
+    syncFavorites();
+    return () => { cancelled = true; };
+  }, [user]);
+
+  const isFavorite = (productId) => favorites.includes(String(productId));
+
+  const toggleFavorite = async (product) => {
+    const pid = String(product.id);
+    const alreadyFav = favorites.includes(pid);
+    const nextFavorites = alreadyFav
+      ? favorites.filter(id => id !== pid)
+      : [pid, ...favorites].slice(0, 100);
+
+    setFavorites(nextFavorites);
+
+    Swal.fire({
+      icon: 'success',
+      title: alreadyFav ? 'Quitada de favoritos' : `${product.nombre} guardada en favoritos`,
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 1800
+    });
+
+    if (user) {
+      try {
+        await setDoc(
+          doc(db, "usuarios", user.uid),
+          { favoritos: nextFavorites, updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
+      } catch (error) {
+        console.error("Error guardando favoritos:", error);
+      }
+    }
+  };
+
+  const getLiveProduct = (productOrId) => {
+    const id = typeof productOrId === 'object' && productOrId !== null ? productOrId.id : productOrId;
+    return productos.find(p => String(p.id) === String(id)) || (typeof productOrId === 'object' ? productOrId : null);
+  };
+
   const addToCart = (product) => {
     if (storeConfig.vacationMode) {
       Swal.fire({
@@ -318,24 +478,75 @@ function Store() {
       });
       return;
     }
+
+    const liveProduct = getLiveProduct(product) || product;
+    if (isOutOfStock(liveProduct)) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Producto agotado',
+        text: `${liveProduct.nombre} no tiene unidades disponibles en este momento.`,
+        confirmButtonColor: '#f97316'
+      });
+      return;
+    }
+
+    const existing = cart.find(item => String(item.id) === String(liveProduct.id));
+    const nextQty = (existing ? existing.quantity : 0) + 1;
+    if (isTrackedStock(liveProduct) && nextQty > liveProduct.stock) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Stock máximo alcanzado',
+        text: `Solo hay ${liveProduct.stock} ${liveProduct.stock === 1 ? 'unidad disponible' : 'unidades disponibles'} de ${liveProduct.nombre}.`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2800
+      });
+      return;
+    }
     
     setCart(prev => {
-      const existing = prev.find(item => item.id === product.id);
-      if (existing) {
-        return prev.map(item => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
+      const found = prev.find(item => String(item.id) === String(liveProduct.id));
+      if (found) {
+        return prev.map(item => String(item.id) === String(liveProduct.id) ? { ...item, ...liveProduct, quantity: item.quantity + 1 } : item);
       }
-      return [...prev, { ...product, quantity: 1 }];
+      return [...prev, { ...liveProduct, quantity: 1 }];
     });
-    // Optional: could open cart automatically or show a toast
-    // setShowCart(true); 
+
+    Swal.fire({
+      icon: 'success',
+      title: `${liveProduct.nombre} añadida al carrito`,
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 1800
+    });
   };
 
   const updateQuantity = (id, newQuantity) => {
     if (newQuantity <= 0) {
-      setCart(prev => prev.filter(item => item.id !== id));
+      setCart(prev => prev.filter(item => String(item.id) !== String(id)));
       return;
     }
-    setCart(prev => prev.map(item => item.id === id ? { ...item, quantity: newQuantity } : item));
+    const liveProduct = getLiveProduct(id);
+    if (isTrackedStock(liveProduct) && newQuantity > liveProduct.stock) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Stock limitado',
+        text: `Solo quedan ${liveProduct.stock} unidades de ${liveProduct.nombre}.`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2500
+      });
+      return;
+    }
+    setCart(prev => prev.map(item => String(item.id) === String(id) ? { ...item, quantity: newQuantity } : item));
+  };
+
+  const getTodayISO = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   };
 
   const handleApplyCoupon = async () => {
@@ -353,9 +564,22 @@ function Store() {
         setCouponError('Cupón inválido o no existe.');
         setAppliedCoupon(null);
       } else {
-        const couponData = snapshot.docs[0].data();
+        const couponDoc = snapshot.docs[0];
+        const couponData = { id: couponDoc.id, ...couponDoc.data() };
+        const today = getTodayISO();
+        const usedCount = Number(couponData.usedCount || 0);
+
         if (!couponData.active) {
           setCouponError('Este cupón ya no está activo.');
+          setAppliedCoupon(null);
+        } else if (couponData.expiresAt && couponData.expiresAt < today) {
+          setCouponError('Este cupón ya expiró.');
+          setAppliedCoupon(null);
+        } else if (couponData.maxUses && usedCount >= Number(couponData.maxUses)) {
+          setCouponError('Este cupón ya alcanzó el límite de usos.');
+          setAppliedCoupon(null);
+        } else if (couponData.minPurchase && cartSubtotal < Number(couponData.minPurchase)) {
+          setCouponError(`Compra mínima de $${Number(couponData.minPurchase).toLocaleString('es-CO')} para usar este cupón.`);
           setAppliedCoupon(null);
         } else {
           setAppliedCoupon(couponData);
@@ -377,6 +601,7 @@ function Store() {
   };
 
   const handleCheckout = async () => {
+    if (isCheckingOut) return;
     if (storeConfig.vacationMode) {
       Swal.fire({
         icon: 'warning',
@@ -398,20 +623,24 @@ function Store() {
     
     const clienteNombre = user ? (user.displayName || 'Usuario') : checkoutData.nombre.trim();
     const clienteEmail = user ? user.email : 'sin-email@velitas.com';
-    const subtotal = cartSubtotal;
-    const costoEnvio = cartShipping;
-    const descuento = discountAmount;
-    const total = cartTotal;
+    const subtotal = Number(cartSubtotal) || 0;
+    const costoEnvio = Number(cartShipping) || 0;
+    const descuento = Number(discountAmount) || 0;
+    const total = Number(cartTotal) || 0;
+    const ubicacionFinal = checkoutData.ubicacion === 'nacional' ? 'nacional' : 'bogota';
+    const validPaymentMethods = ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'];
+    const metodoPagoFinal = validPaymentMethods.includes(checkoutData.metodoPago) ? checkoutData.metodoPago : 'Nequi';
 
+    setIsCheckingOut(true);
     try {
       // Sanitize cart items to prevent undefined values which Firestore rejects
       const sanitizedItems = cart.map(item => {
         // Create a plain object without undefined properties
         const cleanItem = {
-          id: item.id || '',
+          id: String(item.id || ''),
           nombre: item.nombre || 'Producto',
-          precio: item.precio || 0,
-          quantity: item.quantity || 1,
+          precio: Number(item.precio) || 0,
+          quantity: Number(item.quantity) || 1,
         };
         if (item.image) cleanItem.image = item.image;
         if (item.imageUrl) cleanItem.imageUrl = item.imageUrl;
@@ -423,7 +652,8 @@ function Store() {
         clienteEmail,
         clienteTelefono: checkoutData.telefono.trim(),
         clienteDireccion: checkoutData.direccion.trim(),
-        ubicacion: checkoutData.ubicacion,
+        ubicacion: ubicacionFinal,
+        metodoPago: metodoPagoFinal,
         userId: user ? user.uid : 'guest',
         items: sanitizedItems,
         subtotal,
@@ -434,11 +664,65 @@ function Store() {
         estado: 'Pendiente'
       };
       
-      if (appliedCoupon) {
+      if (appliedCoupon && discountAmount > 0) {
         pedidoData.cupon = appliedCoupon.code;
       }
       
-      const docRef = await addDoc(collection(db, "pedidos"), pedidoData);
+      const docRef = doc(collection(db, "pedidos"));
+      await runTransaction(db, async (transaction) => {
+        const stockUpdates = [];
+        let couponUpdate = null;
+
+        if (productos.length > 0) {
+          for (const item of sanitizedItems) {
+            if (!item.id) continue;
+            const prodRef = doc(db, "productos", String(item.id));
+            const prodSnap = await transaction.get(prodRef);
+            if (!prodSnap.exists()) continue;
+
+            const prodData = prodSnap.data();
+            if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
+              if (prodData.stock < item.quantity) {
+                throw new Error(
+                  prodData.stock <= 0
+                    ? `"${item.nombre}" se acaba de agotar. Quítala del carrito para continuar.`
+                    : `Stock insuficiente para "${item.nombre}". Solo quedan ${prodData.stock} unidades disponibles.`
+                );
+              }
+              stockUpdates.push({ ref: prodRef, nextStock: Math.floor(prodData.stock - item.quantity) });
+            }
+          }
+        }
+
+        if (appliedCoupon && appliedCoupon.id && discountAmount > 0) {
+          const couponRef = doc(db, "coupons", appliedCoupon.id);
+          const couponSnap = await transaction.get(couponRef);
+          if (!couponSnap.exists() || !couponSnap.data().active) {
+            throw new Error(`El cupón "${appliedCoupon.code}" ya no está activo.`);
+          }
+          const liveCoupon = couponSnap.data();
+          const today = getTodayISO();
+          const currentUsed = Number(liveCoupon.usedCount || 0);
+          if (liveCoupon.expiresAt && liveCoupon.expiresAt < today) {
+            throw new Error(`El cupón "${appliedCoupon.code}" ha expirado.`);
+          }
+          if (liveCoupon.maxUses && currentUsed >= Number(liveCoupon.maxUses)) {
+            throw new Error(`El cupón "${appliedCoupon.code}" ya alcanzó su límite de usos.`);
+          }
+          if (liveCoupon.minPurchase && subtotal < Number(liveCoupon.minPurchase)) {
+            throw new Error(`El cupón "${appliedCoupon.code}" requiere una compra mínima de $${Number(liveCoupon.minPurchase).toLocaleString('es-CO')}.`);
+          }
+          couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
+        }
+
+        for (const update of stockUpdates) {
+          transaction.update(update.ref, { stock: update.nextStock });
+        }
+        if (couponUpdate) {
+          transaction.update(couponUpdate.ref, { usedCount: couponUpdate.nextUsedCount });
+        }
+        transaction.set(docRef, pedidoData);
+      });
       
       // Enviar correo de confirmación (Requiere Firebase Extension: Trigger Email)
       if (clienteEmail && clienteEmail !== 'sin-email@velitas.com') {
@@ -450,11 +734,12 @@ function Store() {
               subject: `Confirmación de Pedido #${docRef.id.slice(0,6)} - Velitas Vanesa`,
               html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${clienteNombre}! 🕯️</h2>
+                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${escapeHtml(clienteNombre)}! 🕯️</h2>
                   <p style="font-size: 15px;">Hemos recibido tu pedido correctamente. Estamos alistando todo con mucho detalle.</p>
                   
                   <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
                     <p style="margin: 5px 0;">📌 <strong>Estado actual:</strong> Pendiente</p>
+                    <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
                     <p style="margin: 5px 0;">🔎 <strong>ID de seguimiento:</strong> #${docRef.id.slice(0,8)}</p>
                   </div>
 
@@ -463,7 +748,7 @@ function Store() {
                     <tbody>
                       ${sanitizedItems.map(item => `
                         <tr>
-                          <td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>${item.quantity}x</strong> ${item.nombre}</td>
+                          <td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>${item.quantity}x</strong> ${escapeHtml(item.nombre)}</td>
                           <td style="padding: 8px 0; border-bottom: 1px solid #eee; text-align: right;">$${(item.precio * item.quantity).toLocaleString('es-CO')}</td>
                         </tr>
                       `).join('')}
@@ -492,7 +777,7 @@ function Store() {
                   </table>
 
                   <div style="text-align: center; margin: 30px 0;">
-                    <a href="https://wa.me/573212883494?text=Hola,%20quiero%20saber%20el%20estado%20de%20mi%20pedido%20%23${docRef.id.slice(0,8)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
+                    <a href="https://wa.me/${whatsappClean}?text=Hola,%20quiero%20saber%20el%20estado%20de%20mi%20pedido%20%23${docRef.id.slice(0,8)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
                   </div>
 
                   <p style="font-size: 14px; color: #666; text-align: center;">Pronto te enviaremos una actualización del despacho. ¡Gracias por confiar en nosotros y que disfrutes tus velas!</p>
@@ -515,12 +800,13 @@ function Store() {
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
                 <h2 style="color: #16a34a; margin-bottom: 5px;">¡Has recibido un nuevo pedido! 💰</h2>
-                <p style="font-size: 15px;">El cliente <strong>${clienteNombre}</strong> acaba de realizar una compra por <strong>$${total.toLocaleString('es-CO')}</strong>.</p>
+                <p style="font-size: 15px;">El cliente <strong>${escapeHtml(clienteNombre)}</strong> acaba de realizar una compra por <strong>$${total.toLocaleString('es-CO')}</strong>.</p>
                 
                 <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #16a34a; margin: 20px 0;">
-                  <p style="margin: 5px 0;">👤 <strong>Cliente:</strong> ${clienteNombre}</p>
-                  <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${pedidoData.clienteTelefono || 'N/A'}</p>
-                  <p style="margin: 5px 0;">📍 <strong>Dirección:</strong> ${pedidoData.clienteDireccion || 'N/A'}</p>
+                  <p style="margin: 5px 0;">👤 <strong>Cliente:</strong> ${escapeHtml(clienteNombre)}</p>
+                  <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${escapeHtml(pedidoData.clienteTelefono || 'N/A')}</p>
+                  <p style="margin: 5px 0;">📍 <strong>Dirección:</strong> ${escapeHtml(pedidoData.clienteDireccion || 'N/A')}</p>
+                  <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
                   <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> #${docRef.id}</p>
                 </div>
 
@@ -535,24 +821,52 @@ function Store() {
         console.error("Error al notificar al admin:", adminMailError);
       }
       
+      const resumenItemsWs = sanitizedItems
+        .map(item => `• ${item.quantity}x ${item.nombre} ($${(item.precio * item.quantity).toLocaleString('es-CO')})`)
+        .join('\n');
+      const mensajeWhatsApp = encodeURIComponent(
+        `¡Hola Velitas Vanesa! Acabo de realizar mi pedido #${docRef.id.slice(0, 8)}\n\n` +
+        `👤 Nombre: ${clienteNombre}\n` +
+        `📍 Dirección: ${pedidoData.clienteDireccion} (${ubicacionFinal === 'bogota' ? 'Bogotá y Sabana' : 'Nacional'})\n` +
+        `💳 Método de pago: ${metodoPagoFinal}\n\n` +
+        `🕯️ Productos:\n${resumenItemsWs}\n\n` +
+        `💰 Total: $${total.toLocaleString('es-CO')}` +
+        (metodoPagoFinal !== 'Contra Entrega' ? '\n\nAdjunto mi comprobante de pago por aquí:' : '')
+      );
+      const whatsappOrderUrl = `https://wa.me/${whatsappClean}?text=${mensajeWhatsApp}`;
+
       Swal.fire({
         title: '¡Pedido realizado!',
-        html: `Tu pedido ha sido procesado con éxito.<br/><br/>Tu número de seguimiento es: <strong>${docRef.id}</strong><br/><br/>
-        <div style="background: #faf8f6; padding: 10px; border-radius: 8px; font-size: 0.9em; margin-top: 15px; color: #555;">
+        html: `Tu pedido ha sido procesado con éxito.<br/><br/>
+        Tu número de seguimiento es: <strong>${docRef.id}</strong><br/>
+        Método de pago: <strong>${escapeHtml(metodoPagoFinal)}</strong><br/><br/>
+        <div style="background: #faf8f6; padding: 10px; border-radius: 8px; font-size: 0.9em; color: #555;">
           <strong>Tiempos de entrega:</strong><br/>
           📍 Bogotá y la Sabana: 2 a 10 días hábiles.<br/>
           🚚 Nacional: 2 a 10 días hábiles a transportadora.
         </div><br/>
+        <a href="${whatsappOrderUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #25D366; color: white; font-weight: bold; padding: 10px 18px; border-radius: 8px; text-decoration: none; margin-bottom: 8px;">
+          💬 ${metodoPagoFinal === 'Contra Entrega' ? 'Confirmar pedido por WhatsApp' : 'Enviar comprobante por WhatsApp'}
+        </a><br/>
         <small>Guarda tu número para poder rastrear el estado de tu pedido.</small>`,
         icon: 'success',
-        confirmButtonColor: '#f97316'
+        confirmButtonColor: '#f97316',
+        confirmButtonText: 'Entendido'
       });
       setCart([]);
       setShowCart(false);
-      setCheckoutData({ nombre: '', telefono: '', direccion: '' });
+      setCheckoutData({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi' });
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setCouponError('');
+      if (user) {
+        fetchMyOrders();
+      }
     } catch (error) {
       console.error("Error al crear pedido:", error);
       Swal.fire('Error', 'Hubo un error al procesar el pedido: ' + error.message, 'error');
+    } finally {
+      setIsCheckingOut(false);
     }
   };
 
@@ -617,7 +931,13 @@ function Store() {
     setIsSubmittingQuote(true);
     try {
       await addDoc(collection(db, "cotizaciones"), {
-        ...quoteData,
+        nombre: quoteData.nombre.trim(),
+        email: quoteData.email.trim(),
+        telefono: quoteData.telefono.trim(),
+        tipoEvento: quoteData.tipoEvento,
+        fechaEvento: quoteData.fechaEvento,
+        cantidad: parseInt(quoteData.cantidad, 10) || 10,
+        detalles: quoteData.detalles.trim(),
         fechaSolicitud: new Date(),
         estado: 'Pendiente'
       });
@@ -662,6 +982,10 @@ function Store() {
 
   const baseItems = productos.length > 0 ? productos : placeholderProducts;
 
+  const favoriteProducts = useMemo(() => {
+    return baseItems.filter(item => favorites.includes(String(item.id)));
+  }, [baseItems, favorites]);
+
   const categories = useMemo(() => {
     const uniqueCats = new Set(baseItems.map(item => item.categoria || 'Sin Categoría'));
     return ['Todas', ...Array.from(uniqueCats)];
@@ -670,16 +994,33 @@ function Store() {
   const itemsToDisplay = useMemo(() => {
     const normalizeText = (text) => String(text || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const searchTerms = normalizeText(searchQuery).split(' ').filter(t => t.trim());
-    return baseItems.filter(item => {
+    const filtered = baseItems.filter(item => {
       const itemCat = item.categoria || 'Sin Categoría';
       if (selectedCategory !== 'Todas' && itemCat !== selectedCategory) {
+        return false;
+      }
+      if (onlyAvailable && isOutOfStock(item)) {
+        return false;
+      }
+      if (onlyOffers && !(item.promocion || item.discount)) {
+        return false;
+      }
+      if (onlyFavorites && !favorites.includes(String(item.id))) {
         return false;
       }
       const textToSearch = normalizeText(item.nombre) + ' ' + normalizeText(item.descripcion);
       if (searchTerms.length === 0) return true;
       return searchTerms.every(term => textToSearch.includes(term));
     });
-  }, [baseItems, searchQuery, selectedCategory]);
+
+    if (sortBy === 'price_asc') {
+      return [...filtered].sort((a, b) => (parseFloat(a.precio) || 0) - (parseFloat(b.precio) || 0));
+    }
+    if (sortBy === 'price_desc') {
+      return [...filtered].sort((a, b) => (parseFloat(b.precio) || 0) - (parseFloat(a.precio) || 0));
+    }
+    return filtered;
+  }, [baseItems, searchQuery, selectedCategory, onlyAvailable, onlyOffers, onlyFavorites, favorites, sortBy]);
 
   return (
     <div className="store-layout">
@@ -723,16 +1064,39 @@ function Store() {
                 <div style={{ position: 'absolute', top: '100%', right: '0.5rem', marginTop: '0.5rem', width: '320px', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.15)', zIndex: 100, maxHeight: '400px', overflowY: 'auto' }}>
                   {itemsToDisplay.length > 0 ? (
                     <div style={{ padding: '0.5rem' }}>
-                      {itemsToDisplay.map(item => (
-                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', transition: 'background-color 0.2s' }} onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'} onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'} onClick={() => { addToCart(item); setSearchQuery(''); setShowSearch(false); }}>
-                          <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100`} alt={item.nombre} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px' }} />
-                          <div style={{ flex: 1 }}>
-                            <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#1f2937' }}>{item.nombre}</h4>
-                            <p style={{ margin: 0, fontSize: '0.85rem', color: '#6b7280', fontWeight: 'bold' }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                      {itemsToDisplay.map(item => {
+                        const outOfStock = isOutOfStock(item);
+                        return (
+                          <div
+                            key={item.id}
+                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid #f3f4f6', cursor: outOfStock ? 'not-allowed' : 'pointer', opacity: outOfStock ? 0.6 : 1, transition: 'background-color 0.2s' }}
+                            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
+                            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                            onClick={() => {
+                              if (!outOfStock) {
+                                addToCart(item);
+                                setSearchQuery('');
+                                setShowSearch(false);
+                              }
+                            }}
+                          >
+                            <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100`} alt={item.nombre} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px' }} />
+                            <div style={{ flex: 1 }}>
+                              <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#1f2937' }}>{item.nombre}</h4>
+                              <p style={{ margin: 0, fontSize: '0.85rem', color: outOfStock ? '#dc2626' : '#6b7280', fontWeight: 'bold' }}>
+                                {outOfStock ? 'Agotado' : `$${parseFloat(item.precio).toLocaleString('es-CO')}`}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={outOfStock}
+                              style={{ backgroundColor: outOfStock ? '#9ca3af' : 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '50%', width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: outOfStock ? 'not-allowed' : 'pointer' }}
+                            >
+                              +
+                            </button>
                           </div>
-                          <button style={{ backgroundColor: 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '50%', width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>+</button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div style={{ padding: '2rem 1rem', textAlign: 'center', color: '#6b7280', fontSize: '0.9rem' }}>
@@ -766,12 +1130,36 @@ function Store() {
                   {(user.email === 'velitasvans@gmail.com' || user.email === 'erp-sync@velasvanesa.com') && (
                     <button onClick={() => navigate('/admin')} className="dropdown-btn admin-link-btn">Panel Admin</button>
                   )}
+                  <button onClick={() => { setShowUserMenu(false); setShowFavorites(true); }} className="dropdown-btn">Mis Favoritos ({favoriteProducts.length})</button>
                   <button onClick={() => { setShowUserMenu(false); fetchMyOrders(); setShowOrdersModal(true); }} className="dropdown-btn">Mis Pedidos</button>
                   <button onClick={handleLogout} className="dropdown-btn logout-btn">Cerrar Sesión</button>
                 </div>
               </div>
             )}
           </div>
+
+          <button className="icon-btn" style={{ position: 'relative' }} aria-label="Favoritos" onClick={() => setShowFavorites(true)}>
+            <HeartIcon filled={favoriteProducts.length > 0} size={22} />
+            {favoriteProducts.length > 0 && (
+              <span style={{
+                position: 'absolute',
+                top: '-5px',
+                right: '-5px',
+                backgroundColor: '#e11d48',
+                color: 'white',
+                fontSize: '0.7rem',
+                fontWeight: 'bold',
+                width: '18px',
+                height: '18px',
+                borderRadius: '50%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                {favoriteProducts.length}
+              </span>
+            )}
+          </button>
 
           <button className="icon-btn cart-btn" style={{ position: 'relative' }} aria-label="Cart" onClick={() => setShowCart(true)}>
             <CartIcon />
@@ -896,6 +1284,106 @@ function Store() {
       )}
       </AnimatePresence>
 
+      {/* FAVORITES MODAL */}
+      <AnimatePresence>
+        {showFavorites && (
+          <motion.div
+            className="modal-overlay"
+            style={{ zIndex: 100 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowFavorites(false)}
+          >
+            <motion.div
+              className="modal-content cart-modal"
+              style={{ marginLeft: 'auto', marginRight: 0, height: '100vh', borderRadius: '20px 0 0 20px', maxWidth: '400px' }}
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-header">
+                <h2>Mis Favoritos ({favoriteProducts.length})</h2>
+                <button className="btn-close" onClick={() => setShowFavorites(false)}>
+                  <CloseIcon />
+                </button>
+              </div>
+              <div className="cart-body" style={{ padding: '1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                {!user && (
+                  <div style={{ backgroundColor: '#fff1f2', border: '1px solid #fecdd3', borderRadius: '10px', padding: '0.85rem 1rem', fontSize: '0.84rem', color: '#9f1239' }}>
+                    <p style={{ margin: '0 0 0.5rem 0' }}>Inicia sesión con Google para guardar tus favoritos en todos tus dispositivos.</p>
+                    <button
+                      type="button"
+                      onClick={() => { setShowFavorites(false); setShowLoginModal(true); }}
+                      style={{ background: '#e11d48', color: 'white', border: 'none', borderRadius: '6px', padding: '0.4rem 0.8rem', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+                    >
+                      Iniciar Sesión
+                    </button>
+                  </div>
+                )}
+
+                {favoriteProducts.length === 0 ? (
+                  <div style={{ textAlign: 'center', margin: 'auto', color: 'var(--text-muted)' }}>
+                    <HeartIcon filled={false} size={36} />
+                    <p style={{ marginTop: '1rem' }}>Aún no tienes velas en favoritos.</p>
+                    <p style={{ fontSize: '0.85rem', marginTop: '0.25rem' }}>Toca el corazón en cualquier vela para guardarla aquí.</p>
+                    <button className="btn-secondary" style={{ marginTop: '1rem' }} onClick={() => setShowFavorites(false)}>
+                      Explorar Catálogo
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    {favoriteProducts.map(item => {
+                      const out = isOutOfStock(item);
+                      return (
+                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', paddingBottom: '1rem', borderBottom: '1px solid var(--border-color)' }}>
+                          <img
+                            src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
+                            alt={item.nombre}
+                            onClick={() => { setShowFavorites(false); setSelectedProduct(item); }}
+                            style={{ width: '64px', height: '64px', borderRadius: '12px', objectFit: 'cover', cursor: 'pointer' }}
+                          />
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <h4
+                              onClick={() => { setShowFavorites(false); setSelectedProduct(item); }}
+                              style={{ margin: '0 0 0.25rem 0', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                            >
+                              {item.nombre}
+                            </h4>
+                            <p style={{ margin: '0 0 0.4rem 0', fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>
+                              ${parseFloat(item.precio).toLocaleString('es-CO')}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={out || storeConfig.vacationMode}
+                              onClick={() => addToCart(item)}
+                              className="btn-primary"
+                              style={{ padding: '0.3rem 0.75rem', fontSize: '0.78rem', opacity: (out || storeConfig.vacationMode) ? 0.5 : 1, cursor: (out || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
+                            >
+                              {out ? 'Agotado' : 'Añadir al carrito'}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Quitar ${item.nombre} de favoritos`}
+                            onClick={() => toggleFavorite(item)}
+                            style={{ border: 'none', background: '#fff1f2', borderRadius: '50%', width: '34px', height: '34px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
+                          >
+                            <HeartIcon filled={true} size={18} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* CART MODAL */}
       <AnimatePresence>
         {showCart && (
@@ -931,21 +1419,61 @@ function Store() {
                 </div>
               ) : (
                 <div className="cart-items" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  <div style={{ flex: 1 }}>
-                    {cart.map(item => (
-                      <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-                        <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`} alt={item.nombre} style={{ width: '70px', height: '70px', borderRadius: '12px', objectFit: 'cover' }} />
-                        <div style={{ flex: 1 }}>
-                          <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '1rem', fontWeight: 600 }}>{item.nombre}</h4>
-                          <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
-                        </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#faf8f6', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
-                          <button onClick={() => updateQuantity(item.id, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
-                          <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
-                          <button onClick={() => updateQuantity(item.id, item.quantity + 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>+</button>
+                  {checkoutData.ubicacion === 'bogota' && Number(storeConfig.shippingFreeThreshold) > 0 && (() => {
+                    const threshold = Number(storeConfig.shippingFreeThreshold) || 50000;
+                    const remaining = Math.max(0, threshold - cartSubtotal);
+                    const progress = Math.min(100, Math.round((cartSubtotal / threshold) * 100));
+                    return (
+                      <div style={{ backgroundColor: remaining === 0 ? '#ecfdf5' : '#fff7ed', border: `1px solid ${remaining === 0 ? '#a7f3d0' : '#fed7aa'}`, borderRadius: '10px', padding: '0.75rem 1rem', marginBottom: '1.25rem' }}>
+                        <p style={{ margin: '0 0 0.45rem 0', fontSize: '0.82rem', fontWeight: 600, color: remaining === 0 ? '#047857' : '#9a3412' }}>
+                          {remaining === 0
+                            ? '🎉 ¡Felicidades! Desbloqueaste envío gratis en Bogotá y Sabana.'
+                            : `🚚 Te faltan $${remaining.toLocaleString('es-CO')} para envío gratis en Bogotá.`}
+                        </p>
+                        <div
+                          role="progressbar"
+                          aria-valuenow={progress}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-label="Progreso para envío gratis"
+                          style={{ width: '100%', height: '6px', backgroundColor: '#e5e7eb', borderRadius: '99px', overflow: 'hidden' }}
+                        >
+                          <div style={{ width: `${progress}%`, height: '100%', backgroundColor: remaining === 0 ? '#10b981' : '#f97316', transition: 'width 0.3s ease' }} />
                         </div>
                       </div>
-                    ))}
+                    );
+                  })()}
+                  <div style={{ flex: 1 }}>
+                    {cart.map(item => {
+                      const live = getLiveProduct(item) || item;
+                      const tracked = isTrackedStock(live);
+                      const atLimit = tracked && item.quantity >= live.stock;
+                      return (
+                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
+                          <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`} alt={item.nombre} style={{ width: '70px', height: '70px', borderRadius: '12px', objectFit: 'cover' }} />
+                          <div style={{ flex: 1 }}>
+                            <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '1rem', fontWeight: 600 }}>{item.nombre}</h4>
+                            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
+                            {tracked && (
+                              <small style={{ color: live.stock <= 0 ? '#dc2626' : '#6b7280', fontSize: '0.75rem' }}>
+                                {live.stock <= 0 ? 'Agotado' : `Disponibles: ${live.stock}`}
+                              </small>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#faf8f6', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
+                            <button onClick={() => updateQuantity(item.id, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
+                            <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
+                            <button
+                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              disabled={atLimit}
+                              style={{ border: 'none', background: 'none', cursor: atLimit ? 'not-allowed' : 'pointer', opacity: atLimit ? 0.35 : 1, padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                   
                   <div style={{ marginTop: 'auto', borderTop: '1px solid var(--border-color)', paddingTop: '1.5rem' }}>
@@ -986,7 +1514,7 @@ function Store() {
                           <option value="nacional">Resto del país (Nacional)</option>
                         </select>
                       </div>
-                      <div>
+                      <div style={{ marginBottom: '1rem' }}>
                         <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Dirección de entrega {checkoutData.ubicacion === 'nacional' ? '(Incluye tu Ciudad) ' : ''}*</label>
                         <input 
                           type="text" 
@@ -996,6 +1524,34 @@ function Store() {
                           style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.9rem' }} 
                           placeholder={checkoutData.ubicacion === 'bogota' ? "Ej: Calle 123 # 45-67" : "Ej: Medellín, Calle 123 # 45-67"}
                         />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Método de pago *</label>
+                        <select
+                          value={checkoutData.metodoPago}
+                          onChange={(e) => setCheckoutData({ ...checkoutData, metodoPago: e.target.value })}
+                          style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.9rem', backgroundColor: '#fff' }}
+                        >
+                          <option value="Nequi">Nequi</option>
+                          <option value="Daviplata">Daviplata</option>
+                          <option value="Transferencia">Transferencia Bancaria / Bre-B</option>
+                          <option value="Contra Entrega">Contra Entrega {checkoutData.ubicacion === 'nacional' ? '(solo flete / consultar)' : '(Bogotá y Sabana)'}</option>
+                        </select>
+                        {checkoutData.metodoPago === 'Nequi' && storeConfig.nequiNumber && (
+                          <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '8px', fontSize: '0.8rem', color: '#6b21a8' }}>
+                            <strong>Nequi:</strong> {storeConfig.nequiNumber} — Envía el comprobante por WhatsApp al finalizar.
+                          </div>
+                        )}
+                        {checkoutData.metodoPago === 'Daviplata' && storeConfig.daviplataNumber && (
+                          <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', fontSize: '0.8rem', color: '#991b1b' }}>
+                            <strong>Daviplata:</strong> {storeConfig.daviplataNumber} — Envía el comprobante por WhatsApp al finalizar.
+                          </div>
+                        )}
+                        {checkoutData.metodoPago === 'Transferencia' && storeConfig.bankAccountInfo && (
+                          <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', fontSize: '0.8rem', color: '#1e40af' }}>
+                            <strong>Datos bancarios:</strong> {storeConfig.bankAccountInfo}
+                          </div>
+                        )}
                       </div>
                     </div>
                     
@@ -1031,7 +1587,17 @@ function Store() {
                         )}
                       </div>
                       {couponError && <p style={{ color: '#dc2626', fontSize: '0.8rem', marginTop: '0.25rem' }}>{couponError}</p>}
-                      {appliedCoupon && <p style={{ color: '#059669', fontSize: '0.8rem', marginTop: '0.25rem' }}>Cupón aplicado: {appliedCoupon.type === 'percentage' ? `${appliedCoupon.value}%` : `$${parseFloat(appliedCoupon.value).toLocaleString('es-CO')}`} de descuento.</p>}
+                      {appliedCoupon && (
+                        appliedCoupon.minPurchase && cartSubtotal < Number(appliedCoupon.minPurchase) ? (
+                          <p style={{ color: '#d97706', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                            Agrega ${(Number(appliedCoupon.minPurchase) - cartSubtotal).toLocaleString('es-CO')} más para activar el cupón {appliedCoupon.code}.
+                          </p>
+                        ) : (
+                          <p style={{ color: '#059669', fontSize: '0.8rem', marginTop: '0.25rem' }}>
+                            Cupón aplicado ({appliedCoupon.code}): {appliedCoupon.type === 'percentage' ? `${appliedCoupon.value}%` : `$${parseFloat(appliedCoupon.value).toLocaleString('es-CO')}`} de descuento.
+                          </p>
+                        )
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '1rem', color: 'var(--text-main)' }}>
@@ -1069,11 +1635,11 @@ function Store() {
 
                     <button 
                       className="btn-primary" 
-                      style={{ width: '100%', justifyContent: 'center', padding: '1rem', opacity: storeConfig.vacationMode ? 0.5 : 1 }} 
+                      style={{ width: '100%', justifyContent: 'center', padding: '1rem', opacity: (storeConfig.vacationMode || isCheckingOut) ? 0.5 : 1 }} 
                       onClick={handleCheckout}
-                      disabled={storeConfig.vacationMode}
+                      disabled={storeConfig.vacationMode || isCheckingOut}
                     >
-                      {storeConfig.vacationMode ? 'Pausado' : 'Procesar Pedido'}
+                      {storeConfig.vacationMode ? 'Pausado' : (isCheckingOut ? 'Procesando...' : 'Procesar Pedido')}
                     </button>
                   </div>
                 </div>
@@ -1120,6 +1686,17 @@ function Store() {
                         <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
                           <strong>Entregar en:</strong> {order.clienteDireccion} {order.clienteTelefono ? `(Tel: ${order.clienteTelefono})` : ''}
                         </p>
+                      )}
+                      {(order.transportadora || order.guiaEnvio || order.guia || isSafeHttpUrl(order.linkRastreo)) && (
+                        <div style={{ margin: '0 0 0.75rem 0', padding: '0.6rem 0.75rem', backgroundColor: '#faf8f6', borderRadius: '8px', border: '1px dashed #d1d5db', fontSize: '0.85rem' }}>
+                          {order.transportadora && <div><strong>🚚 Transportadora:</strong> {order.transportadora}</div>}
+                          {(order.guiaEnvio || order.guia) && <div><strong>📍 Guía:</strong> {order.guiaEnvio || order.guia}</div>}
+                          {isSafeHttpUrl(order.linkRastreo) && (
+                            <a href={order.linkRastreo} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', fontWeight: 'bold', display: 'inline-block', marginTop: '0.25rem' }}>
+                              Rastrear envío &rarr;
+                            </a>
+                          )}
+                        </div>
                       )}
                       <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.5rem', fontSize: '0.9rem' }}>
                         {(order.items || []).map((item, idx) => (
@@ -1200,7 +1777,7 @@ function Store() {
                       <strong>Entregar en:</strong> {trackedOrder.clienteDireccion} {trackedOrder.clienteTelefono ? `(Tel: ${trackedOrder.clienteTelefono})` : ''}
                     </p>
                   )}
-                  {(trackedOrder.transportadora || trackedOrder.guiaEnvio || trackedOrder.guia) && (
+                  {(trackedOrder.transportadora || trackedOrder.guiaEnvio || trackedOrder.guia || isSafeHttpUrl(trackedOrder.linkRastreo)) && (
                     <div style={{ margin: '0 0 1rem 0', padding: '0.75rem', backgroundColor: '#fff', borderRadius: '8px', border: '1px dashed #d1d5db' }}>
                       <p style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: 'var(--text-main)' }}>
                         <strong>🚚 Transportadora:</strong> {trackedOrder.transportadora || 'No especificada'}
@@ -1208,6 +1785,16 @@ function Store() {
                       <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-main)' }}>
                         <strong>📍 Guía:</strong> {trackedOrder.guiaEnvio || trackedOrder.guia || 'No especificada'}
                       </p>
+                      {isSafeHttpUrl(trackedOrder.linkRastreo) && (
+                        <a
+                          href={trackedOrder.linkRastreo}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-block', marginTop: '0.5rem', color: 'var(--primary-color)', fontWeight: 'bold', fontSize: '0.9rem' }}
+                        >
+                          Abrir enlace de rastreo &rarr;
+                        </a>
+                      )}
                     </div>
                   )}
                   <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
@@ -1254,16 +1841,25 @@ function Store() {
               </div>
               <div style={{ flex: '2 1 300px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <h2 style={{ fontSize: '2rem', margin: 0, color: '#1f2937' }}>{selectedProduct.nombre}</h2>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                  <StarIcon size={18} />
-                  <StarIcon size={18} />
-                  <StarIcon size={18} />
-                  <StarIcon size={18} />
-                  <StarIcon size={18} filled={(selectedProduct.rating || 5) >= 4.5} />
-                  <span style={{ fontSize: '0.9rem', color: '#6b7280', marginLeft: '0.5rem' }}>
-                    {selectedProduct.rating || 4.8} ({selectedProduct.numReviews || Math.floor(Math.random() * 40) + 10} reseñas)
-                  </span>
-                </div>
+                {(() => {
+                  const realCount = productReviews.length;
+                  const realAvg = realCount > 0
+                    ? Number((productReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0) / realCount).toFixed(1))
+                    : (reviewsSummary[String(selectedProduct.id)]?.average || selectedProduct.rating || 0);
+                  const displayCount = realCount > 0
+                    ? realCount
+                    : (reviewsSummary[String(selectedProduct.id)]?.count || selectedProduct.numReviews || 0);
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <StarIcon key={star} size={18} filled={displayCount > 0 && star <= Math.round(realAvg)} />
+                      ))}
+                      <span style={{ fontSize: '0.9rem', color: '#6b7280', marginLeft: '0.5rem' }}>
+                        {displayCount > 0 ? `${realAvg} (${displayCount} ${displayCount === 1 ? 'reseña' : 'reseñas'})` : 'Sin reseñas aún'}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <p style={{ fontSize: '1.2rem', color: '#4b5563', margin: 0 }}>
                   ${parseFloat(selectedProduct.precio).toLocaleString('es-CO')}
                 </p>
@@ -1271,27 +1867,71 @@ function Store() {
                   <h4 style={{ margin: '0 0 0.5rem 0', color: '#374151' }}>Descripción</h4>
                   <p style={{ margin: 0 }}>{selectedProduct.descripcion || 'Sin descripción disponible.'}</p>
                 </div>
-                {selectedProduct.tipoEntrega === 'bajo_pedido' && (
+                {selectedProduct.tipoEntrega === 'bajo_pedido' ? (
                   <div style={{ padding: '1rem', backgroundColor: '#f3f4f6', borderRadius: '8px', borderLeft: '4px solid #8b5cf6', marginTop: '0.5rem' }}>
                     <p style={{ margin: 0, color: '#4b5563', fontSize: '0.9rem' }}>
                       <strong>⏱️ Producto bajo pedido:</strong> Este artículo se fabrica especialmente para ti o para eventos. 
                       El tiempo estimado de preparación es de <strong>{selectedProduct.diasFabricacion || 10} días hábiles</strong>.
                     </p>
                   </div>
-                )}
-                <button 
-                  className="btn-primary" 
-                  onClick={() => {
-                    if (!storeConfig.vacationMode) {
-                      addToCart(selectedProduct);
-                      setSelectedProduct(null);
-                    }
-                  }} 
-                  style={{ padding: '0.75rem 1.5rem', fontSize: '1rem', marginTop: 'auto', alignSelf: 'flex-start', opacity: storeConfig.vacationMode ? 0.5 : 1 }}
-                  disabled={storeConfig.vacationMode}
-                >
-                  {storeConfig.vacationMode ? 'Pausado' : 'Añadir al carrito'}
-                </button>
+                ) : (() => {
+                  const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
+                  if (!isTrackedStock(liveSelected)) return null;
+                  const out = liveSelected.stock <= 0;
+                  return (
+                    <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
+                      {out
+                        ? '❌ Agotado temporalmente'
+                        : liveSelected.stock <= 5
+                          ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
+                          : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
+                    </div>
+                  );
+                })()}
+                {(() => {
+                  const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
+                  const out = isOutOfStock(liveSelected);
+                  const disabledBtn = storeConfig.vacationMode || out;
+                  const fav = isFavorite(liveSelected.id);
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: 'auto', flexWrap: 'wrap' }}>
+                      <button 
+                        className="btn-primary" 
+                        onClick={() => {
+                          if (!disabledBtn) {
+                            addToCart(liveSelected);
+                            setSelectedProduct(null);
+                          }
+                        }} 
+                        style={{ padding: '0.75rem 1.5rem', fontSize: '1rem', opacity: disabledBtn ? 0.5 : 1, cursor: disabledBtn ? 'not-allowed' : 'pointer' }}
+                        disabled={disabledBtn}
+                      >
+                        {storeConfig.vacationMode ? 'Pausado' : (out ? 'Agotado' : 'Añadir al carrito')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleFavorite(liveSelected)}
+                        aria-label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.4rem',
+                          padding: '0.75rem 1.1rem',
+                          borderRadius: '99px',
+                          border: `1px solid ${fav ? '#fda4af' : '#e5e7eb'}`,
+                          backgroundColor: fav ? '#fff1f2' : 'white',
+                          color: fav ? '#e11d48' : '#374151',
+                          fontWeight: 600,
+                          fontSize: '0.9rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <HeartIcon filled={fav} size={18} />
+                        {fav ? 'Guardada' : 'Favorito'}
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
             
@@ -1401,7 +2041,7 @@ function Store() {
             <div className="subtitle">Esenciales</div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '2rem', padding: '0 1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem', padding: '0 1rem' }}>
             {categories.map(cat => (
               <button
                 key={cat}
@@ -1422,9 +2062,90 @@ function Store() {
               </button>
             ))}
           </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '2rem', padding: '0 1rem' }}>
+            <select
+              aria-label="Ordenar productos"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              style={{ padding: '0.45rem 0.9rem', borderRadius: '99px', border: '1px solid var(--border-color)', backgroundColor: 'white', color: 'var(--text-main)', fontSize: '0.85rem', cursor: 'pointer' }}
+            >
+              <option value="featured">Ordenar: Destacados</option>
+              <option value="price_asc">Precio: Menor a mayor</option>
+              <option value="price_desc">Precio: Mayor a menor</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setOnlyAvailable(prev => !prev)}
+              style={{
+                padding: '0.45rem 0.9rem',
+                borderRadius: '99px',
+                border: `1px solid ${onlyAvailable ? '#10b981' : 'var(--border-color)'}`,
+                backgroundColor: onlyAvailable ? '#ecfdf5' : 'white',
+                color: onlyAvailable ? '#047857' : 'var(--text-main)',
+                fontSize: '0.85rem',
+                fontWeight: onlyAvailable ? 600 : 400,
+                cursor: 'pointer'
+              }}
+            >
+              {onlyAvailable ? '✓ Solo disponibles' : 'Solo disponibles'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOnlyOffers(prev => !prev)}
+              style={{
+                padding: '0.45rem 0.9rem',
+                borderRadius: '99px',
+                border: `1px solid ${onlyOffers ? '#f97316' : 'var(--border-color)'}`,
+                backgroundColor: onlyOffers ? '#fff7ed' : 'white',
+                color: onlyOffers ? '#c2410c' : 'var(--text-main)',
+                fontSize: '0.85rem',
+                fontWeight: onlyOffers ? 600 : 400,
+                cursor: 'pointer'
+              }}
+            >
+              {onlyOffers ? '✓ En oferta' : 'En oferta'}
+            </button>
+            {(favoriteProducts.length > 0 || onlyFavorites) && (
+              <button
+                type="button"
+                onClick={() => setOnlyFavorites(prev => !prev)}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: '99px',
+                  border: `1px solid ${onlyFavorites ? '#e11d48' : 'var(--border-color)'}`,
+                  backgroundColor: onlyFavorites ? '#fff1f2' : 'white',
+                  color: onlyFavorites ? '#e11d48' : 'var(--text-main)',
+                  fontSize: '0.85rem',
+                  fontWeight: onlyFavorites ? 600 : 400,
+                  cursor: 'pointer'
+                }}
+              >
+                {onlyFavorites ? `♥ Favoritos (${favoriteProducts.length})` : `♡ Favoritos (${favoriteProducts.length})`}
+              </button>
+            )}
+          </div>
           
           {loading ? (
             <div style={{textAlign: 'center', padding: '2rem'}}>Cargando...</div>
+          ) : itemsToDisplay.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#6b7280' }}>
+              <p style={{ marginBottom: '1rem' }}>No hay velas que coincidan con los filtros seleccionados.</p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  setSelectedCategory('Todas');
+                  setOnlyAvailable(false);
+                  setOnlyOffers(false);
+                  setOnlyFavorites(false);
+                  setSortBy('featured');
+                  setSearchQuery('');
+                }}
+              >
+                Limpiar filtros
+              </button>
+            </div>
           ) : (
             <motion.div 
               className="products-grid"
@@ -1441,19 +2162,56 @@ function Store() {
                 }
               }}
             >
-              {itemsToDisplay.map((item, index) => (
+              {itemsToDisplay.map((item, index) => {
+                const outOfStock = isOutOfStock(item);
+                const lowStock = isTrackedStock(item) && item.stock > 0 && item.stock <= 5;
+                return (
                 <motion.div 
                   key={item.id || index} 
                   className="product-card"
+                  style={{ opacity: outOfStock ? 0.78 : 1 }}
                   variants={{
                     hidden: { y: 20, opacity: 0 },
                     visible: { y: 0, opacity: 1, transition: { type: "spring", stiffness: 100 } }
                   }}
                   whileHover={{ y: -5, boxShadow: "0 10px 20px rgba(0,0,0,0.1)" }}
                 >
-                  <div className="product-image-wrapper" onClick={() => setSelectedProduct(item)} style={{cursor: 'pointer'}}>
+                  <div className="product-image-wrapper" onClick={() => setSelectedProduct(item)} style={{cursor: 'pointer', position: 'relative'}}>
+                    <button
+                      type="button"
+                      aria-label={isFavorite(item.id) ? `Quitar ${item.nombre} de favoritos` : `Guardar ${item.nombre} en favoritos`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFavorite(item);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: '12px',
+                        right: '12px',
+                        zIndex: 5,
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        color: '#4b5563'
+                      }}
+                    >
+                      <HeartIcon filled={isFavorite(item.id)} size={18} />
+                    </button>
                     <div className="badges">
-                      <span className="badge">Más vendido</span>
+                      {outOfStock ? (
+                        <span className="badge" style={{ backgroundColor: '#dc2626', color: 'white' }}>Agotado</span>
+                      ) : lowStock ? (
+                        <span className="badge" style={{ backgroundColor: '#f59e0b', color: 'white' }}>¡Últimas {item.stock}!</span>
+                      ) : (
+                        <span className="badge">Más vendido</span>
+                      )}
                       {(item.promocion || item.discount) && (
                         <span className="badge badge-discount">{item.promocion || item.discount}</span>
                       )}
@@ -1466,33 +2224,44 @@ function Store() {
                       transition={{ duration: 0.3 }}
                       src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${item.id}`} 
                       alt={item.nombre} 
+                      style={{ filter: outOfStock ? 'grayscale(40%)' : 'none' }}
                     />
                   </div>
                   <div className="product-info">
                     <h3 className="product-title">{item.nombre}</h3>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
-                      <StarIcon size={14} />
-                      <StarIcon size={14} />
-                      <StarIcon size={14} />
-                      <StarIcon size={14} />
-                      <StarIcon size={14} filled={(item.rating || 5) >= 4.5} />
-                      <span style={{ fontSize: '0.8rem', color: '#6b7280', marginLeft: '0.25rem' }}>
-                        ({item.numReviews || Math.floor(Math.random() * 40) + 10})
-                      </span>
-                    </div>
+                    {(() => {
+                      const summary = reviewsSummary[String(item.id)];
+                      const count = summary ? summary.count : (item.numReviews || 0);
+                      const avg = summary ? summary.average : (item.rating || 0);
+                      return (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <StarIcon key={star} size={14} filled={count > 0 && star <= Math.round(avg)} />
+                          ))}
+                          <span style={{ fontSize: '0.8rem', color: '#6b7280', marginLeft: '0.25rem' }}>
+                            {count > 0 ? `${avg} (${count})` : 'Sin reseñas'}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <p className="product-desc">{item.descripcion}</p>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
                       <p className="product-price">${parseFloat(item.precio).toLocaleString('es-CO')}</p>
                       <motion.button 
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        className="btn-primary" onClick={() => addToCart(item)} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
-                        Añadir
+                        whileHover={outOfStock ? undefined : { scale: 1.05 }}
+                        whileTap={outOfStock ? undefined : { scale: 0.95 }}
+                        disabled={outOfStock || storeConfig.vacationMode}
+                        className="btn-primary"
+                        onClick={() => addToCart(item)}
+                        style={{ padding: '0.4rem 1rem', fontSize: '0.85rem', opacity: (outOfStock || storeConfig.vacationMode) ? 0.5 : 1, cursor: (outOfStock || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
+                      >
+                        {outOfStock ? 'Agotado' : 'Añadir'}
                       </motion.button>
                     </div>
                   </div>
                 </motion.div>
-              ))}
+              );
+              })}
             </motion.div>
           )}
         </section>
@@ -1513,7 +2282,7 @@ function Store() {
               <div style={{ padding: '1.5rem', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
                 <h4 style={{ color: 'var(--primary-color)', marginBottom: '0.5rem', fontSize: '1.1rem' }}>📞 Contacto</h4>
                 <p style={{ fontSize: '0.95rem', color: '#6b7280', margin: 0 }}>
-                  <a href={`https://wa.me/${storeConfig.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{storeConfig.whatsappNumber}</a><br/>
+                  <a href={`https://wa.me/${whatsappClean}`} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{storeConfig.whatsappNumber}</a><br/>
                   <a href={`mailto:${storeConfig.contactEmail}`} style={{ color: 'inherit', textDecoration: 'none' }}>{storeConfig.contactEmail}</a>
                 </p>
               </div>
@@ -1541,7 +2310,7 @@ function Store() {
       
       {/* Floating WhatsApp Button */}
       <a 
-        href="https://wa.me/573228575725?text=Hola%20Velitas%20Vanesa,%20me%20gustar%C3%ADa%20hacer%20una%20consulta."
+        href={`https://wa.me/${whatsappClean}?text=Hola%20Velitas%20Vanesa,%20me%20gustar%C3%ADa%20hacer%20una%20consulta.`}
         target="_blank"
         rel="noopener noreferrer"
         style={{

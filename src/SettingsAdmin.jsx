@@ -15,7 +15,10 @@ export default function SettingsAdmin() {
     contactEmail: 'velitasvans@gmail.com',
     vacationMode: false,
     shippingBogota: 7000,
-    shippingFreeThreshold: 50000
+    shippingFreeThreshold: 50000,
+    nequiNumber: '',
+    daviplataNumber: '',
+    bankAccountInfo: ''
   });
   
   const [loading, setLoading] = useState(true);
@@ -44,7 +47,7 @@ export default function SettingsAdmin() {
     const { name, value, type, checked } = e.target;
     setConfig(prev => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: type === 'checkbox' ? checked : (type === 'number' ? (value === '' ? '' : Number(value)) : value)
     }));
   };
 
@@ -53,7 +56,16 @@ export default function SettingsAdmin() {
     setSaving(true);
     
     try {
-      await setDoc(doc(db, "storeConfig", "general"), config, { merge: true });
+      const normalizedConfig = {
+        ...config,
+        shippingBogota: Math.max(0, Number(config.shippingBogota) || 0),
+        shippingFreeThreshold: Math.max(0, Number(config.shippingFreeThreshold) || 0),
+        nequiNumber: (config.nequiNumber || '').trim(),
+        daviplataNumber: (config.daviplataNumber || '').trim(),
+        bankAccountInfo: (config.bankAccountInfo || '').trim(),
+      };
+      await setDoc(doc(db, "storeConfig", "general"), normalizedConfig, { merge: true });
+      setConfig(normalizedConfig);
       Swal.fire({
         icon: 'success',
         title: 'Configuración guardada',
@@ -167,6 +179,44 @@ export default function SettingsAdmin() {
                   />
                   <p style={{ fontSize: '0.8rem', color: '#9ca3af', margin: '0.2rem 0 0 0' }}>Compras superiores a este valor tendrán envío gratis.</p>
                 </div>
+              </div>
+            </div>
+
+            {/* Datos de Pago */}
+            <div style={{ borderTop: '1px solid #f3f4f6', paddingTop: '1.5rem' }}>
+              <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1.1rem' }}>Datos de Pago (Checkout)</h3>
+              <div className="form-row">
+                <div className="form-group" style={{ marginBottom: '1rem' }}>
+                  <label>Número de Nequi</label>
+                  <input
+                    type="text"
+                    name="nequiNumber"
+                    value={config.nequiNumber || ''}
+                    onChange={handleChange}
+                    placeholder="Ej: 322 857 5725"
+                  />
+                </div>
+                <div className="form-group" style={{ marginBottom: '1rem' }}>
+                  <label>Número de Daviplata</label>
+                  <input
+                    type="text"
+                    name="daviplataNumber"
+                    value={config.daviplataNumber || ''}
+                    onChange={handleChange}
+                    placeholder="Ej: 322 857 5725"
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label>Cuenta Bancaria / Llave Bre-B / Titular</label>
+                <input
+                  type="text"
+                  name="bankAccountInfo"
+                  value={config.bankAccountInfo || ''}
+                  onChange={handleChange}
+                  placeholder="Ej: Bancolombia Ahorros 123-456789-00 — Titular: Vanesa..."
+                />
+                <p style={{ fontSize: '0.8rem', color: '#9ca3af', margin: '0.25rem 0 0 0' }}>Se mostrará al cliente en el carrito según el método de pago que elija.</p>
               </div>
             </div>
 
