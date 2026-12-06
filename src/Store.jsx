@@ -187,6 +187,66 @@ function Store() {
       return [];
     }
   });
+  const [installPromptEvent, setInstallPromptEvent] = useState(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator?.standalone === true)
+  );
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('pwa_install_dismissed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (e) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setInstallPromptEvent(null);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    try {
+      installPromptEvent.prompt();
+      const { outcome } = await installPromptEvent.userChoice;
+      setInstallPromptEvent(null);
+      if (outcome === 'accepted') {
+        setIsAppInstalled(true);
+        Swal.fire({
+          toast: true,
+          position: 'top-end',
+          icon: 'success',
+          title: '¡App instalada! Encuéntranos en tu pantalla de inicio.',
+          showConfirmButton: false,
+          timer: 3000,
+        });
+      }
+    } catch (error) {
+      console.warn('Error al iniciar la instalación PWA:', error);
+    }
+  };
+
+  const handleDismissInstallBanner = () => {
+    setInstallBannerDismissed(true);
+    try {
+      sessionStorage.setItem('pwa_install_dismissed', 'true');
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [paymentProofFile, setPaymentProofFile] = useState(null);
   const [uploadingProofOrderId, setUploadingProofOrderId] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
@@ -2939,7 +2999,28 @@ function Store() {
         <footer style={{ backgroundColor: '#1f2937', color: 'white', padding: '3rem 2rem', textAlign: 'center' }}>
           <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
             <h3 style={{ fontFamily: 'serif', fontSize: '1.5rem', marginBottom: '1rem' }}>Velitas Vanesa</h3>
-            <p style={{ color: '#9ca3af', fontSize: '0.9rem', marginBottom: '2rem' }}>Iluminando tus momentos más especiales.</p>
+            <p style={{ color: '#9ca3af', fontSize: '0.9rem', marginBottom: '1.5rem' }}>Iluminando tus momentos más especiales.</p>
+            {installPromptEvent && !isAppInstalled && (
+              <div style={{ marginBottom: '1.75rem' }}>
+                <button
+                  type="button"
+                  onClick={handleInstallApp}
+                  style={{
+                    backgroundColor: '#f97316',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '9999px',
+                    padding: '0.65rem 1.4rem',
+                    fontSize: '0.9rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
+                  }}
+                >
+                  📲 Instalar App de Velitas Vanesa
+                </button>
+              </div>
+            )}
             <div style={{ borderTop: '1px solid #374151', paddingTop: '1.5rem', color: '#6b7280', fontSize: '0.85rem' }}>
               &copy; {new Date().getFullYear()} Velitas Vanesa. Todos los derechos reservados.
             </div>
@@ -2947,6 +3028,67 @@ function Store() {
         </footer>
 
       </main>
+
+      {/* Subtle Floating PWA Install Pill */}
+      {installPromptEvent && !isAppInstalled && !installBannerDismissed && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '22px',
+            left: '20px',
+            zIndex: 999,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            backgroundColor: '#ffffff',
+            border: '1px solid #fed7aa',
+            borderRadius: '9999px',
+            padding: '6px 10px 6px 14px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.14)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#c2410c',
+              fontWeight: 700,
+              fontSize: '0.85rem',
+              cursor: 'pointer',
+              padding: '4px 2px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <span>📲</span>
+            <span>Instalar App</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDismissInstallBanner}
+            aria-label="Cerrar aviso de instalación"
+            style={{
+              background: '#f3f4f6',
+              border: 'none',
+              color: '#6b7280',
+              width: '24px',
+              height: '24px',
+              borderRadius: '50%',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+            }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
       
       {/* Floating WhatsApp Button */}
       <a 
