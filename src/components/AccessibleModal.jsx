@@ -22,6 +22,11 @@ export default function AccessibleModal({
 }) {
   const contentRef = useRef(null);
   const previousFocusRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -31,7 +36,7 @@ export default function AccessibleModal({
     document.body.style.overflow = 'hidden';
 
     const focusTimer = requestAnimationFrame(() => {
-      if (contentRef.current) {
+      if (contentRef.current && !contentRef.current.contains(document.activeElement)) {
         const focusable = contentRef.current.querySelector(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
         );
@@ -46,7 +51,7 @@ export default function AccessibleModal({
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current?.();
       }
     };
 
@@ -59,7 +64,7 @@ export default function AccessibleModal({
         previousFocusRef.current.focus({ preventScroll: true });
       }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const isDrawer = variant === 'drawer';
 
