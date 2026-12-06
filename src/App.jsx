@@ -8,6 +8,7 @@ function App() {
     <Router>
       <Routes>
         <Route path="/" element={<Store />} />
+        <Route path="/producto/:productId" element={<Store />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
     </Router>

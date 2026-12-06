@@ -1,0 +1,60 @@
+const CLOUDINARY_CLOUD_NAME =
+  import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'plwqph71';
+const CLOUDINARY_UPLOAD_PRESET =
+  import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || 'tienda_velas';
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+export const optimizeCloudinaryUrl = (url) => {
+  if (!url || typeof url !== 'string') return url;
+  if (!url.includes('res.cloudinary.com') || !url.includes('/upload/')) return url;
+  if (url.includes('/upload/f_auto')) return url;
+  return url.replace('/upload/', '/upload/f_auto,q_auto/');
+};
+
+export const isLegacyFirebaseStorageTarget = (target) => {
+  if (!target || typeof target !== 'string') return false;
+  if (target.startsWith('cloudinary:') || target.includes('res.cloudinary.com')) {
+    return false;
+  }
+  return (
+    target.includes('firebasestorage') ||
+    target.startsWith('velas/') ||
+    target.startsWith('banners/') ||
+    target.startsWith('productos/')
+  );
+};
+
+export async function uploadImageToCloudinary(file, folder = 'general') {
+  if (!file) {
+    throw new Error('No se seleccionó ningún archivo.');
+  }
+  if (!file.type || !file.type.startsWith('image/')) {
+    throw new Error('Solo se permiten archivos de imagen.');
+  }
+  if (file.size >= MAX_IMAGE_BYTES) {
+    throw new Error('La imagen debe pesar menos de 10 MB.');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+  formData.append('folder', `web_velas/${folder}`);
+
+  const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    body: formData,
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.secure_url) {
+    const reason = data?.error?.message || `Error HTTP ${response.status}`;
+    throw new Error(`No se pudo subir la imagen a Cloudinary: ${reason}`);
+  }
+
+  return {
+    url: optimizeCloudinaryUrl(data.secure_url),
+    publicId: data.public_id || '',
+  };
+}

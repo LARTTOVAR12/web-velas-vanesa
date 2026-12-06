@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -43,6 +43,10 @@ const HeartIcon = ({ filled = false, size = 20 }) => (
   <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={filled ? "#e11d48" : "none"} stroke={filled ? "#e11d48" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
 );
 
+const ShareIcon = ({ size = 18 }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+);
+
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -66,6 +70,22 @@ const isTrackedStock = (item) =>
   Boolean(item && item.tipoEntrega !== 'bajo_pedido' && typeof item.stock === 'number');
 
 const isOutOfStock = (item) => isTrackedStock(item) && item.stock <= 0;
+
+const hasProductVariants = (item) =>
+  Boolean(item && ((Array.isArray(item.aromas) && item.aromas.length > 0) || (Array.isArray(item.tamanos) && item.tamanos.length > 0)));
+
+const getCartItemKey = (item) => item.cartKey || String(item.id);
+
+const getProductGallery = (product) => {
+  if (!product) return [];
+  const main = product.image || product.imageUrl;
+  const extras = Array.isArray(product.imagenes) ? product.imagenes.filter(Boolean) : [];
+  const list = [main, ...extras].filter(Boolean);
+  if (list.length === 0) {
+    return [`https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${product.id}`];
+  }
+  return Array.from(new Set(list));
+};
 
 function Store() {
   const [productos, setProductos] = useState([]);
@@ -134,6 +154,9 @@ function Store() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedGalleryIndex, setSelectedGalleryIndex] = useState(0);
+  const [selectedAroma, setSelectedAroma] = useState('');
+  const [selectedTamano, setSelectedTamano] = useState('');
   const [currentHeroImage, setCurrentHeroImage] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState('Todas');
   const [sortBy, setSortBy] = useState('featured'); // 'featured' | 'price_asc' | 'price_desc'
@@ -171,6 +194,62 @@ function Store() {
   const [validatingCoupon, setValidatingCoupon] = useState(false);
   
   const navigate = useNavigate();
+  const { productId: routeProductId } = useParams();
+
+  const openProductModal = (product) => {
+    setSelectedProduct(product);
+    if (product?.id) {
+      navigate(`/producto/${product.id}`);
+    }
+  };
+
+  const closeProductModal = () => {
+    setSelectedProduct(null);
+    if (routeProductId) {
+      navigate('/', { replace: true });
+    }
+  };
+
+  const handleShareProduct = async (product) => {
+    const shareUrl = `${window.location.origin}/producto/${product.id}`;
+    const shareText = `Mira esta vela de Velitas Vanesa: ${product.nombre} ($${parseFloat(product.precio).toLocaleString('es-CO')})`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: product.nombre, text: shareText, url: shareUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      Swal.fire({
+        icon: 'success',
+        title: 'Enlace copiado',
+        text: 'Ya puedes pegarlo en WhatsApp o Instagram.',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2200
+      });
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        window.prompt('Copia el enlace del producto:', shareUrl);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!routeProductId) return;
+    if (productos.length > 0) {
+      const match = productos.find(p => String(p.id) === String(routeProductId));
+      if (match) {
+        setSelectedProduct(match);
+      }
+    }
+  }, [routeProductId, productos]);
+
+  useEffect(() => {
+    setSelectedGalleryIndex(0);
+    setSelectedAroma(Array.isArray(selectedProduct?.aromas) && selectedProduct.aromas.length > 0 ? selectedProduct.aromas[0] : '');
+    setSelectedTamano(Array.isArray(selectedProduct?.tamanos) && selectedProduct.tamanos.length > 0 ? selectedProduct.tamanos[0] : '');
+  }, [selectedProduct]);
 
   const [heroImages, setHeroImages] = useState([
     "https://images.unsplash.com/photo-1605814515220-41cb76bb1cb8?auto=format&fit=crop&q=80&w=1200",
@@ -468,7 +547,7 @@ function Store() {
     return productos.find(p => String(p.id) === String(id)) || (typeof productOrId === 'object' ? productOrId : null);
   };
 
-  const addToCart = (product) => {
+  const addToCart = (product, options = {}) => {
     if (storeConfig.vacationMode) {
       Swal.fire({
         icon: 'warning',
@@ -490,9 +569,16 @@ function Store() {
       return;
     }
 
-    const existing = cart.find(item => String(item.id) === String(liveProduct.id));
-    const nextQty = (existing ? existing.quantity : 0) + 1;
-    if (isTrackedStock(liveProduct) && nextQty > liveProduct.stock) {
+    const aromaChoice = options.aroma ?? (Array.isArray(liveProduct.aromas) && liveProduct.aromas.length > 0 ? liveProduct.aromas[0] : '');
+    const tamanoChoice = options.tamano ?? (Array.isArray(liveProduct.tamanos) && liveProduct.tamanos.length > 0 ? liveProduct.tamanos[0] : '');
+    const itemKey = (aromaChoice || tamanoChoice)
+      ? `${liveProduct.id}::${aromaChoice}::${tamanoChoice}`
+      : String(liveProduct.id);
+
+    const totalProductInCart = cart
+      .filter(item => String(item.id) === String(liveProduct.id))
+      .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    if (isTrackedStock(liveProduct) && totalProductInCart + 1 > liveProduct.stock) {
       Swal.fire({
         icon: 'warning',
         title: 'Stock máximo alcanzado',
@@ -506,11 +592,15 @@ function Store() {
     }
     
     setCart(prev => {
-      const found = prev.find(item => String(item.id) === String(liveProduct.id));
+      const found = prev.find(item => getCartItemKey(item) === itemKey);
       if (found) {
-        return prev.map(item => String(item.id) === String(liveProduct.id) ? { ...item, ...liveProduct, quantity: item.quantity + 1 } : item);
+        return prev.map(item =>
+          getCartItemKey(item) === itemKey
+            ? { ...item, ...liveProduct, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: item.quantity + 1 }
+            : item
+        );
       }
-      return [...prev, { ...liveProduct, quantity: 1 }];
+      return [...prev, { ...liveProduct, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: 1 }];
     });
 
     Swal.fire({
@@ -523,25 +613,31 @@ function Store() {
     });
   };
 
-  const updateQuantity = (id, newQuantity) => {
+  const updateQuantity = (itemKey, newQuantity) => {
     if (newQuantity <= 0) {
-      setCart(prev => prev.filter(item => String(item.id) !== String(id)));
+      setCart(prev => prev.filter(item => getCartItemKey(item) !== String(itemKey)));
       return;
     }
-    const liveProduct = getLiveProduct(id);
-    if (isTrackedStock(liveProduct) && newQuantity > liveProduct.stock) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Stock limitado',
-        text: `Solo quedan ${liveProduct.stock} unidades de ${liveProduct.nombre}.`,
-        toast: true,
-        position: 'top-end',
-        showConfirmButton: false,
-        timer: 2500
-      });
-      return;
+    const targetItem = cart.find(item => getCartItemKey(item) === String(itemKey));
+    const liveProduct = targetItem ? getLiveProduct(targetItem.id) : getLiveProduct(itemKey);
+    if (targetItem && isTrackedStock(liveProduct)) {
+      const otherVariantsQty = cart
+        .filter(item => String(item.id) === String(targetItem.id) && getCartItemKey(item) !== String(itemKey))
+        .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+      if (otherVariantsQty + newQuantity > liveProduct.stock) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Stock limitado',
+          text: `Solo quedan ${liveProduct.stock} unidades de ${liveProduct.nombre}.`,
+          toast: true,
+          position: 'top-end',
+          showConfirmButton: false,
+          timer: 2500
+        });
+        return;
+      }
     }
-    setCart(prev => prev.map(item => String(item.id) === String(id) ? { ...item, quantity: newQuantity } : item));
+    setCart(prev => prev.map(item => getCartItemKey(item) === String(itemKey) ? { ...item, quantity: newQuantity } : item));
   };
 
   const getTodayISO = () => {
@@ -635,13 +731,20 @@ function Store() {
     try {
       // Sanitize cart items to prevent undefined values which Firestore rejects
       const sanitizedItems = cart.map(item => {
+        const variantLabels = [];
+        if (item.selectedAroma) variantLabels.push(`Aroma: ${item.selectedAroma}`);
+        if (item.selectedTamano) variantLabels.push(`Tamaño: ${item.selectedTamano}`);
+        const baseName = item.nombre || 'Producto';
+        const displayName = variantLabels.length > 0 ? `${baseName} (${variantLabels.join(', ')})` : baseName;
         // Create a plain object without undefined properties
         const cleanItem = {
           id: String(item.id || ''),
-          nombre: item.nombre || 'Producto',
+          nombre: displayName,
           precio: Number(item.precio) || 0,
-          quantity: Number(item.quantity) || 1,
+          quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
         };
+        if (item.selectedAroma) cleanItem.aroma = item.selectedAroma;
+        if (item.selectedTamano) cleanItem.tamano = item.selectedTamano;
         if (item.image) cleanItem.image = item.image;
         if (item.imageUrl) cleanItem.imageUrl = item.imageUrl;
         return cleanItem;
@@ -674,22 +777,30 @@ function Store() {
         let couponUpdate = null;
 
         if (productos.length > 0) {
+          const qtyByProductId = {};
+          const nameByProductId = {};
           for (const item of sanitizedItems) {
             if (!item.id) continue;
-            const prodRef = doc(db, "productos", String(item.id));
+            const pid = String(item.id);
+            qtyByProductId[pid] = (qtyByProductId[pid] || 0) + item.quantity;
+            if (!nameByProductId[pid]) nameByProductId[pid] = item.nombre;
+          }
+
+          for (const [pid, totalQty] of Object.entries(qtyByProductId)) {
+            const prodRef = doc(db, "productos", pid);
             const prodSnap = await transaction.get(prodRef);
             if (!prodSnap.exists()) continue;
 
             const prodData = prodSnap.data();
             if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
-              if (prodData.stock < item.quantity) {
+              if (prodData.stock < totalQty) {
                 throw new Error(
                   prodData.stock <= 0
-                    ? `"${item.nombre}" se acaba de agotar. Quítala del carrito para continuar.`
-                    : `Stock insuficiente para "${item.nombre}". Solo quedan ${prodData.stock} unidades disponibles.`
+                    ? `"${nameByProductId[pid]}" se acaba de agotar. Quítala del carrito para continuar.`
+                    : `Stock insuficiente para "${nameByProductId[pid]}". Solo quedan ${prodData.stock} unidades disponibles.`
                 );
               }
-              stockUpdates.push({ ref: prodRef, nextStock: Math.floor(prodData.stock - item.quantity) });
+              stockUpdates.push({ ref: prodRef, nextStock: Math.floor(prodData.stock - totalQty) });
             }
           }
         }
@@ -1342,12 +1453,12 @@ function Store() {
                           <img
                             src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
                             alt={item.nombre}
-                            onClick={() => { setShowFavorites(false); setSelectedProduct(item); }}
+                            onClick={() => { setShowFavorites(false); openProductModal(item); }}
                             style={{ width: '64px', height: '64px', borderRadius: '12px', objectFit: 'cover', cursor: 'pointer' }}
                           />
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <h4
-                              onClick={() => { setShowFavorites(false); setSelectedProduct(item); }}
+                              onClick={() => { setShowFavorites(false); openProductModal(item); }}
                               style={{ margin: '0 0 0.25rem 0', fontSize: '0.95rem', fontWeight: 600, cursor: 'pointer', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                             >
                               {item.nombre}
@@ -1358,11 +1469,18 @@ function Store() {
                             <button
                               type="button"
                               disabled={out || storeConfig.vacationMode}
-                              onClick={() => addToCart(item)}
+                              onClick={() => {
+                                if (hasProductVariants(item)) {
+                                  setShowFavorites(false);
+                                  openProductModal(item);
+                                } else {
+                                  addToCart(item);
+                                }
+                              }}
                               className="btn-primary"
                               style={{ padding: '0.3rem 0.75rem', fontSize: '0.78rem', opacity: (out || storeConfig.vacationMode) ? 0.5 : 1, cursor: (out || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
                             >
-                              {out ? 'Agotado' : 'Añadir al carrito'}
+                              {out ? 'Agotado' : (hasProductVariants(item) ? 'Elegir opciones' : 'Añadir al carrito')}
                             </button>
                           </div>
                           <button
@@ -1445,14 +1563,23 @@ function Store() {
                   })()}
                   <div style={{ flex: 1 }}>
                     {cart.map(item => {
+                      const itemKey = getCartItemKey(item);
                       const live = getLiveProduct(item) || item;
                       const tracked = isTrackedStock(live);
-                      const atLimit = tracked && item.quantity >= live.stock;
+                      const totalForProd = cart
+                        .filter(c => String(c.id) === String(item.id))
+                        .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+                      const atLimit = tracked && totalForProd >= live.stock;
                       return (
-                        <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
+                        <div key={itemKey} style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
                           <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`} alt={item.nombre} style={{ width: '70px', height: '70px', borderRadius: '12px', objectFit: 'cover' }} />
                           <div style={{ flex: 1 }}>
-                            <h4 style={{ margin: '0 0 0.35rem 0', fontSize: '1rem', fontWeight: 600 }}>{item.nombre}</h4>
+                            <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600 }}>{item.nombre}</h4>
+                            {(item.selectedAroma || item.selectedTamano) && (
+                              <div style={{ fontSize: '0.78rem', color: '#6b7280', marginBottom: '0.2rem' }}>
+                                {[item.selectedAroma && `Aroma: ${item.selectedAroma}`, item.selectedTamano && `Tamaño: ${item.selectedTamano}`].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
                             <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--primary-color)', fontWeight: 600 }}>${parseFloat(item.precio).toLocaleString('es-CO')}</p>
                             {tracked && (
                               <small style={{ color: live.stock <= 0 ? '#dc2626' : '#6b7280', fontSize: '0.75rem' }}>
@@ -1461,10 +1588,10 @@ function Store() {
                             )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#faf8f6', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
-                            <button onClick={() => updateQuantity(item.id, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
+                            <button onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
                             <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
                             <button
-                              onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                              onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                               disabled={atLimit}
                               style={{ border: 'none', background: 'none', cursor: atLimit ? 'not-allowed' : 'pointer', opacity: atLimit ? 0.35 : 1, padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}
                             >
@@ -1822,11 +1949,20 @@ function Store() {
       </AnimatePresence>
 
       <AnimatePresence>
-      {selectedProduct && (
-        <motion.div className="modal-overlay" onClick={() => setSelectedProduct(null)} style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <motion.div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', maxWidth: '600px', width: '90%', maxHeight: '90vh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.5rem' }} initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}>
+      {selectedProduct && (() => {
+        const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
+        const galleryImages = getProductGallery(liveSelected);
+        const activeImg = galleryImages[selectedGalleryIndex] || galleryImages[0];
+        const aromasList = Array.isArray(liveSelected.aromas) ? liveSelected.aromas : [];
+        const tamanosList = Array.isArray(liveSelected.tamanos) ? liveSelected.tamanos : [];
+        const out = isOutOfStock(liveSelected);
+        const disabledBtn = storeConfig.vacationMode || out;
+        const fav = isFavorite(liveSelected.id);
+        return (
+        <motion.div className="modal-overlay" onClick={closeProductModal} style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', maxWidth: '660px', width: '92%', maxHeight: '90vh', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column', gap: '1.5rem' }} initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}>
             <button 
-              onClick={() => setSelectedProduct(null)}
+              onClick={closeProductModal}
               style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#6b7280' }}
             >
               &times;
@@ -1834,21 +1970,44 @@ function Store() {
             <div style={{ display: 'flex', flexDirection: 'row', gap: '2rem', flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 250px' }}>
                 <img 
-                  src={selectedProduct.image || selectedProduct.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=600&sig=${selectedProduct.id}`} 
-                  alt={selectedProduct.nombre} 
-                  style={{ width: '100%', height: 'auto', borderRadius: '8px', objectFit: 'cover' }}
+                  src={activeImg} 
+                  alt={liveSelected.nombre} 
+                  style={{ width: '100%', height: 'auto', maxHeight: '340px', borderRadius: '8px', objectFit: 'cover' }}
                 />
+                {galleryImages.length > 1 && (
+                  <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.65rem', flexWrap: 'wrap' }}>
+                    {galleryImages.map((imgUrl, idx) => (
+                      <button
+                        type="button"
+                        key={imgUrl + idx}
+                        onClick={() => setSelectedGalleryIndex(idx)}
+                        style={{
+                          padding: 0,
+                          width: '54px',
+                          height: '54px',
+                          borderRadius: '8px',
+                          overflow: 'hidden',
+                          border: idx === selectedGalleryIndex ? '2px solid var(--primary-color)' : '1px solid #e5e7eb',
+                          cursor: 'pointer',
+                          background: 'none'
+                        }}
+                      >
+                        <img src={imgUrl} alt={`Vista ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div style={{ flex: '2 1 300px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <h2 style={{ fontSize: '2rem', margin: 0, color: '#1f2937' }}>{selectedProduct.nombre}</h2>
+                <h2 style={{ fontSize: '2rem', margin: 0, color: '#1f2937' }}>{liveSelected.nombre}</h2>
                 {(() => {
                   const realCount = productReviews.length;
                   const realAvg = realCount > 0
                     ? Number((productReviews.reduce((acc, r) => acc + (Number(r.rating) || 0), 0) / realCount).toFixed(1))
-                    : (reviewsSummary[String(selectedProduct.id)]?.average || selectedProduct.rating || 0);
+                    : (reviewsSummary[String(liveSelected.id)]?.average || liveSelected.rating || 0);
                   const displayCount = realCount > 0
                     ? realCount
-                    : (reviewsSummary[String(selectedProduct.id)]?.count || selectedProduct.numReviews || 0);
+                    : (reviewsSummary[String(liveSelected.id)]?.count || liveSelected.numReviews || 0);
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                       {[1, 2, 3, 4, 5].map((star) => (
@@ -1861,77 +2020,145 @@ function Store() {
                   );
                 })()}
                 <p style={{ fontSize: '1.2rem', color: '#4b5563', margin: 0 }}>
-                  ${parseFloat(selectedProduct.precio).toLocaleString('es-CO')}
+                  ${parseFloat(liveSelected.precio).toLocaleString('es-CO')}
                 </p>
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', color: '#4b5563', lineHeight: '1.6' }}>
                   <h4 style={{ margin: '0 0 0.5rem 0', color: '#374151' }}>Descripción</h4>
-                  <p style={{ margin: 0 }}>{selectedProduct.descripcion || 'Sin descripción disponible.'}</p>
+                  <p style={{ margin: 0 }}>{liveSelected.descripcion || 'Sin descripción disponible.'}</p>
                 </div>
-                {selectedProduct.tipoEntrega === 'bajo_pedido' ? (
+
+                {aromasList.length > 0 && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
+                      Aroma: <span style={{ color: 'var(--primary-color)' }}>{selectedAroma}</span>
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      {aromasList.map(aroma => (
+                        <button
+                          type="button"
+                          key={aroma}
+                          onClick={() => setSelectedAroma(aroma)}
+                          style={{
+                            padding: '0.35rem 0.85rem',
+                            borderRadius: '99px',
+                            border: `1px solid ${selectedAroma === aroma ? 'var(--primary-color)' : '#d1d5db'}`,
+                            backgroundColor: selectedAroma === aroma ? '#fff7ed' : 'white',
+                            color: selectedAroma === aroma ? '#c2410c' : '#374151',
+                            fontWeight: selectedAroma === aroma ? 600 : 400,
+                            fontSize: '0.84rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {aroma}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {tamanosList.length > 0 && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
+                      Tamaño / Presentación: <span style={{ color: 'var(--primary-color)' }}>{selectedTamano}</span>
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                      {tamanosList.map(tamano => (
+                        <button
+                          type="button"
+                          key={tamano}
+                          onClick={() => setSelectedTamano(tamano)}
+                          style={{
+                            padding: '0.35rem 0.85rem',
+                            borderRadius: '99px',
+                            border: `1px solid ${selectedTamano === tamano ? 'var(--primary-color)' : '#d1d5db'}`,
+                            backgroundColor: selectedTamano === tamano ? '#fff7ed' : 'white',
+                            color: selectedTamano === tamano ? '#c2410c' : '#374151',
+                            fontWeight: selectedTamano === tamano ? 600 : 400,
+                            fontSize: '0.84rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {tamano}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {liveSelected.tipoEntrega === 'bajo_pedido' ? (
                   <div style={{ padding: '1rem', backgroundColor: '#f3f4f6', borderRadius: '8px', borderLeft: '4px solid #8b5cf6', marginTop: '0.5rem' }}>
                     <p style={{ margin: 0, color: '#4b5563', fontSize: '0.9rem' }}>
                       <strong>⏱️ Producto bajo pedido:</strong> Este artículo se fabrica especialmente para ti o para eventos. 
-                      El tiempo estimado de preparación es de <strong>{selectedProduct.diasFabricacion || 10} días hábiles</strong>.
+                      El tiempo estimado de preparación es de <strong>{liveSelected.diasFabricacion || 10} días hábiles</strong>.
                     </p>
                   </div>
-                ) : (() => {
-                  const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
-                  if (!isTrackedStock(liveSelected)) return null;
-                  const out = liveSelected.stock <= 0;
-                  return (
-                    <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
-                      {out
-                        ? '❌ Agotado temporalmente'
-                        : liveSelected.stock <= 5
-                          ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
-                          : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
-                    </div>
-                  );
-                })()}
-                {(() => {
-                  const liveSelected = getLiveProduct(selectedProduct) || selectedProduct;
-                  const out = isOutOfStock(liveSelected);
-                  const disabledBtn = storeConfig.vacationMode || out;
-                  const fav = isFavorite(liveSelected.id);
-                  return (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: 'auto', flexWrap: 'wrap' }}>
-                      <button 
-                        className="btn-primary" 
-                        onClick={() => {
-                          if (!disabledBtn) {
-                            addToCart(liveSelected);
-                            setSelectedProduct(null);
-                          }
-                        }} 
-                        style={{ padding: '0.75rem 1.5rem', fontSize: '1rem', opacity: disabledBtn ? 0.5 : 1, cursor: disabledBtn ? 'not-allowed' : 'pointer' }}
-                        disabled={disabledBtn}
-                      >
-                        {storeConfig.vacationMode ? 'Pausado' : (out ? 'Agotado' : 'Añadir al carrito')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleFavorite(liveSelected)}
-                        aria-label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          padding: '0.75rem 1.1rem',
-                          borderRadius: '99px',
-                          border: `1px solid ${fav ? '#fda4af' : '#e5e7eb'}`,
-                          backgroundColor: fav ? '#fff1f2' : 'white',
-                          color: fav ? '#e11d48' : '#374151',
-                          fontWeight: 600,
-                          fontSize: '0.9rem',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <HeartIcon filled={fav} size={18} />
-                        {fav ? 'Guardada' : 'Favorito'}
-                      </button>
-                    </div>
-                  );
-                })()}
+                ) : isTrackedStock(liveSelected) ? (
+                  <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
+                    {out
+                      ? '❌ Agotado temporalmente'
+                      : liveSelected.stock <= 5
+                        ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
+                        : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
+                  </div>
+                ) : null}
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: 'auto', flexWrap: 'wrap' }}>
+                  <button 
+                    className="btn-primary" 
+                    onClick={() => {
+                      if (!disabledBtn) {
+                        addToCart(liveSelected, { aroma: selectedAroma, tamano: selectedTamano });
+                        closeProductModal();
+                      }
+                    }} 
+                    style={{ padding: '0.75rem 1.4rem', fontSize: '0.95rem', opacity: disabledBtn ? 0.5 : 1, cursor: disabledBtn ? 'not-allowed' : 'pointer' }}
+                    disabled={disabledBtn}
+                  >
+                    {storeConfig.vacationMode ? 'Pausado' : (out ? 'Agotado' : 'Añadir al carrito')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavorite(liveSelected)}
+                    aria-label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.7rem 1rem',
+                      borderRadius: '99px',
+                      border: `1px solid ${fav ? '#fda4af' : '#e5e7eb'}`,
+                      backgroundColor: fav ? '#fff1f2' : 'white',
+                      color: fav ? '#e11d48' : '#374151',
+                      fontWeight: 600,
+                      fontSize: '0.88rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <HeartIcon filled={fav} size={18} />
+                    {fav ? 'Guardada' : 'Favorito'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareProduct(liveSelected)}
+                    aria-label="Compartir producto"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.7rem 1rem',
+                      borderRadius: '99px',
+                      border: '1px solid #e5e7eb',
+                      backgroundColor: 'white',
+                      color: '#374151',
+                      fontWeight: 600,
+                      fontSize: '0.88rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ShareIcon size={16} />
+                    Compartir
+                  </button>
+                </div>
               </div>
             </div>
             
@@ -1998,7 +2225,8 @@ function Store() {
 
           </motion.div>
         </motion.div>
-      )}
+        );
+      })()}
       </AnimatePresence>
 
       <main>
@@ -2176,7 +2404,7 @@ function Store() {
                   }}
                   whileHover={{ y: -5, boxShadow: "0 10px 20px rgba(0,0,0,0.1)" }}
                 >
-                  <div className="product-image-wrapper" onClick={() => setSelectedProduct(item)} style={{cursor: 'pointer', position: 'relative'}}>
+                  <div className="product-image-wrapper" onClick={() => openProductModal(item)} style={{cursor: 'pointer', position: 'relative'}}>
                     <button
                       type="button"
                       aria-label={isFavorite(item.id) ? `Quitar ${item.nombre} de favoritos` : `Guardar ${item.nombre} en favoritos`}
@@ -2252,10 +2480,10 @@ function Store() {
                         whileTap={outOfStock ? undefined : { scale: 0.95 }}
                         disabled={outOfStock || storeConfig.vacationMode}
                         className="btn-primary"
-                        onClick={() => addToCart(item)}
+                        onClick={() => hasProductVariants(item) ? openProductModal(item) : addToCart(item)}
                         style={{ padding: '0.4rem 1rem', fontSize: '0.85rem', opacity: (outOfStock || storeConfig.vacationMode) ? 0.5 : 1, cursor: (outOfStock || storeConfig.vacationMode) ? 'not-allowed' : 'pointer' }}
                       >
-                        {outOfStock ? 'Agotado' : 'Añadir'}
+                        {outOfStock ? 'Agotado' : (hasProductVariants(item) ? 'Elegir' : 'Añadir')}
                       </motion.button>
                     </div>
                   </div>

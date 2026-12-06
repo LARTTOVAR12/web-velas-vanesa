@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDoc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, storage, auth, googleProvider } from './firebase';
+import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget } from './cloudinary';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
 import Swal from 'sweetalert2';
 import BannersAdmin from './BannersAdmin';
@@ -152,12 +153,18 @@ function Admin() {
     categoria: '', // e.g. "Dulces"
     image: '', // URL actual
     storagePath: '',
+    imagenes: [], // fotos adicionales de galería
+    storagePaths: [],
+    aromasText: '', // aromas separados por coma
+    tamanosText: '', // tamaños separados por coma
     tipoEntrega: 'inmediata', // 'inmediata' o 'bajo_pedido'
     diasFabricacion: 10, // días por defecto
     stock: '', // vacío = sin límite; 0 = agotado; >0 = stock controlado
   });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
+  const [galleryFiles, setGalleryFiles] = useState([]);
+  const [galleryPreviewUrls, setGalleryPreviewUrls] = useState([]);
 
   useEffect(() => {
     if (!imageFile) {
@@ -168,6 +175,16 @@ function Admin() {
     setImagePreviewUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
   }, [imageFile]);
+
+  useEffect(() => {
+    if (!galleryFiles.length) {
+      setGalleryPreviewUrls([]);
+      return;
+    }
+    const urls = galleryFiles.map(file => URL.createObjectURL(file));
+    setGalleryPreviewUrls(urls);
+    return () => urls.forEach(url => URL.revokeObjectURL(url));
+  }, [galleryFiles]);
 
   useEffect(() => {
     let unsubProductos = () => {};
@@ -384,15 +401,20 @@ function Admin() {
         categoria: prod.categoria || '',
         image: prod.image || prod.imageUrl || '',
         storagePath: prod.storagePath || '',
+        imagenes: Array.isArray(prod.imagenes) ? prod.imagenes : [],
+        storagePaths: Array.isArray(prod.storagePaths) ? prod.storagePaths : [],
+        aromasText: Array.isArray(prod.aromas) ? prod.aromas.join(', ') : '',
+        tamanosText: Array.isArray(prod.tamanos) ? prod.tamanos.join(', ') : '',
         tipoEntrega: prod.tipoEntrega || 'inmediata',
         diasFabricacion: prod.diasFabricacion || 10,
         stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
       });
     } else {
       setEditingId(null);
-      setFormData({ nombre: '', descripcion: '', precio: '', promocion: '', categoria: '', image: '', storagePath: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
+      setFormData({ nombre: '', descripcion: '', precio: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
     }
     setImageFile(null);
+    setGalleryFiles([]);
     setIsModalOpen(true);
   };
 
@@ -568,12 +590,44 @@ function Admin() {
       e.target.value = '';
       return;
     }
-    if (file.size >= 5 * 1024 * 1024) {
-      Swal.fire('Imagen muy grande', 'La imagen debe pesar menos de 5 MB.', 'warning');
+    if (file.size >= 10 * 1024 * 1024) {
+      Swal.fire('Imagen muy grande', 'La imagen debe pesar menos de 10 MB.', 'warning');
       e.target.value = '';
       return;
     }
     setImageFile(file);
+  };
+
+  const handleGalleryFilesChange = (e) => {
+    const selected = Array.from(e.target.files || []);
+    if (!selected.length) return;
+    const valid = [];
+    for (const file of selected) {
+      if (!file.type.startsWith('image/')) {
+        Swal.fire('Archivo inválido', 'Solo se permiten archivos de imagen.', 'warning');
+        continue;
+      }
+      if (file.size >= 10 * 1024 * 1024) {
+        Swal.fire('Imagen muy grande', `${file.name} supera los 10 MB.`, 'warning');
+        continue;
+      }
+      valid.push(file);
+    }
+    const maxAdditional = Math.max(0, 5 - (formData.imagenes?.length || 0));
+    setGalleryFiles(prev => [...prev, ...valid].slice(0, maxAdditional));
+    e.target.value = '';
+  };
+
+  const handleRemoveExistingGalleryImage = (idx) => {
+    setFormData(prev => ({
+      ...prev,
+      imagenes: (prev.imagenes || []).filter((_, i) => i !== idx),
+      storagePaths: (prev.storagePaths || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleRemoveNewGalleryFile = (idx) => {
+    setGalleryFiles(prev => prev.filter((_, i) => i !== idx));
   };
 
   const handleSave = async (e) => {
@@ -594,14 +648,32 @@ function Admin() {
       let finalImageUrl = formData.image;
       let finalStoragePath = formData.storagePath || '';
 
-      // Si hay archivo, subimos a Storage
+      // Si hay archivo principal, subimos a Cloudinary
       if (imageFile) {
-        const newPath = `velas/${Date.now()}_${imageFile.name}`;
-        const fileRef = ref(storage, newPath);
-        await uploadBytes(fileRef, imageFile);
-        finalImageUrl = await getDownloadURL(fileRef);
-        finalStoragePath = newPath;
+        const uploaded = await uploadImageToCloudinary(imageFile, 'velas');
+        finalImageUrl = uploaded.url;
+        finalStoragePath = uploaded.publicId ? `cloudinary:${uploaded.publicId}` : '';
       }
+
+      // Subir fotos adicionales de galería a Cloudinary
+      const uploadedGalleryUrls = [...(formData.imagenes || [])];
+      const uploadedGalleryPaths = [...(formData.storagePaths || [])];
+      for (const gFile of galleryFiles) {
+        const uploaded = await uploadImageToCloudinary(gFile, 'velas/galeria');
+        uploadedGalleryUrls.push(uploaded.url);
+        uploadedGalleryPaths.push(uploaded.publicId ? `cloudinary:${uploaded.publicId}` : '');
+      }
+
+      const parsedAromas = String(formData.aromasText || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+      const parsedTamanos = String(formData.tamanosText || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean)
+        .slice(0, 10);
 
       const rawStock = String(formData.stock ?? '').trim();
       let parsedStock = null;
@@ -623,6 +695,10 @@ function Admin() {
         categoria: (formData.categoria || '').trim(),
         image: finalImageUrl,
         storagePath: finalStoragePath,
+        imagenes: uploadedGalleryUrls.slice(0, 6),
+        storagePaths: uploadedGalleryPaths.slice(0, 6),
+        aromas: parsedAromas,
+        tamanos: parsedTamanos,
         tipoEntrega: formData.tipoEntrega || 'inmediata',
         diasFabricacion: parseInt(formData.diasFabricacion, 10) || 10,
         stock: parsedStock,
@@ -672,9 +748,18 @@ function Admin() {
     if (result.isConfirmed) {
       try {
         await deleteDoc(doc(db, "productos", prod.id));
-        const imgTarget = prod.storagePath || (typeof prod.image === 'string' && prod.image.includes('firebasestorage') ? prod.image : null);
+        const imgTarget = isLegacyFirebaseStorageTarget(prod.storagePath)
+          ? prod.storagePath
+          : (isLegacyFirebaseStorageTarget(prod.image) ? prod.image : null);
         if (imgTarget) {
           deleteObject(ref(storage, imgTarget)).catch((err) => console.warn("No se pudo borrar imagen en Storage:", err));
+        }
+        if (Array.isArray(prod.storagePaths)) {
+          prod.storagePaths.forEach(p => {
+            if (isLegacyFirebaseStorageTarget(p)) {
+              deleteObject(ref(storage, p)).catch((err) => console.warn("No se pudo borrar foto de galería:", err));
+            }
+          });
         }
         Swal.fire('Eliminado!', 'El producto ha sido eliminado.', 'success');
       } catch (error) {
@@ -1408,6 +1493,48 @@ function Admin() {
                 </div>
               </div>
 
+              {/* Galería adicional */}
+              <div className="form-group">
+                <label>Fotos adicionales de galería (opcional, máx. 5)</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                  {(formData.imagenes || []).map((url, idx) => (
+                    <div key={`existing-${idx}`} style={{ position: 'relative', width: '64px', height: '64px', borderRadius: '8px', overflow: 'hidden', border: '1px solid #e5e7eb' }}>
+                      <img src={url} alt={`Galería ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveExistingGalleryImage(idx)}
+                        style={{ position: 'absolute', top: '2px', right: '2px', width: '20px', height: '20px', borderRadius: '50%', border: 'none', backgroundColor: 'rgba(0,0,0,0.65)', color: 'white', cursor: 'pointer', fontSize: '0.75rem', lineHeight: 1 }}
+                        title="Quitar foto"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))}
+                  {galleryPreviewUrls.map((url, idx) => (
+                    <div key={`new-${idx}`} style={{ position: 'relative', width: '64px', height: '64px', borderRadius: '8px', overflow: 'hidden', border: '2px solid #f97316' }}>
+                      <img src={url} alt={`Nueva ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveNewGalleryFile(idx)}
+                        style={{ position: 'absolute', top: '2px', right: '2px', width: '20px', height: '20px', borderRadius: '50%', border: 'none', backgroundColor: 'rgba(0,0,0,0.65)', color: 'white', cursor: 'pointer', fontSize: '0.75rem', lineHeight: 1 }}
+                        title="Quitar foto"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                {((formData.imagenes?.length || 0) + galleryFiles.length) < 5 && (
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={handleGalleryFilesChange}
+                    style={{ width: '100%', padding: '0.45rem', borderRadius: '8px', border: '1px dashed #d1d5db', fontSize: '0.85rem', backgroundColor: '#f9fafb' }}
+                  />
+                )}
+              </div>
+
               <div className="form-group">
                 <label>Nombre de la Vela</label>
                 <input 
@@ -1448,6 +1575,29 @@ function Admin() {
                   <option value="Florales" />
                   <option value="Decorativas" />
                 </datalist>
+              </div>
+
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Aromas disponibles (opcional)</label>
+                  <input
+                    type="text"
+                    name="aromasText"
+                    value={formData.aromasText}
+                    onChange={handleInputChange}
+                    placeholder="Ej. Vainilla, Lavanda, Canela"
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Tamaños / Presentaciones (opcional)</label>
+                  <input
+                    type="text"
+                    name="tamanosText"
+                    value={formData.tamanosText}
+                    onChange={handleInputChange}
+                    placeholder="Ej. 150g, 250g, 400g"
+                  />
+                </div>
               </div>
 
               <div className="form-row">

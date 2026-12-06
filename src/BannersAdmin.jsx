@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
 import { db, storage } from './firebase';
+import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget } from './cloudinary';
 import Swal from 'sweetalert2';
 import './index.css';
 
@@ -58,10 +59,9 @@ export default function BannersAdmin() {
       let storagePath = '';
 
       if (imageFile) {
-        storagePath = `banners/banner_${Date.now()}_${imageFile.name}`;
-        const storageRef = ref(storage, storagePath);
-        const snapshot = await uploadBytes(storageRef, imageFile);
-        finalUrl = await getDownloadURL(snapshot.ref);
+        const uploaded = await uploadImageToCloudinary(imageFile, 'banners');
+        finalUrl = uploaded.url;
+        storagePath = uploaded.publicId ? `cloudinary:${uploaded.publicId}` : '';
       }
 
       await addDoc(collection(db, "banners"), {
@@ -133,7 +133,9 @@ export default function BannersAdmin() {
 
       if (result.isConfirmed) {
         await deleteDoc(doc(db, "banners", banner.id));
-        const imgTarget = banner.storagePath || (typeof banner.url === 'string' && banner.url.includes('firebasestorage') ? banner.url : null);
+        const imgTarget = isLegacyFirebaseStorageTarget(banner.storagePath)
+          ? banner.storagePath
+          : (isLegacyFirebaseStorageTarget(banner.url) ? banner.url : null);
         if (imgTarget) {
           deleteObject(ref(storage, imgTarget)).catch((err) => console.warn("No se pudo eliminar banner de Storage:", err));
         }
@@ -176,8 +178,8 @@ export default function BannersAdmin() {
                       e.target.value = '';
                       return;
                     }
-                    if (file.size >= 5 * 1024 * 1024) {
-                      Swal.fire('Imagen muy grande', 'El banner debe pesar menos de 5 MB.', 'warning');
+                    if (file.size >= 10 * 1024 * 1024) {
+                      Swal.fire('Imagen muy grande', 'El banner debe pesar menos de 10 MB.', 'warning');
                       e.target.value = '';
                       return;
                     }

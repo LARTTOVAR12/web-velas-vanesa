@@ -14,6 +14,10 @@ rules_version = '2';
 //   - image: string (optional, 0..2048 chars)
 //   - imageUrl: string (optional, legacy/ERP alias, 0..2048 chars)
 //   - storagePath: string (optional, Firebase Storage object path, 0..500 chars)
+//   - imagenes: list of strings (optional, gallery image URLs, 0..6 items)
+//   - storagePaths: list of strings (optional, Firebase Storage paths, 0..6 items)
+//   - aromas: list of strings (optional, scent variants, 0..20 items)
+//   - tamanos: list of strings (optional, size variants, 0..10 items)
 //   - tipoEntrega: string (optional, 'inmediata' | 'bajo_pedido')
 //   - diasFabricacion: number (>= 0) | numeric string (optional)
 //   - stock: number (optional, null or 0..100000; null/omitted = unlimited stock)
@@ -191,6 +195,14 @@ service cloud.firestore {
         isValidOptionalString(data, 'image', 0, 2048) &&
         isValidOptionalString(data, 'imageUrl', 0, 2048) &&
         isValidOptionalString(data, 'storagePath', 0, 500) &&
+        (!('imagenes' in data) || (data.imagenes is list && data.imagenes.size() <= 6 &&
+          (data.imagenes.size() == 0 || (data.imagenes[0] is string && data.imagenes[0].size() <= 2048)))) &&
+        (!('storagePaths' in data) || (data.storagePaths is list && data.storagePaths.size() <= 6 &&
+          (data.storagePaths.size() == 0 || (data.storagePaths[0] is string && data.storagePaths[0].size() <= 500)))) &&
+        (!('aromas' in data) || (data.aromas is list && data.aromas.size() <= 20 &&
+          (data.aromas.size() == 0 || (data.aromas[0] is string && data.aromas[0].size() >= 1 && data.aromas[0].size() <= 100)))) &&
+        (!('tamanos' in data) || (data.tamanos is list && data.tamanos.size() <= 10 &&
+          (data.tamanos.size() == 0 || (data.tamanos[0] is string && data.tamanos[0].size() >= 1 && data.tamanos[0].size() <= 100)))) &&
         (!('tipoEntrega' in data) || data.tipoEntrega in ['inmediata', 'bajo_pedido']) &&
         (!('diasFabricacion' in data) || isNonNegativeNumberOrNumericString(data.diasFabricacion, 365)) &&
         (!('stock' in data) || data.stock == null || (data.stock is number && data.stock >= 0 && data.stock <= 100000));
