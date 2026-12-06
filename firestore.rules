@@ -22,6 +22,7 @@ rules_version = '2';
 //   - tipoEntrega: string (optional, 'inmediata' | 'bajo_pedido')
 //   - diasFabricacion: number (>= 0) | numeric string (optional)
 //   - stock: number (optional, null or 0..100000; null/omitted = unlimited stock)
+//   - publicado: bool (optional, default true when omitted; false = hidden draft in storefront)
 //   - [ERP sync metadata fields allowed for admin writes, max 30 keys]
 //
 // Collection: banners/{bannerId}
@@ -214,7 +215,8 @@ service cloud.firestore {
           (data.tamanos.size() == 0 || (data.tamanos[0] is string && data.tamanos[0].size() >= 1 && data.tamanos[0].size() <= 100)))) &&
         (!('tipoEntrega' in data) || data.tipoEntrega in ['inmediata', 'bajo_pedido']) &&
         (!('diasFabricacion' in data) || isNonNegativeNumberOrNumericString(data.diasFabricacion, 365)) &&
-        (!('stock' in data) || data.stock == null || (data.stock is number && data.stock >= 0 && data.stock <= 100000));
+        (!('stock' in data) || data.stock == null || (data.stock is number && data.stock >= 0 && data.stock <= 100000)) &&
+        (!('publicado' in data) || data.publicado is bool);
     }
 
     // Allows Store.jsx checkout transaction to atomically decrement stock on in-stock

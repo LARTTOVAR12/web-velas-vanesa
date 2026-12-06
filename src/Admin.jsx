@@ -160,6 +160,7 @@ function Admin() {
     tipoEntrega: 'inmediata', // 'inmediata' o 'bajo_pedido'
     diasFabricacion: 10, // días por defecto
     stock: '', // vacío = sin límite; 0 = agotado; >0 = stock controlado
+    publicado: true, // false = borrador oculto en la tienda pública
   });
   const [imageFile, setImageFile] = useState(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState('');
@@ -409,10 +410,11 @@ function Admin() {
         tipoEntrega: prod.tipoEntrega || 'inmediata',
         diasFabricacion: prod.diasFabricacion || 10,
         stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
+        publicado: prod.publicado !== false,
       });
     } else {
       setEditingId(null);
-      setFormData({ nombre: '', descripcion: '', precio: '', precioAnterior: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '' });
+      setFormData({ nombre: '', descripcion: '', precio: '', precioAnterior: '', promocion: '', categoria: '', image: '', storagePath: '', imagenes: [], storagePaths: [], aromasText: '', tamanosText: '', tipoEntrega: 'inmediata', diasFabricacion: 10, stock: '', publicado: true });
     }
     setImageFile(null);
     setGalleryFiles([]);
@@ -729,6 +731,7 @@ function Admin() {
         tipoEntrega: formData.tipoEntrega || 'inmediata',
         diasFabricacion: parseInt(formData.diasFabricacion, 10) || 10,
         stock: parsedStock,
+        publicado: formData.publicado !== false,
       };
 
       if (editingId) {
@@ -758,6 +761,38 @@ function Admin() {
     } catch (error) {
       console.error("Error al actualizar stock:", error);
       Swal.fire('Error', 'No se pudo actualizar el stock.', 'error');
+    }
+  };
+
+  const handleTogglePublicado = async (prod) => {
+    if (!isAdminUser) return;
+    const nextPublicado = prod.publicado === false;
+    if (nextPublicado && !prod.image && !prod.imageUrl) {
+      const confirm = await Swal.fire({
+        title: 'Producto sin imagen',
+        text: `"${prod.nombre}" todavía no tiene foto. ¿Seguro que quieres publicarlo en la tienda pública?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#f97316',
+        cancelButtonColor: '#6b7280',
+        confirmButtonText: 'Publicar igual',
+        cancelButtonText: 'Mejor subir foto primero',
+      });
+      if (!confirm.isConfirmed) return;
+    }
+    try {
+      await updateDoc(doc(db, "productos", prod.id), { publicado: nextPublicado });
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: nextPublicado ? 'Producto publicado en la tienda' : 'Producto ocultado como borrador',
+        showConfirmButton: false,
+        timer: 2200,
+      });
+    } catch (error) {
+      console.error("Error cambiando visibilidad:", error);
+      Swal.fire('Error', 'No se pudo cambiar la visibilidad del producto.', 'error');
     }
   };
 
@@ -945,6 +980,7 @@ function Admin() {
       if (productStockFilter === 'low' && !(prod.tipoEntrega !== 'bajo_pedido' && typeof prod.stock === 'number' && prod.stock <= 5)) return false;
       if (productStockFilter === 'out' && !(prod.tipoEntrega !== 'bajo_pedido' && typeof prod.stock === 'number' && prod.stock === 0)) return false;
       if (productStockFilter === 'bajo_pedido' && prod.tipoEntrega !== 'bajo_pedido') return false;
+      if (productStockFilter === 'drafts' && prod.publicado !== false) return false;
       if (!q) return true;
       return (prod.nombre || '').toLowerCase().includes(q) || (prod.descripcion || '').toLowerCase().includes(q) || cat.toLowerCase().includes(q);
     });
@@ -1245,6 +1281,7 @@ function Admin() {
                 <option value="low">Stock bajo / agotado (&le;5)</option>
                 <option value="out">Solo agotados (0)</option>
                 <option value="bajo_pedido">Bajo pedido</option>
+                <option value="drafts">Solo borradores (ocultos)</option>
               </select>
             </div>
 
@@ -1266,7 +1303,7 @@ function Admin() {
                   </thead>
                   <tbody>
                     {filteredProducts.map(prod => (
-                      <tr key={prod.id}>
+                      <tr key={prod.id} style={prod.publicado === false ? { backgroundColor: '#fffbeb' } : undefined}>
                         <td>
                           {prod.image || prod.imageUrl ? (
                             <img src={prod.image || prod.imageUrl} alt={prod.nombre} className="table-img" />
@@ -1275,7 +1312,14 @@ function Admin() {
                           )}
                         </td>
                         <td>
-                          <div className="prod-name">{prod.nombre}</div>
+                          <div className="prod-name" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                            <span>{prod.nombre}</span>
+                            {prod.publicado === false && (
+                              <span style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '0.1rem 0.45rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700 }}>
+                                📝 Borrador (Oculto)
+                              </span>
+                            )}
+                          </div>
                           <div className="product-desc">{(prod.descripcion || '').substring(0, 50)}{(prod.descripcion || '').length > 50 ? '...' : ''}</div>
                         </td>
                         <td>
@@ -1337,6 +1381,25 @@ function Admin() {
                           )}
                         </td>
                         <td className="text-right actions-cell">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublicado(prod)}
+                            title={prod.publicado === false ? 'Publicar en la tienda' : 'Ocultar como borrador'}
+                            style={{
+                              padding: '0.3rem 0.6rem',
+                              borderRadius: '6px',
+                              border: prod.publicado === false ? '1px solid #16a34a' : '1px solid #d1d5db',
+                              backgroundColor: prod.publicado === false ? '#dcfce7' : '#f9fafb',
+                              color: prod.publicado === false ? '#15803d' : '#4b5563',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              marginRight: '0.35rem',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {prod.publicado === false ? 'Publicar' : 'Ocultar'}
+                          </button>
                           <button className="btn-icon edit" onClick={() => handleOpenModal(prod)} title="Editar">
                             <EditIcon />
                           </button>
@@ -1758,6 +1821,23 @@ function Admin() {
                     />
                   </div>
                 )}
+              </div>
+
+              <div className="form-group" style={{ backgroundColor: formData.publicado === false ? '#fffbeb' : '#f0fdf4', border: `1px solid ${formData.publicado === false ? '#fcd34d' : '#bbf7d0'}`, borderRadius: '10px', padding: '0.75rem 1rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', margin: 0, cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.publicado !== false}
+                    onChange={(e) => setFormData(prev => ({ ...prev, publicado: e.target.checked }))}
+                    style={{ width: '18px', height: '18px', cursor: 'pointer' }}
+                  />
+                  <span>Visible en la tienda pública</span>
+                </label>
+                <p style={{ margin: '0.35rem 0 0 1.65rem', fontSize: '0.8rem', color: '#4b5563' }}>
+                  {formData.publicado === false
+                    ? 'Actualmente es un borrador oculto. Sube su foto y marca esta casilla cuando esté lista para venderse.'
+                    : 'El producto es visible para todos los clientes en la tienda.'}
+                </p>
               </div>
 
               <div className="modal-actions">

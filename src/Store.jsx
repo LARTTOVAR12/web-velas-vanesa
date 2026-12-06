@@ -431,10 +431,12 @@ function Store() {
     });
 
     const unsubscribeProductos = onSnapshot(collection(db, "productos"), (prodSnapshot) => {
-      const productosData = prodSnapshot.docs.map(docSnap => ({
-        id: docSnap.id,
-        ...docSnap.data()
-      }));
+      const productosData = prodSnapshot.docs
+        .map(docSnap => ({
+          id: docSnap.id,
+          ...docSnap.data()
+        }))
+        .filter(p => p.publicado !== false);
       setProductos(productosData);
       setLoading(false);
     }, (error) => {
