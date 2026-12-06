@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo } from 'react';
-import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { uploadImageToCloudinary } from './cloudinary';
@@ -67,6 +67,43 @@ const isSafeHttpUrl = (url) => {
   }
 };
 
+const parseFiniteNumber = (val, fallback) => {
+  if (val === '' || val === null || val === undefined) return fallback;
+  const parsed = Number(val);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
+const formatCOP = (val) => {
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.round(num).toLocaleString('es-CO') : '0';
+};
+
+const toDateSafe = (val) => {
+  if (!val) return null;
+  if (typeof val.toDate === 'function') return val.toDate();
+  if (typeof val.seconds === 'number') return new Date(val.seconds * 1000);
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const normalizeWhatsAppNumber = (raw) => {
+  const digits = String(raw || '+573228575725').replace(/\D/g, '');
+  if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
+  return digits || '573228575725';
+};
+
+const stripVariantSuffix = (name) =>
+  String(name || '').replace(/\s*\((Aroma|Tamaño):[^)]*\)\s*$/i, '').trim();
+
+const isVerifiedAdminUser = (u) =>
+  Boolean(u && u.emailVerified && (u.email === 'velitasvans@gmail.com' || u.email === 'erp-sync@velasvanesa.com'));
+
+const PLACEHOLDER_PRODUCTS = [
+  { id: 1, nombre: 'Vela Vainilla', precio: '35000', promocion: '-20%', categoria: 'Dulces', rating: 4.8, numReviews: 24, image: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=800' },
+  { id: 2, nombre: 'Vela Canela', precio: '35000', categoria: 'Especiadas', rating: 4.5, numReviews: 18, image: 'https://images.unsplash.com/photo-1602928321679-560bb453f190?auto=format&fit=crop&q=80&w=800' },
+  { id: 3, nombre: 'Vela Lavanda', precio: '35000', promocion: '-15%', categoria: 'Relajantes', rating: 4.9, numReviews: 45, image: 'https://images.unsplash.com/photo-1572620703889-b883011400e9?auto=format&fit=crop&q=80&w=800' }
+];
+
 const isTrackedStock = (item) =>
   Boolean(item && item.tipoEntrega !== 'bajo_pedido' && typeof item.stock === 'number');
 
@@ -115,7 +152,8 @@ function Store() {
   const [cart, setCart] = useState(() => {
     try {
       const saved = localStorage.getItem('velas_cart');
-      return saved ? JSON.parse(saved) : [];
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter(item => item && typeof item === 'object' && item.id) : [];
     } catch {
       return [];
     }
@@ -248,7 +286,10 @@ function Store() {
     }
   };
   const [paymentProofFile, setPaymentProofFile] = useState(null);
+  const paymentProofInputRef = useRef(null);
+  const uploadedProofCacheRef = useRef({ file: null, url: '' });
   const [uploadingProofOrderId, setUploadingProofOrderId] = useState(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState(null);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [userOrders, setUserOrders] = useState([]);
@@ -342,14 +383,25 @@ function Store() {
   };
 
   useEffect(() => {
-    if (!routeProductId) return;
-    if (productos.length > 0) {
-      const match = productos.find(p => String(p.id) === String(routeProductId));
-      if (match) {
-        setSelectedProduct(match);
-      }
+    if (!routeProductId || loading) return;
+    const match = productos.find(p => String(p.id) === String(routeProductId));
+    if (match) {
+      setSelectedProduct(prev => (prev && String(prev.id) === String(match.id) ? match : match));
+    } else if (productos.length > 0) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Producto no disponible',
+        text: 'Esta vela no se encuentra disponible actualmente.',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000
+      });
+      navigate('/', { replace: true });
     }
-  }, [routeProductId, productos]);
+  }, [routeProductId, productos, loading, navigate]);
+
+  const selectedProductId = selectedProduct?.id ? String(selectedProduct.id) : null;
 
   useEffect(() => {
     setSelectedGalleryIndex(0);
@@ -359,10 +411,9 @@ function Store() {
       ? `${selectedProduct.nombre} | Velitas Vanesa`
       : 'Velitas Vanesa — Velas Aromáticas Artesanales';
 
-    if (selectedProduct?.id) {
-      const pid = String(selectedProduct.id);
+    if (selectedProductId) {
       setRecentlyViewedIds(prev => {
-        const next = [pid, ...prev.filter(id => id !== pid)].slice(0, 6);
+        const next = [selectedProductId, ...prev.filter(id => id !== selectedProductId)].slice(0, 6);
         try {
           localStorage.setItem('velas_recently_viewed', JSON.stringify(next));
         } catch {
@@ -371,7 +422,8 @@ function Store() {
         return next;
       });
     }
-  }, [selectedProduct]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedProductId]);
 
   const [heroImages, setHeroImages] = useState([
     "https://images.unsplash.com/photo-1605814515220-41cb76bb1cb8?auto=format&fit=crop&q=80&w=1200",
@@ -379,42 +431,51 @@ function Store() {
     "https://images.unsplash.com/photo-1572975945377-f273012920c7?auto=format&fit=crop&q=80&w=1200"
   ]);
 
+  const productsById = useMemo(() => {
+    const map = new Map();
+    for (const p of productos) {
+      map.set(String(p.id), p);
+    }
+    return map;
+  }, [productos]);
+
   const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, item) => sum + (parseFloat(item.precio) || 0) * item.quantity, 0);
-  }, [cart]);
+    return Math.round(cart.reduce((sum, item) => {
+      const live = productsById.get(String(item.id));
+      const unitPrice = parseFiniteNumber(live?.precio, parseFiniteNumber(item.precio, 0));
+      return sum + Math.max(0, unitPrice) * (Number(item.quantity) || 0);
+    }, 0));
+  }, [cart, productsById]);
 
   const cartShipping = useMemo(() => {
     if (checkoutData.ubicacion === 'nacional') return 0;
-    
-    const freeThreshold = parseFloat(storeConfig.shippingFreeThreshold) || 50000;
-    if (cartSubtotal >= freeThreshold) return 0;
-    
-    // Si tienes lógica para envío local muy bajo (menor a 20k) puedes integrarla, 
-    // pero nos regiremos por la tarifa estándar ahora configurada
-    const baseShipping = parseFloat(storeConfig.shippingBogota);
-    if (!isNaN(baseShipping)) return baseShipping;
-    
-    // Fallback if NaN
-    if (cartSubtotal < 20000) return 5000;
-    return 7000;
+
+    const freeThreshold = parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000);
+    if (freeThreshold > 0 && cartSubtotal >= freeThreshold) return 0;
+
+    const baseShipping = parseFiniteNumber(storeConfig.shippingBogota, 7000);
+    return Math.max(0, Math.round(baseShipping));
   }, [cartSubtotal, checkoutData.ubicacion, storeConfig]);
 
   const discountAmount = useMemo(() => {
     if (!appliedCoupon) return 0;
-    if (appliedCoupon.minPurchase && cartSubtotal < Number(appliedCoupon.minPurchase)) {
+    const minPurchase = parseFiniteNumber(appliedCoupon.minPurchase, 0);
+    if (minPurchase > 0 && cartSubtotal < minPurchase) {
       return 0;
     }
+    const rawValue = parseFiniteNumber(appliedCoupon.value, 0);
+    if (rawValue <= 0) return 0;
     let discount = 0;
     if (appliedCoupon.type === 'percentage') {
-      discount = cartSubtotal * (appliedCoupon.value / 100);
+      discount = Math.round(cartSubtotal * (Math.min(100, rawValue) / 100));
     } else {
-      discount = parseFloat(appliedCoupon.value);
+      discount = Math.round(rawValue);
     }
-    return Math.min(discount, cartSubtotal); // Don't discount more than subtotal
+    return Math.max(0, Math.min(discount, cartSubtotal));
   }, [cartSubtotal, appliedCoupon]);
 
-  const cartTotal = Math.max(0, cartSubtotal + cartShipping - discountAmount);
-  const whatsappClean = (storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
+  const cartTotal = Math.max(0, Math.round(cartSubtotal + cartShipping - discountAmount));
+  const whatsappClean = normalizeWhatsAppNumber(storeConfig.whatsappNumber);
 
   useEffect(() => {
     if (heroImages.length === 0) return;
@@ -493,6 +554,8 @@ function Store() {
       if (docSnap.exists()) {
         setStoreConfig(prev => ({ ...prev, ...docSnap.data() }));
       }
+    }, (error) => {
+      console.error("Error fetching storeConfig:", error);
     });
 
     return () => {
@@ -504,18 +567,21 @@ function Store() {
   }, []);
 
   useEffect(() => {
-    if (selectedProduct && selectedProduct.id) {
+    let cancelled = false;
+    if (selectedProductId) {
       const fetchReviews = async () => {
         try {
-          const q = query(collection(db, "resenas"), where("productId", "==", selectedProduct.id.toString()));
+          const q = query(collection(db, "resenas"), where("productId", "==", selectedProductId));
           const querySnapshot = await getDocs(q);
-          const reviews = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+          const reviews = querySnapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
           reviews.sort((a, b) => {
-            const timeA = a.fecha ? (a.fecha.seconds || new Date(a.fecha).getTime() / 1000 || 0) : 0;
-            const timeB = b.fecha ? (b.fecha.seconds || new Date(b.fecha).getTime() / 1000 || 0) : 0;
+            const timeA = toDateSafe(a.fecha)?.getTime() || 0;
+            const timeB = toDateSafe(b.fecha)?.getTime() || 0;
             return timeB - timeA;
           });
-          setProductReviews(reviews);
+          if (!cancelled) {
+            setProductReviews(reviews);
+          }
         } catch (error) {
           console.error("Error fetching reviews", error);
         }
@@ -526,35 +592,41 @@ function Store() {
       setReviewText('');
       setReviewRating(5);
     }
-  }, [selectedProduct]);
+    return () => { cancelled = true; };
+  }, [selectedProductId]);
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
     if (!user) {
       Swal.fire('Inicia sesión', 'Debes iniciar sesión para dejar una reseña.', 'warning');
-      setSelectedProduct(null);
       setShowLoginModal(true);
       return;
     }
-    if (!reviewText.trim()) return;
+    if (!selectedProduct?.id) return;
+    const trimmedReview = reviewText.trim().slice(0, 1000);
+    if (!trimmedReview) return;
 
     setSubmittingReview(true);
     try {
-      const newReview = {
-        productId: selectedProduct.id.toString(),
+      const safeRating = Math.min(5, Math.max(1, Math.round(Number(reviewRating) || 5)));
+      const safePhoto = (user.photoURL && /^https:\/\/lh3\.googleusercontent\.com\/[^\s"<>]+$/.test(user.photoURL))
+        ? user.photoURL
+        : null;
+      const firestoreReview = {
+        productId: String(selectedProduct.id),
         userId: user.uid,
-        userName: user.displayName || 'Usuario',
-        userPhoto: user.photoURL || null,
-        rating: reviewRating,
-        text: reviewText.trim(),
-        fecha: new Date()
+        userName: String(user.displayName || 'Usuario').slice(0, 100),
+        userPhoto: safePhoto,
+        rating: safeRating,
+        text: trimmedReview,
+        fecha: serverTimestamp()
       };
-      const docRef = await addDoc(collection(db, "resenas"), newReview);
-      setProductReviews(prev => [{ id: docRef.id, ...newReview }, ...prev]);
+      const docRef = await addDoc(collection(db, "resenas"), firestoreReview);
+      setProductReviews(prev => [{ id: docRef.id, ...firestoreReview, fecha: new Date() }, ...prev]);
       setReviewsSummary(prev => {
-        const pid = selectedProduct.id.toString();
+        const pid = String(selectedProduct.id);
         const existing = prev[pid] || { sum: 0, count: 0, average: 0 };
-        const nextSum = existing.sum + reviewRating;
+        const nextSum = existing.sum + safeRating;
         const nextCount = existing.count + 1;
         return {
           ...prev,
@@ -594,6 +666,19 @@ function Store() {
     try {
       await signOut(auth);
       setShowUserMenu(false);
+      setUserOrders([]);
+      setFavorites([]);
+      setCheckoutData({ nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' });
+      setPaymentProofFile(null);
+      uploadedProofCacheRef.current = { file: null, url: '' };
+      if (paymentProofInputRef.current) paymentProofInputRef.current.value = '';
+      try {
+        localStorage.removeItem('velas_checkout_profile');
+        localStorage.removeItem('velas_favorites');
+        localStorage.removeItem('velas_favorites_uid');
+      } catch {
+        // ignore storage errors
+      }
     } catch (error) {
       console.error("Error cerrando sesión:", error);
     }
@@ -610,7 +695,15 @@ function Store() {
         const remoteFavs = userSnap.exists() && Array.isArray(userSnap.data().favoritos)
           ? userSnap.data().favoritos.map(String)
           : [];
+        const prevFavUid = (() => {
+          try {
+            return localStorage.getItem('velas_favorites_uid') || '';
+          } catch {
+            return '';
+          }
+        })();
         const localSaved = (() => {
+          if (prevFavUid && prevFavUid !== user.uid) return [];
           try {
             const raw = JSON.parse(localStorage.getItem('velas_favorites') || '[]');
             return Array.isArray(raw) ? raw.map(String) : [];
@@ -624,12 +717,19 @@ function Store() {
           : null;
         if (!cancelled) {
           setFavorites(merged);
+          try {
+            localStorage.setItem('velas_favorites_uid', user.uid);
+          } catch {
+            // ignore
+          }
           if (remoteProfile) {
             setCheckoutData(prev => ({
               ...prev,
-              telefono: prev.telefono || remoteProfile.telefono || '',
-              direccion: prev.direccion || remoteProfile.direccion || '',
-              ubicacion: remoteProfile.ubicacion === 'nacional' ? 'nacional' : (prev.ubicacion || 'bogota'),
+              telefono: remoteProfile.telefono || prev.telefono || '',
+              direccion: remoteProfile.direccion || prev.direccion || '',
+              ubicacion: (remoteProfile.ubicacion === 'bogota' || remoteProfile.ubicacion === 'nacional')
+                ? remoteProfile.ubicacion
+                : (prev.ubicacion || 'bogota'),
               metodoPago: ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'].includes(remoteProfile.metodoPago) ? remoteProfile.metodoPago : prev.metodoPago,
             }));
           }
@@ -678,9 +778,15 @@ function Store() {
     }
   };
 
-  const getLiveProduct = (productOrId) => {
+  const findLiveProduct = (productOrId) => {
     const id = typeof productOrId === 'object' && productOrId !== null ? productOrId.id : productOrId;
-    return productos.find(p => String(p.id) === String(id)) || (typeof productOrId === 'object' ? productOrId : null);
+    return productsById.get(String(id)) || null;
+  };
+
+  const getLiveProduct = (productOrId) => {
+    const live = findLiveProduct(productOrId);
+    if (live) return live;
+    return typeof productOrId === 'object' ? productOrId : null;
   };
 
   const addToCart = (product, options = {}) => {
@@ -755,11 +861,35 @@ function Store() {
       return;
     }
     const targetItem = cart.find(item => getCartItemKey(item) === String(itemKey));
-    const liveProduct = targetItem ? getLiveProduct(targetItem.id) : getLiveProduct(itemKey);
+    const liveProduct = targetItem ? findLiveProduct(targetItem.id) : findLiveProduct(itemKey);
+    if (targetItem && productos.length > 0 && !liveProduct) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Producto no disponible',
+        text: `"${targetItem.nombre}" ya no está disponible en el catálogo. Quítalo del carrito para continuar.`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3000
+      });
+      return;
+    }
     if (targetItem && isTrackedStock(liveProduct)) {
       const otherVariantsQty = cart
         .filter(item => String(item.id) === String(targetItem.id) && getCartItemKey(item) !== String(itemKey))
         .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+      if (otherVariantsQty + newQuantity > 50) {
+        Swal.fire({
+          icon: 'info',
+          title: 'Límite por pedido',
+          text: 'Máximo 50 unidades por producto en un pedido web. Para mayor cantidad usa "Cotizar Evento".',
+          toast: true,
+          position: 'top-end',
+          showConfirmButton: false,
+          timer: 3000
+        });
+        return;
+      }
       if (otherVariantsQty + newQuantity > liveProduct.stock) {
         Swal.fire({
           icon: 'warning',
@@ -834,6 +964,10 @@ function Store() {
 
   const handleCheckout = async () => {
     if (isCheckingOut) return;
+    if (loading || productos.length === 0) {
+      Swal.fire('Cargando catálogo', 'Espera un momento a que cargue el catálogo actualizado antes de confirmar tu pedido.', 'info');
+      return;
+    }
     if (storeConfig.vacationMode) {
       Swal.fire({
         icon: 'warning',
@@ -844,6 +978,10 @@ function Store() {
       return;
     }
     if (cart.length === 0) return;
+    if (cart.length > 50) {
+      Swal.fire('Carrito muy grande', 'Puedes incluir hasta 50 líneas de producto por pedido web.', 'warning');
+      return;
+    }
     if (!user && !checkoutData.nombre.trim()) {
       Swal.fire('Atención', 'Por favor ingresa tu nombre para el pedido.', 'warning');
       return;
@@ -852,37 +990,44 @@ function Store() {
       Swal.fire('Atención', 'Por favor ingresa tu teléfono y dirección para la entrega.', 'warning');
       return;
     }
-    
-    const clienteNombre = user ? (user.displayName || 'Usuario') : checkoutData.nombre.trim();
+
+    const clienteNombre = (user ? (user.displayName || 'Usuario') : checkoutData.nombre.trim()).slice(0, 150);
     const clienteEmail = user ? user.email : 'sin-email@velitas.com';
-    const subtotal = Number(cartSubtotal) || 0;
-    const costoEnvio = Number(cartShipping) || 0;
-    const descuento = Number(discountAmount) || 0;
-    const total = Number(cartTotal) || 0;
     const ubicacionFinal = checkoutData.ubicacion === 'nacional' ? 'nacional' : 'bogota';
     const validPaymentMethods = ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'];
     const metodoPagoFinal = validPaymentMethods.includes(checkoutData.metodoPago) ? checkoutData.metodoPago : 'Nequi';
+
+    // Pre-validar disponibilidad local antes de subir comprobante para evitar archivos huérfanos
+    const preMissing = cart.find(item => !findLiveProduct(item.id));
+    if (preMissing) {
+      Swal.fire('Producto no disponible', `"${preMissing.nombre}" ya no está disponible en el catálogo. Quítalo del carrito para continuar.`, 'warning');
+      return;
+    }
 
     setIsCheckingOut(true);
     try {
       let comprobanteUrl = '';
       if (paymentProofFile && metodoPagoFinal !== 'Contra Entrega') {
-        const uploadedProof = await uploadImageToCloudinary(paymentProofFile, 'comprobantes');
-        comprobanteUrl = uploadedProof.url;
+        if (uploadedProofCacheRef.current.file === paymentProofFile && uploadedProofCacheRef.current.url) {
+          comprobanteUrl = uploadedProofCacheRef.current.url;
+        } else {
+          const uploadedProof = await uploadImageToCloudinary(paymentProofFile, 'comprobantes');
+          comprobanteUrl = uploadedProof.url;
+          uploadedProofCacheRef.current = { file: paymentProofFile, url: comprobanteUrl };
+        }
       }
 
-      // Sanitize cart items to prevent undefined values which Firestore rejects
-      const sanitizedItems = cart.map(item => {
+      const baseItemsDraft = cart.map(item => {
         const variantLabels = [];
         if (item.selectedAroma) variantLabels.push(`Aroma: ${item.selectedAroma}`);
         if (item.selectedTamano) variantLabels.push(`Tamaño: ${item.selectedTamano}`);
-        const baseName = item.nombre || 'Producto';
+        const baseName = stripVariantSuffix(item.nombre || 'Producto');
         const displayName = variantLabels.length > 0 ? `${baseName} (${variantLabels.join(', ')})` : baseName;
-        // Create a plain object without undefined properties
         const cleanItem = {
           id: String(item.id || ''),
+          baseNombre: baseName,
           nombre: displayName,
-          precio: Number(item.precio) || 0,
+          precio: Math.max(0, Math.round(parseFiniteNumber(item.precio, 0))),
           quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
         };
         if (item.selectedAroma) cleanItem.aroma = item.selectedAroma;
@@ -892,68 +1037,80 @@ function Store() {
         return cleanItem;
       });
 
-      const pedidoData = {
-        clienteNombre,
-        clienteEmail,
-        clienteTelefono: checkoutData.telefono.trim(),
-        clienteDireccion: checkoutData.direccion.trim(),
-        ubicacion: ubicacionFinal,
-        metodoPago: metodoPagoFinal,
-        userId: user ? user.uid : 'guest',
-        items: sanitizedItems,
-        subtotal,
-        costoEnvio,
-        descuento,
-        total,
-        fecha: new Date().toISOString(),
-        estado: 'Pendiente'
-      };
-      
-      if (appliedCoupon && discountAmount > 0) {
-        pedidoData.cupon = appliedCoupon.code;
-      }
-      if (checkoutData.notaPedido && checkoutData.notaPedido.trim()) {
-        pedidoData.notaPedido = checkoutData.notaPedido.trim().slice(0, 500);
-      }
-      if (comprobanteUrl) {
-        pedidoData.comprobanteUrl = comprobanteUrl;
-      }
-      
       const docRef = doc(collection(db, "pedidos"));
+      let finalOrderSummary = null;
+
       await runTransaction(db, async (transaction) => {
         const stockUpdates = [];
         let couponUpdate = null;
 
-        if (productos.length > 0) {
-          const qtyByProductId = {};
-          const nameByProductId = {};
-          for (const item of sanitizedItems) {
-            if (!item.id) continue;
-            const pid = String(item.id);
-            qtyByProductId[pid] = (qtyByProductId[pid] || 0) + item.quantity;
-            if (!nameByProductId[pid]) nameByProductId[pid] = item.nombre;
+        const qtyByProductId = {};
+        const nameByProductId = {};
+        for (const item of baseItemsDraft) {
+          if (!item.id) {
+            throw new Error(`El producto "${item.nombre}" no tiene un identificador válido.`);
+          }
+          const pid = String(item.id);
+          qtyByProductId[pid] = (qtyByProductId[pid] || 0) + item.quantity;
+          if (!nameByProductId[pid]) nameByProductId[pid] = item.nombre;
+        }
+
+        const liveProductsMap = {};
+        for (const [pid, totalQty] of Object.entries(qtyByProductId)) {
+          const prodRef = doc(db, "productos", pid);
+          const prodSnap = await transaction.get(prodRef);
+          if (!prodSnap.exists()) {
+            throw new Error(`"${nameByProductId[pid]}" ya no existe en el catálogo. Quítala del carrito para continuar.`);
           }
 
-          for (const [pid, totalQty] of Object.entries(qtyByProductId)) {
-            const prodRef = doc(db, "productos", pid);
-            const prodSnap = await transaction.get(prodRef);
-            if (!prodSnap.exists()) continue;
+          const prodData = prodSnap.data();
+          if (prodData.publicado === false) {
+            throw new Error(`"${prodData.nombre || nameByProductId[pid]}" no está disponible actualmente. Quítala del carrito para continuar.`);
+          }
+          liveProductsMap[pid] = prodData;
 
-            const prodData = prodSnap.data();
-            if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
-              if (prodData.stock < totalQty) {
-                throw new Error(
-                  prodData.stock <= 0
-                    ? `"${nameByProductId[pid]}" se acaba de agotar. Quítala del carrito para continuar.`
-                    : `Stock insuficiente para "${nameByProductId[pid]}". Solo quedan ${prodData.stock} unidades disponibles.`
-                );
-              }
-              stockUpdates.push({ ref: prodRef, nextStock: Math.floor(prodData.stock - totalQty) });
+          if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
+            if (totalQty > 50) {
+              throw new Error(`El máximo por pedido para "${prodData.nombre || nameByProductId[pid]}" es de 50 unidades. Para más unidades usa "Cotizar Evento".`);
             }
+            if (prodData.stock < totalQty) {
+              throw new Error(
+                prodData.stock <= 0
+                  ? `"${prodData.nombre || nameByProductId[pid]}" se acaba de agotar. Quítala del carrito para continuar.`
+                  : `Stock insuficiente para "${prodData.nombre || nameByProductId[pid]}". Solo quedan ${prodData.stock} unidades disponibles.`
+              );
+            }
+            stockUpdates.push({ ref: prodRef, nextStock: Math.floor(prodData.stock - totalQty) });
           }
         }
 
-        if (appliedCoupon && appliedCoupon.id && discountAmount > 0) {
+        // Recalcular precios y nombres base autoritativos desde Firestore
+        const sanitizedItems = baseItemsDraft.map(item => {
+          const prodData = liveProductsMap[item.id];
+          const livePrice = Math.max(0, Math.round(parseFiniteNumber(prodData?.precio, item.precio)));
+          const liveBaseName = String(prodData?.nombre || item.baseNombre || 'Producto');
+          const variantLabels = [];
+          if (item.aroma) variantLabels.push(`Aroma: ${item.aroma}`);
+          if (item.tamano) variantLabels.push(`Tamaño: ${item.tamano}`);
+          return {
+            ...item,
+            baseNombre: liveBaseName,
+            nombre: variantLabels.length > 0 ? `${liveBaseName} (${variantLabels.join(', ')})` : liveBaseName,
+            precio: livePrice
+          };
+        });
+
+        const liveSubtotal = Math.round(sanitizedItems.reduce((sum, it) => sum + it.precio * it.quantity, 0));
+        const freeThreshold = parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000);
+        const baseShipping = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
+        const liveShipping = ubicacionFinal === 'nacional'
+          ? 0
+          : (freeThreshold > 0 && liveSubtotal >= freeThreshold ? 0 : baseShipping);
+
+        let liveDiscount = 0;
+        let appliedCodeFinal = '';
+
+        if (appliedCoupon && appliedCoupon.id) {
           const couponRef = doc(db, "coupons", appliedCoupon.id);
           const couponSnap = await transaction.get(couponRef);
           if (!couponSnap.exists() || !couponSnap.data().active) {
@@ -961,17 +1118,57 @@ function Store() {
           }
           const liveCoupon = couponSnap.data();
           const today = getTodayISO();
-          const currentUsed = Number(liveCoupon.usedCount || 0);
+          const currentUsed = Math.floor(Number(liveCoupon.usedCount || 0));
           if (liveCoupon.expiresAt && liveCoupon.expiresAt < today) {
             throw new Error(`El cupón "${appliedCoupon.code}" ha expirado.`);
           }
           if (liveCoupon.maxUses && currentUsed >= Number(liveCoupon.maxUses)) {
             throw new Error(`El cupón "${appliedCoupon.code}" ya alcanzó su límite de usos.`);
           }
-          if (liveCoupon.minPurchase && subtotal < Number(liveCoupon.minPurchase)) {
-            throw new Error(`El cupón "${appliedCoupon.code}" requiere una compra mínima de $${Number(liveCoupon.minPurchase).toLocaleString('es-CO')}.`);
+          const minPurchase = parseFiniteNumber(liveCoupon.minPurchase, 0);
+          if (minPurchase > 0 && liveSubtotal < minPurchase) {
+            throw new Error(`El cupón "${appliedCoupon.code}" requiere una compra mínima de $${formatCOP(minPurchase)}.`);
           }
-          couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
+          const couponVal = parseFiniteNumber(liveCoupon.value, 0);
+          if (couponVal > 0) {
+            const rawDiscount = liveCoupon.type === 'percentage'
+              ? Math.round(liveSubtotal * (Math.min(100, couponVal) / 100))
+              : Math.round(couponVal);
+            liveDiscount = Math.max(0, Math.min(rawDiscount, liveSubtotal));
+          }
+          if (liveDiscount > 0) {
+            appliedCodeFinal = String(liveCoupon.code || appliedCoupon.code || '').slice(0, 50);
+            couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
+          }
+        }
+
+        const liveTotal = Math.max(0, Math.round(liveSubtotal + liveShipping - liveDiscount));
+
+        const pedidoData = {
+          clienteNombre,
+          clienteEmail,
+          clienteTelefono: checkoutData.telefono.trim().slice(0, 40),
+          clienteDireccion: checkoutData.direccion.trim().slice(0, 300),
+          ubicacion: ubicacionFinal,
+          metodoPago: metodoPagoFinal,
+          userId: user ? user.uid : 'guest',
+          items: sanitizedItems,
+          subtotal: liveSubtotal,
+          costoEnvio: liveShipping,
+          descuento: liveDiscount,
+          total: liveTotal,
+          fecha: new Date().toISOString(),
+          estado: 'Pendiente'
+        };
+
+        if (appliedCodeFinal && liveDiscount > 0) {
+          pedidoData.cupon = appliedCodeFinal;
+        }
+        if (checkoutData.notaPedido && checkoutData.notaPedido.trim()) {
+          pedidoData.notaPedido = checkoutData.notaPedido.trim().slice(0, 500);
+        }
+        if (comprobanteUrl) {
+          pedidoData.comprobanteUrl = comprobanteUrl;
         }
 
         for (const update of stockUpdates) {
@@ -981,67 +1178,57 @@ function Store() {
           transaction.update(couponUpdate.ref, { usedCount: couponUpdate.nextUsedCount });
         }
         transaction.set(docRef, pedidoData);
+
+        finalOrderSummary = { pedidoData, sanitizedItems, subtotal: liveSubtotal, costoEnvio: liveShipping, descuento: liveDiscount, total: liveTotal };
       });
-      
+
+      const { pedidoData, sanitizedItems, subtotal, costoEnvio, descuento, total } = finalOrderSummary;
+      const safeSubjectName = clienteNombre.replace(/[\r\n]+/g, ' ').trim();
+      const maxEmailItems = 25;
+      const emailItemsHtml = sanitizedItems.slice(0, maxEmailItems).map(item => `
+        <tr>
+          <td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>${item.quantity}x</strong> ${escapeHtml(item.nombre)}</td>
+          <td style="padding: 8px 0; border-bottom: 1px solid #eee; text-align: right;">$${formatCOP(item.precio * item.quantity)}</td>
+        </tr>
+      `).join('') + (sanitizedItems.length > maxEmailItems
+        ? `<tr><td colspan="2" style="padding: 8px 0; color: #666; font-style: italic;">+ ${sanitizedItems.length - maxEmailItems} productos adicionales en tu pedido</td></tr>`
+        : '');
+
       // Enviar correo de confirmación (Requiere Firebase Extension: Trigger Email)
       if (clienteEmail && clienteEmail !== 'sin-email@velitas.com') {
         try {
+          const customerHtml = `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
+              <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${escapeHtml(clienteNombre)}! 🕯️</h2>
+              <p style="font-size: 15px;">Hemos recibido tu pedido correctamente. Estamos alistando todo con mucho detalle.</p>
+              <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
+                <p style="margin: 5px 0;">📌 <strong>Estado actual:</strong> Pendiente</p>
+                <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
+                <p style="margin: 5px 0;">🔎 <strong>Código de seguimiento:</strong> <code>${escapeHtml(docRef.id)}</code></p>
+              </div>
+              <h3 style="border-bottom: 1px solid #ddd; padding-bottom: 10px;">Resumen de tu pedido</h3>
+              <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                <tbody>${emailItemsHtml}</tbody>
+              </table>
+              <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 25px;">
+                <tr><td style="padding: 4px 0;">Subtotal:</td><td style="text-align: right;">$${formatCOP(subtotal)}</td></tr>
+                <tr><td style="padding: 4px 0;">Costo de envío:</td><td style="text-align: right;">$${formatCOP(costoEnvio)}</td></tr>
+                ${descuento > 0 ? `<tr><td style="padding: 4px 0; color: #059669;">Descuento aplicado:</td><td style="text-align: right; color: #059669;">-$${formatCOP(descuento)}</td></tr>` : ''}
+                <tr><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333;">TOTAL:</td><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333; text-align: right;">$${formatCOP(total)}</td></tr>
+              </table>
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quiero saber el estado de mi pedido ${docRef.id}`)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
+              </div>
+              <p style="font-size: 14px; color: #666; text-align: center;">Usa tu código de seguimiento completo en nuestra tienda para consultar el estado en cualquier momento.</p>
+            </div>
+          `.slice(0, 14800);
+
           await addDoc(collection(db, "mail"), {
             to: clienteEmail,
-            from: 'velitasvans@gmail.com', // Este correo debe coincidir con el validado en SendGrid
+            from: 'velitasvans@gmail.com',
             message: {
-              subject: `Confirmación de Pedido #${docRef.id.slice(0,6)} - Velitas Vanesa`,
-              html: `
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${escapeHtml(clienteNombre)}! 🕯️</h2>
-                  <p style="font-size: 15px;">Hemos recibido tu pedido correctamente. Estamos alistando todo con mucho detalle.</p>
-                  
-                  <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
-                    <p style="margin: 5px 0;">📌 <strong>Estado actual:</strong> Pendiente</p>
-                    <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
-                    <p style="margin: 5px 0;">🔎 <strong>ID de seguimiento:</strong> #${docRef.id.slice(0,8)}</p>
-                  </div>
-
-                  <h3 style="border-bottom: 1px solid #ddd; padding-bottom: 10px;">Resumen de tu pedido</h3>
-                  <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-                    <tbody>
-                      ${sanitizedItems.map(item => `
-                        <tr>
-                          <td style="padding: 8px 0; border-bottom: 1px solid #eee;"><strong>${item.quantity}x</strong> ${escapeHtml(item.nombre)}</td>
-                          <td style="padding: 8px 0; border-bottom: 1px solid #eee; text-align: right;">$${(item.precio * item.quantity).toLocaleString('es-CO')}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table>
-
-                  <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 25px;">
-                    <tr>
-                      <td style="padding: 4px 0;">Subtotal:</td>
-                      <td style="text-align: right;">$${subtotal.toLocaleString('es-CO')}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 4px 0;">Costo de envío:</td>
-                      <td style="text-align: right;">$${costoEnvio.toLocaleString('es-CO')}</td>
-                    </tr>
-                    ${descuento > 0 ? `
-                    <tr>
-                      <td style="padding: 4px 0; color: #059669;">Descuento aplicado:</td>
-                      <td style="text-align: right; color: #059669;">-$${descuento.toLocaleString('es-CO')}</td>
-                    </tr>
-                    ` : ''}
-                    <tr>
-                      <td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333;">TOTAL:</td>
-                      <td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333; text-align: right;">$${total.toLocaleString('es-CO')}</td>
-                    </tr>
-                  </table>
-
-                  <div style="text-align: center; margin: 30px 0;">
-                    <a href="https://wa.me/${whatsappClean}?text=Hola,%20quiero%20saber%20el%20estado%20de%20mi%20pedido%20%23${docRef.id.slice(0,8)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
-                  </div>
-
-                  <p style="font-size: 14px; color: #666; text-align: center;">Pronto te enviaremos una actualización del despacho. ¡Gracias por confiar en nosotros y que disfrutes tus velas!</p>
-                </div>
-              `
+              subject: `Confirmación de Pedido #${docRef.id.slice(0, 6)} - Velitas Vanesa`.slice(0, 200),
+              html: customerHtml
             }
           });
         } catch (mailError) {
@@ -1052,15 +1239,14 @@ function Store() {
       // Enviar correo de notificación al administrador
       try {
         await addDoc(collection(db, "mail"), {
-          to: 'velitasvans@gmail.com', // El correo del administrador
+          to: 'velitasvans@gmail.com',
           from: 'velitasvans@gmail.com',
           message: {
-            subject: `🚨 NUEVO PEDIDO RECIBIDO #${docRef.id.slice(0,6)} - ${clienteNombre}`,
+            subject: `🚨 NUEVO PEDIDO RECIBIDO #${docRef.id.slice(0, 6)} - ${safeSubjectName}`.slice(0, 200),
             html: `
               <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
                 <h2 style="color: #16a34a; margin-bottom: 5px;">¡Has recibido un nuevo pedido! 💰</h2>
-                <p style="font-size: 15px;">El cliente <strong>${escapeHtml(clienteNombre)}</strong> acaba de realizar una compra por <strong>$${total.toLocaleString('es-CO')}</strong>.</p>
-                
+                <p style="font-size: 15px;">El cliente <strong>${escapeHtml(clienteNombre)}</strong> acaba de realizar una compra por <strong>$${formatCOP(total)}</strong>.</p>
                 <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #16a34a; margin: 20px 0;">
                   <p style="margin: 5px 0;">👤 <strong>Cliente:</strong> ${escapeHtml(clienteNombre)}</p>
                   <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${escapeHtml(pedidoData.clienteTelefono || 'N/A')}</p>
@@ -1068,32 +1254,31 @@ function Store() {
                   <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
                   ${pedidoData.notaPedido ? `<p style="margin: 5px 0;">🎁 <strong>Nota / Dedicatoria:</strong> ${escapeHtml(pedidoData.notaPedido)}</p>` : ''}
                   ${comprobanteUrl ? `<p style="margin: 5px 0;">🧾 <strong>Comprobante:</strong> <a href="${escapeHtml(comprobanteUrl)}">Ver comprobante adjunto</a></p>` : ''}
-                  <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> #${docRef.id}</p>
+                  <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> ${escapeHtml(docRef.id)}</p>
                 </div>
-
                 <div style="text-align: center; margin: 30px 0;">
-                  <a href="https://planificador-vanesa.web.app/" style="background-color: #16a34a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Ir al Panel de Administración</a>
+                  <a href="${escapeHtml(window.location.origin)}/admin" style="background-color: #16a34a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Ir al Panel Admin de la Tienda</a>
                 </div>
               </div>
-            `
+            `.slice(0, 14800)
           }
         });
       } catch (adminMailError) {
         console.error("Error al notificar al admin:", adminMailError);
       }
-      
+
       const resumenItemsWs = sanitizedItems
-        .map(item => `• ${item.quantity}x ${item.nombre} ($${(item.precio * item.quantity).toLocaleString('es-CO')})`)
+        .map(item => `• ${item.quantity}x ${item.nombre} ($${formatCOP(item.precio * item.quantity)})`)
         .join('\n');
       const mensajeWhatsApp = encodeURIComponent(
-        `¡Hola Velitas Vanesa! Acabo de realizar mi pedido #${docRef.id.slice(0, 8)}\n\n` +
+        `¡Hola Velitas Vanesa! Acabo de realizar mi pedido (${docRef.id})\n\n` +
         `👤 Nombre: ${clienteNombre}\n` +
         `📍 Dirección: ${pedidoData.clienteDireccion} (${ubicacionFinal === 'bogota' ? 'Bogotá y Sabana' : 'Nacional'})\n` +
         `💳 Método de pago: ${metodoPagoFinal}\n` +
         (pedidoData.notaPedido ? `🎁 Nota: ${pedidoData.notaPedido}\n` : '') +
         (comprobanteUrl ? `🧾 Comprobante adjunto: ${comprobanteUrl}\n` : '') +
         `\n🕯️ Productos:\n${resumenItemsWs}\n\n` +
-        `💰 Total: $${total.toLocaleString('es-CO')}` +
+        `💰 Total: $${formatCOP(total)}` +
         (metodoPagoFinal !== 'Contra Entrega' && !comprobanteUrl ? '\n\nAdjunto mi comprobante de pago por aquí:' : '')
       );
       const whatsappOrderUrl = `https://wa.me/${whatsappClean}?text=${mensajeWhatsApp}`;
@@ -1101,7 +1286,7 @@ function Store() {
       Swal.fire({
         title: '¡Pedido realizado!',
         html: `Tu pedido ha sido procesado con éxito.<br/><br/>
-        Tu número de seguimiento es: <strong>${docRef.id}</strong><br/>
+        Tu código de seguimiento es: <strong>${escapeHtml(docRef.id)}</strong><br/>
         Método de pago: <strong>${escapeHtml(metodoPagoFinal)}</strong><br/><br/>
         <div style="background: #faf8f6; padding: 10px; border-radius: 8px; font-size: 0.9em; color: #555;">
           <strong>Tiempos de entrega:</strong><br/>
@@ -1109,9 +1294,9 @@ function Store() {
           🚚 Nacional: 2 a 10 días hábiles a transportadora.
         </div><br/>
         <a href="${whatsappOrderUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background: #25D366; color: white; font-weight: bold; padding: 10px 18px; border-radius: 8px; text-decoration: none; margin-bottom: 8px;">
-          💬 ${metodoPagoFinal === 'Contra Entrega' ? 'Confirmar pedido por WhatsApp' : 'Enviar comprobante por WhatsApp'}
+          💬 ${(metodoPagoFinal === 'Contra Entrega' || comprobanteUrl) ? 'Confirmar pedido por WhatsApp' : 'Enviar comprobante por WhatsApp'}
         </a><br/>
-        <small>Guarda tu número para poder rastrear el estado de tu pedido.</small>`,
+        <small>Guarda este código completo para rastrear el estado de tu pedido.</small>`,
         icon: 'success',
         confirmButtonColor: '#f97316',
         confirmButtonText: 'Entendido'
@@ -1146,6 +1331,8 @@ function Store() {
         notaPedido: ''
       }));
       setPaymentProofFile(null);
+      uploadedProofCacheRef.current = { file: null, url: '' };
+      if (paymentProofInputRef.current) paymentProofInputRef.current.value = '';
       setAppliedCoupon(null);
       setCouponInput('');
       setCouponError('');
@@ -1154,7 +1341,7 @@ function Store() {
       }
     } catch (error) {
       console.error("Error al crear pedido:", error);
-      Swal.fire('Error', 'Hubo un error al procesar el pedido: ' + error.message, 'error');
+      Swal.fire('Error', 'Hubo un error al procesar el pedido: ' + (error.message || 'Intenta nuevamente.'), 'error');
     } finally {
       setIsCheckingOut(false);
     }
@@ -1220,38 +1407,78 @@ function Store() {
       Swal.fire('Tienda en pausa', 'No estamos recibiendo pedidos por el momento.', 'warning');
       return;
     }
+    if (productos.length === 0) {
+      Swal.fire('Cargando catálogo', 'Espera un momento a que cargue el catálogo actualizado.', 'info');
+      return;
+    }
     const orderItems = Array.isArray(order.items) ? order.items : [];
     let addedCount = 0;
     const unavailable = [];
+    const nextCart = [...cart];
 
-    orderItems.forEach(item => {
-      const liveProd = getLiveProduct(item.id) || baseItems.find(p => p.nombre === item.nombre);
+    const getUsedQty = (pid) =>
+      nextCart
+        .filter(c => String(c.id) === String(pid))
+        .reduce((sum, c) => sum + (Number(c.quantity) || 0), 0);
+
+    for (const item of orderItems) {
+      if (!item || typeof item !== 'object') continue;
+      const fallbackName = stripVariantSuffix(item.baseNombre || item.nombre).toLowerCase();
+      const liveProd = findLiveProduct(item.id) ||
+        productos.find(p => String(p.nombre || '').trim().toLowerCase() === fallbackName);
       if (!liveProd || isOutOfStock(liveProd)) {
         unavailable.push(item.nombre || 'Producto');
-        return;
+        continue;
       }
+
       const desiredQty = Math.max(1, parseInt(item.quantity || item.cantidad || 1, 10));
-      const allowedQty = isTrackedStock(liveProd) ? Math.min(desiredQty, liveProd.stock) : desiredQty;
-      if (allowedQty <= 0) {
-        unavailable.push(liveProd.nombre);
-        return;
+      let qtyToAdd = desiredQty;
+      if (isTrackedStock(liveProd)) {
+        const remainingStock = Math.max(0, Math.min(liveProd.stock, 50) - getUsedQty(liveProd.id));
+        qtyToAdd = Math.min(desiredQty, remainingStock);
       }
-      const aromaChoice = item.aroma || (Array.isArray(liveProd.aromas) && liveProd.aromas[0]) || '';
-      const tamanoChoice = item.tamano || (Array.isArray(liveProd.tamanos) && liveProd.tamanos[0]) || '';
+      if (qtyToAdd <= 0) {
+        unavailable.push(liveProd.nombre);
+        continue;
+      }
+
+      const aromasList = Array.isArray(liveProd.aromas) ? liveProd.aromas : [];
+      const tamanosList = Array.isArray(liveProd.tamanos) ? liveProd.tamanos : [];
+      const aromaChoice = aromasList.length > 0
+        ? (item.aroma && aromasList.includes(item.aroma) ? item.aroma : aromasList[0])
+        : '';
+      const tamanoChoice = tamanosList.length > 0
+        ? (item.tamano && tamanosList.includes(item.tamano) ? item.tamano : tamanosList[0])
+        : '';
       const itemKey = (aromaChoice || tamanoChoice)
         ? `${liveProd.id}::${aromaChoice}::${tamanoChoice}`
         : String(liveProd.id);
 
-      setCart(prev => {
-        const existing = prev.find(c => getCartItemKey(c) === itemKey);
-        if (existing) {
-          const nextQty = isTrackedStock(liveProd) ? Math.min(existing.quantity + allowedQty, liveProd.stock) : existing.quantity + allowedQty;
-          return prev.map(c => getCartItemKey(c) === itemKey ? { ...c, ...liveProd, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: nextQty } : c);
-        }
-        return [...prev, { ...liveProd, cartKey: itemKey, selectedAroma: aromaChoice, selectedTamano: tamanoChoice, quantity: allowedQty }];
-      });
+      const existingIdx = nextCart.findIndex(c => getCartItemKey(c) === itemKey);
+      if (existingIdx >= 0) {
+        nextCart[existingIdx] = {
+          ...nextCart[existingIdx],
+          ...liveProd,
+          cartKey: itemKey,
+          selectedAroma: aromaChoice,
+          selectedTamano: tamanoChoice,
+          quantity: (Number(nextCart[existingIdx].quantity) || 0) + qtyToAdd
+        };
+      } else {
+        nextCart.push({
+          ...liveProd,
+          cartKey: itemKey,
+          selectedAroma: aromaChoice,
+          selectedTamano: tamanoChoice,
+          quantity: qtyToAdd
+        });
+      }
       addedCount += 1;
-    });
+    }
+
+    if (addedCount > 0) {
+      setCart(nextCart);
+    }
 
     setShowOrdersModal(false);
     if (addedCount > 0) {
@@ -1259,7 +1486,7 @@ function Store() {
       Swal.fire({
         icon: unavailable.length > 0 ? 'info' : 'success',
         title: unavailable.length > 0 ? 'Productos disponibles agregados' : '¡Pedido cargado al carrito!',
-        text: unavailable.length > 0 ? `Algunos productos ya no están disponibles: ${unavailable.join(', ')}.` : undefined,
+        text: unavailable.length > 0 ? `Algunos productos ya no están disponibles o superan el stock: ${unavailable.join(', ')}.` : undefined,
         toast: true,
         position: 'top-end',
         showConfirmButton: false,
@@ -1271,6 +1498,7 @@ function Store() {
   };
 
   const handleCancelOrder = async (orderId) => {
+    if (cancellingOrderId) return;
     const result = await Swal.fire({
       title: '¿Cancelar pedido?',
       text: "Si cancelas este pedido ya no lo procesaremos.",
@@ -1283,14 +1511,17 @@ function Store() {
     });
 
     if (result.isConfirmed) {
+      setCancellingOrderId(orderId);
       try {
         const orderRef = doc(db, "pedidos", orderId);
         await updateDoc(orderRef, { estado: 'Cancelado' });
         Swal.fire('Cancelado', 'Tu pedido ha sido cancelado con éxito.', 'success');
-        fetchMyOrders(); // Refrescar lista de pedidos
+        fetchMyOrders();
       } catch (error) {
         console.error("Error al cancelar:", error);
         Swal.fire('Error', 'No pudimos cancelar tu pedido.', 'error');
+      } finally {
+        setCancellingOrderId(null);
       }
     }
   };
@@ -1323,16 +1554,21 @@ function Store() {
 
   const handleTrackOrder = async (e) => {
     e.preventDefault();
-    if (!trackId.trim()) return;
+    const cleanId = trackId.trim().replace(/^#/, '');
+    if (!cleanId) return;
+    if (!/^[a-zA-Z0-9_-]{4,128}$/.test(cleanId)) {
+      Swal.fire('Código inválido', 'Ingresa el código de seguimiento completo sin símbolos ni espacios.', 'warning');
+      return;
+    }
     setTrackingLoading(true);
     setTrackedOrder(null);
     try {
-      const orderRef = doc(db, "pedidos", trackId.trim());
+      const orderRef = doc(db, "pedidos", cleanId);
       const orderSnap = await getDoc(orderRef);
       if (orderSnap.exists()) {
         setTrackedOrder({ id: orderSnap.id, ...orderSnap.data() });
       } else {
-        Swal.fire('No encontrado', 'No encontramos ningún pedido con ese código.', 'error');
+        Swal.fire('No encontrado', 'No encontramos ningún pedido con ese código. Verifica haber copiado el código completo.', 'error');
       }
     } catch (error) {
       console.error("Error al rastrear pedido:", error);
@@ -1342,14 +1578,18 @@ function Store() {
     }
   };
 
-  // Productos de respaldo
-  const placeholderProducts = [
-    { id: 1, nombre: 'Vela Vainilla', precio: '35000', promocion: '-20%', categoria: 'Dulces', rating: 4.8, numReviews: 24, image: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=800' },
-    { id: 2, nombre: 'Vela Canela', precio: '35000', categoria: 'Especiadas', rating: 4.5, numReviews: 18, image: 'https://images.unsplash.com/photo-1602928321679-560bb453f190?auto=format&fit=crop&q=80&w=800' },
-    { id: 3, nombre: 'Vela Lavanda', precio: '35000', promocion: '-15%', categoria: 'Relajantes', rating: 4.9, numReviews: 45, image: 'https://images.unsplash.com/photo-1572620703889-b883011400e9?auto=format&fit=crop&q=80&w=800' }
-  ];
+  const baseItems = productos.length > 0 ? productos : PLACEHOLDER_PRODUCTS;
 
-  const baseItems = productos.length > 0 ? productos : placeholderProducts;
+  const searchResults = useMemo(() => {
+    const normalizeText = (text) => String(text || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const searchTerms = normalizeText(searchQuery).split(' ').filter(t => t.trim());
+    if (searchTerms.length === 0) return [];
+    return baseItems.filter(item => {
+      const aromasText = Array.isArray(item.aromas) ? item.aromas.join(' ') : '';
+      const textToSearch = normalizeText(`${item.nombre || ''} ${item.descripcion || ''} ${item.categoria || ''} ${aromasText}`);
+      return searchTerms.every(term => textToSearch.includes(term));
+    });
+  }, [baseItems, searchQuery]);
 
   const favoriteProducts = useMemo(() => {
     return baseItems.filter(item => favorites.includes(String(item.id)));
@@ -1437,35 +1677,46 @@ function Store() {
               </div>
               
               {searchQuery.trim().length > 0 && (
-                <div style={{ position: 'absolute', top: '100%', right: '0.5rem', marginTop: '0.5rem', width: '320px', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.15)', zIndex: 100, maxHeight: '400px', overflowY: 'auto' }}>
-                  {itemsToDisplay.length > 0 ? (
+                <div style={{ position: 'absolute', top: '100%', right: '0.5rem', marginTop: '0.5rem', width: 'min(320px, calc(100vw - 2rem))', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 20px rgba(0,0,0,0.15)', zIndex: 100, maxHeight: '400px', overflowY: 'auto' }}>
+                  {searchResults.length > 0 ? (
                     <div style={{ padding: '0.5rem' }}>
-                      {itemsToDisplay.map(item => {
+                      {searchResults.map(item => {
                         const outOfStock = isOutOfStock(item);
+                        const hasVariants = hasProductVariants(item);
                         return (
                           <div
                             key={item.id}
-                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid #f3f4f6', cursor: outOfStock ? 'not-allowed' : 'pointer', opacity: outOfStock ? 0.6 : 1, transition: 'background-color 0.2s' }}
+                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', padding: '0.75rem', borderBottom: '1px solid #f3f4f6', cursor: 'pointer', opacity: outOfStock ? 0.65 : 1, transition: 'background-color 0.2s' }}
                             onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f9fafb'}
                             onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                             onClick={() => {
-                              if (!outOfStock) {
-                                addToCart(item);
-                                setSearchQuery('');
-                                setShowSearch(false);
-                              }
+                              openProductModal(item);
+                              setSearchQuery('');
+                              setShowSearch(false);
                             }}
                           >
                             <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100`} alt={item.nombre} style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '8px' }} />
                             <div style={{ flex: 1 }}>
                               <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#1f2937' }}>{item.nombre}</h4>
                               <p style={{ margin: 0, fontSize: '0.85rem', color: outOfStock ? '#dc2626' : '#6b7280', fontWeight: 'bold' }}>
-                                {outOfStock ? 'Agotado' : `$${parseFloat(item.precio).toLocaleString('es-CO')}`}
+                                {outOfStock ? 'Agotado' : `$${formatCOP(item.precio)}`}
                               </p>
                             </div>
                             <button
                               type="button"
                               disabled={outOfStock}
+                              aria-label={hasVariants ? `Elegir opciones de ${item.nombre}` : `Agregar ${item.nombre} al carrito`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (outOfStock) return;
+                                if (hasVariants) {
+                                  openProductModal(item);
+                                } else {
+                                  addToCart(item);
+                                }
+                                setSearchQuery('');
+                                setShowSearch(false);
+                              }}
                               style={{ backgroundColor: outOfStock ? '#9ca3af' : 'var(--primary-color)', color: 'white', border: 'none', borderRadius: '50%', width: '30px', height: '30px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: outOfStock ? 'not-allowed' : 'pointer' }}
                             >
                               +
@@ -1483,14 +1734,14 @@ function Store() {
               )}
             </div>
           ) : (
-            <button className="icon-btn" aria-label="Search" onClick={() => setShowSearch(true)}><SearchIcon /></button>
+            <button className="icon-btn" aria-label="Buscar productos" onClick={() => setShowSearch(true)}><SearchIcon /></button>
           )}
           
           {/* USER ICON / LOGIN LOGIC */}
           <div style={{ position: 'relative' }}>
-            <button className="icon-btn" aria-label="User" onClick={handleLoginClick}>
-              {user ? (
-                 <img src={user.photoURL || 'https://via.placeholder.com/32'} alt="User" className="user-avatar" />
+            <button className="icon-btn" aria-label="Cuenta de usuario" onClick={handleLoginClick}>
+              {user && user.photoURL ? (
+                 <img src={user.photoURL} alt={user.displayName || 'Usuario'} className="user-avatar" />
               ) : (
                  <UserIcon />
               )}
@@ -1503,7 +1754,7 @@ function Store() {
                   <p className="user-email">{user.email}</p>
                 </div>
                 <div className="user-dropdown-links">
-                  {(user.email === 'velitasvans@gmail.com' || user.email === 'erp-sync@velasvanesa.com') && (
+                  {isVerifiedAdminUser(user) && (
                     <button onClick={() => navigate('/admin')} className="dropdown-btn admin-link-btn">Panel Admin</button>
                   )}
                   <button onClick={() => { setShowUserMenu(false); setShowFavorites(true); }} className="dropdown-btn">Mis Favoritos ({favoriteProducts.length})</button>
@@ -1590,19 +1841,19 @@ function Store() {
               <form onSubmit={handleQuoteSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label style={{ fontSize: '0.85rem' }}>Nombre Completo *</label>
-                  <input type="text" required value={quoteData.nombre} onChange={(e) => setQuoteData({...quoteData, nombre: e.target.value})} style={{ padding: '0.6rem' }} />
+                  <input type="text" required maxLength={150} value={quoteData.nombre} onChange={(e) => setQuoteData({...quoteData, nombre: e.target.value})} style={{ padding: '0.6rem' }} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div className="form-row">
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label style={{ fontSize: '0.85rem' }}>Email *</label>
-                    <input type="email" required value={quoteData.email} onChange={(e) => setQuoteData({...quoteData, email: e.target.value})} style={{ padding: '0.6rem' }} />
+                    <input type="email" required maxLength={254} value={quoteData.email} onChange={(e) => setQuoteData({...quoteData, email: e.target.value})} style={{ padding: '0.6rem' }} />
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label style={{ fontSize: '0.85rem' }}>WhatsApp *</label>
-                    <input type="tel" required value={quoteData.telefono} onChange={(e) => setQuoteData({...quoteData, telefono: e.target.value})} style={{ padding: '0.6rem' }} />
+                    <input type="tel" required maxLength={40} value={quoteData.telefono} onChange={(e) => setQuoteData({...quoteData, telefono: e.target.value})} style={{ padding: '0.6rem' }} />
                   </div>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div className="form-row">
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label style={{ fontSize: '0.85rem' }}>Tipo de Evento *</label>
                     <select required value={quoteData.tipoEvento} onChange={(e) => setQuoteData({...quoteData, tipoEvento: e.target.value})} style={{ padding: '0.6rem' }}>
@@ -1615,16 +1866,16 @@ function Store() {
                   </div>
                   <div className="form-group" style={{ marginBottom: 0 }}>
                     <label style={{ fontSize: '0.85rem' }}>Fecha del Evento *</label>
-                    <input type="date" required value={quoteData.fechaEvento} onChange={(e) => setQuoteData({...quoteData, fechaEvento: e.target.value})} style={{ padding: '0.6rem' }} />
+                    <input type="date" required min={getTodayISO()} value={quoteData.fechaEvento} onChange={(e) => setQuoteData({...quoteData, fechaEvento: e.target.value})} style={{ padding: '0.6rem' }} />
                   </div>
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label style={{ fontSize: '0.85rem' }}>Cantidad Estimada *</label>
-                  <input type="number" min="10" required placeholder="Mínimo 10 unidades" value={quoteData.cantidad} onChange={(e) => setQuoteData({...quoteData, cantidad: e.target.value})} style={{ padding: '0.6rem' }} />
+                  <input type="number" min="10" max="100000" required placeholder="Mínimo 10 unidades" value={quoteData.cantidad} onChange={(e) => setQuoteData({...quoteData, cantidad: e.target.value})} style={{ padding: '0.6rem' }} />
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label style={{ fontSize: '0.85rem' }}>Detalles Adicionales (Aroma, color, personalización)</label>
-                  <textarea rows="3" value={quoteData.detalles} onChange={(e) => setQuoteData({...quoteData, detalles: e.target.value})} style={{ padding: '0.6rem' }}></textarea>
+                  <textarea rows="3" maxLength={2000} value={quoteData.detalles} onChange={(e) => setQuoteData({...quoteData, detalles: e.target.value})} style={{ padding: '0.6rem' }}></textarea>
                 </div>
                 <button type="submit" className="btn-primary" disabled={isSubmittingQuote} style={{ marginTop: '0.5rem' }}>
                   {isSubmittingQuote ? 'Enviando...' : 'Enviar Solicitud'}
@@ -1639,7 +1890,7 @@ function Store() {
       {/* LOGIN MODAL */}
       <AnimatePresence>
       {showLoginModal && (
-        <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="modal-overlay" style={{ zIndex: 130 }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <motion.div className="modal-content auth-modal" initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 50, opacity: 0 }}>
             <div className="modal-header">
               <h2>Iniciar Sesión</h2>
@@ -1950,6 +2201,7 @@ function Store() {
                               Adjuntar comprobante de pago (opcional)
                             </label>
                             <input
+                              ref={paymentProofInputRef}
                               type="file"
                               accept="image/*"
                               onChange={(e) => {
@@ -1965,6 +2217,7 @@ function Store() {
                                   e.target.value = '';
                                   return;
                                 }
+                                uploadedProofCacheRef.current = { file: null, url: '' };
                                 setPaymentProofFile(file);
                               }}
                               style={{ width: '100%', padding: '0.45rem', borderRadius: '8px', border: '1px dashed var(--border-color)', fontSize: '0.8rem', backgroundColor: '#faf8f6' }}
@@ -1972,7 +2225,17 @@ function Store() {
                             {paymentProofFile && (
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#047857' }}>
                                 <span>✓ {paymentProofFile.name}</span>
-                                <button type="button" onClick={() => setPaymentProofFile(null)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 600 }}>Quitar</button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPaymentProofFile(null);
+                                    uploadedProofCacheRef.current = { file: null, url: '' };
+                                    if (paymentProofInputRef.current) paymentProofInputRef.current.value = '';
+                                  }}
+                                  style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 600 }}
+                                >
+                                  Quitar
+                                </button>
                               </div>
                             )}
                           </div>
@@ -2111,8 +2374,22 @@ function Store() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                   {userOrders.map(order => (
                     <div key={order.id} style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1rem' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
-                        <strong>Pedido #{order.id.slice(0, 8)}</strong>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <strong>Pedido #{order.id.slice(0, 8)}</strong>
+                          <button
+                            type="button"
+                            title="Copiar código completo de seguimiento"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(order.id).then(() => {
+                                Swal.fire({ icon: 'success', title: 'Código copiado', text: order.id, toast: true, position: 'top-end', showConfirmButton: false, timer: 2000 });
+                              }).catch(() => window.prompt('Código completo de seguimiento:', order.id));
+                            }}
+                            style={{ background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: '6px', padding: '0.15rem 0.45rem', fontSize: '0.72rem', color: '#4b5563', cursor: 'pointer' }}
+                          >
+                            📋 Copiar ID
+                          </button>
+                        </div>
                         <span className={`status-badge status-${(order.estado || 'pendiente').toLowerCase()}`} style={{ padding: '0.2rem 0.5rem', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 'bold' }}>
                           {order.estado || 'Pendiente'}
                         </span>
@@ -2185,10 +2462,12 @@ function Store() {
                           )}
                           {order.estado === 'Pendiente' && (
                             <button 
+                              type="button"
+                              disabled={cancellingOrderId === order.id}
                               onClick={() => handleCancelOrder(order.id)}
-                              style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}
+                              style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: '6px', cursor: cancellingOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.85rem', opacity: cancellingOrderId === order.id ? 0.6 : 1 }}
                             >
-                              Cancelar Pedido
+                              {cancellingOrderId === order.id ? 'Cancelando...' : 'Cancelar Pedido'}
                             </button>
                           )}
                         </div>
@@ -2577,6 +2856,7 @@ function Store() {
                 <textarea
                   value={reviewText}
                   onChange={(e) => setReviewText(e.target.value)}
+                  maxLength={1000}
                   placeholder="¿Qué te pareció esta vela? Cuéntanos sobre su aroma, duración..."
                   style={{ width: '100%', padding: '1rem', borderRadius: '8px', border: '1px solid #d1d5db', minHeight: '100px', resize: 'vertical', marginBottom: '1rem', fontFamily: 'inherit', fontSize: '0.9rem' }}
                   required
@@ -2598,11 +2878,11 @@ function Store() {
                           <img src={review.userPhoto} alt={review.userName} style={{ width: '40px', height: '40px', borderRadius: '50%' }} />
                         ) : (
                           <div style={{ width: '40px', height: '40px', borderRadius: '50%', backgroundColor: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6b7280', fontWeight: 'bold' }}>
-                            {review.userName.charAt(0).toUpperCase()}
+                            {(review.userName || 'U').charAt(0).toUpperCase()}
                           </div>
                         )}
                         <div>
-                          <p style={{ margin: 0, fontWeight: 'bold', color: '#374151' }}>{review.userName}</p>
+                          <p style={{ margin: 0, fontWeight: 'bold', color: '#374151' }}>{review.userName || 'Usuario'}</p>
                           <div style={{ display: 'flex', gap: '2px', marginTop: '2px' }}>
                             {[1, 2, 3, 4, 5].map(star => (
                               <StarIcon key={star} size={12} filled={star <= review.rating} />
@@ -2612,7 +2892,7 @@ function Store() {
                       </div>
                       <p style={{ margin: '0.5rem 0 0 0', color: '#4b5563', fontSize: '0.95rem', lineHeight: '1.5' }}>{review.text}</p>
                       <small style={{ color: '#9ca3af', fontSize: '0.8rem', marginTop: '0.5rem', display: 'block' }}>
-                        {review.fecha ? new Date(review.fecha.seconds ? review.fecha.seconds * 1000 : review.fecha).toLocaleDateString() : ''}
+                        {toDateSafe(review.fecha)?.toLocaleDateString('es-CO') || ''}
                       </small>
                     </div>
                   ))
@@ -2776,13 +3056,13 @@ function Store() {
               className="products-grid"
               initial="hidden"
               whileInView="visible"
-              viewport={{ once: true, amount: 0.1 }}
+              viewport={{ once: true, amount: "some" }}
               variants={{
                 hidden: { opacity: 0 },
                 visible: {
                   opacity: 1,
                   transition: {
-                    staggerChildren: 0.1
+                    staggerChildren: 0.04
                   }
                 }
               }}
@@ -2944,7 +3224,16 @@ function Store() {
               },
               {
                 q: '🚚 ¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
-                a: `En Bogotá y la Sabana el envío cuesta $${(Number(storeConfig.shippingBogota) || 7000).toLocaleString('es-CO')} y es GRATIS en compras desde $${(Number(storeConfig.shippingFreeThreshold) || 50000).toLocaleString('es-CO')}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`
+                a: (() => {
+                  const shipCost = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
+                  const freeAt = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000)));
+                  const bogotaCopy = shipCost === 0
+                    ? 'En Bogotá y la Sabana el envío es GRATIS'
+                    : (freeAt > 0
+                      ? `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)} y es GRATIS en compras desde $${formatCOP(freeAt)}`
+                      : `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)}`);
+                  return `${bogotaCopy}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`;
+                })()
               },
               {
                 q: '💳 ¿Qué métodos de pago aceptan?',

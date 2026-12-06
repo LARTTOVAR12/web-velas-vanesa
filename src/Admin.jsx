@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDoc } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, runTransaction, deleteField } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, storage, auth, googleProvider } from './firebase';
@@ -77,7 +77,11 @@ const StarNavIcon = () => (
 
 const downloadCsv = (filename, headers, rows) => {
   const escapeCell = (val) => {
-    const str = String(val ?? '').replace(/"/g, '""');
+    let str = String(val ?? '');
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    str = str.replace(/"/g, '""');
     return /[",\n\r]/.test(str) ? `"${str}"` : str;
   };
   const csvContent = '\uFEFF' + [headers.map(escapeCell).join(','), ...rows.map(r => r.map(escapeCell).join(','))].join('\n');
@@ -91,6 +95,36 @@ const downloadCsv = (filename, headers, rows) => {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 };
+
+const toDateSafe = (val) => {
+  if (!val) return null;
+  if (typeof val.toDate === 'function') return val.toDate();
+  if (typeof val.seconds === 'number') return new Date(val.seconds * 1000);
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    const [y, m, d] = val.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const getLocalDateFileStamp = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+const isLocalBogotaOrder = (order) => {
+  if (!order) return false;
+  if (order.ubicacion === 'bogota') return true;
+  if (order.ubicacion === 'nacional') return false;
+  return /bogot[aá]/i.test(order.clienteDireccion || '');
+};
+
+const stripVariantSuffix = (name) =>
+  String(name || '').replace(/\s*\((Aroma|Tamaño):[^)]*\)\s*$/i, '').trim();
+
+const isVerifiedAdminUser = (u) =>
+  Boolean(u && u.emailVerified && (u.email === 'velitasvans@gmail.com' || u.email === 'erp-sync@velasvanesa.com'));
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -131,8 +165,22 @@ function Admin() {
   const [clientSearch, setClientSearch] = useState('');
   const [dashboardRange, setDashboardRange] = useState('all'); // 'all' | 'today' | '7d' | '30d' | 'month'
   
-  const isAdminUser = user && (user.email === 'velitasvans@gmail.com' || user.email === 'erp-sync@velasvanesa.com');
-  const whatsappClean = (storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
+  const isAdminUser = isVerifiedAdminUser(user);
+  const whatsappClean = (() => {
+    const digits = String(storeConfig.whatsappNumber || '+573228575725').replace(/\D/g, '');
+    return digits.length === 10 && digits.startsWith('3') ? `57${digits}` : (digits || '573228575725');
+  })();
+  const [savingShippingInfo, setSavingShippingInfo] = useState(false);
+
+  useEffect(() => {
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.appendChild(meta);
+    return () => {
+      document.head.removeChild(meta);
+    };
+  }, []);
   
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -194,13 +242,22 @@ function Admin() {
     let unsubQuotes = () => {};
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      unsubProductos();
+      unsubPedidos();
+      unsubConfig();
+      unsubQuotes();
+      unsubProductos = () => {};
+      unsubPedidos = () => {};
+      unsubConfig = () => {};
+      unsubQuotes = () => {};
+
       setUser(currentUser);
-      if (currentUser && (currentUser.email === 'velitasvans@gmail.com' || currentUser.email === 'erp-sync@velasvanesa.com')) {
+      if (isVerifiedAdminUser(currentUser)) {
         setLoading(true);
         unsubProductos = onSnapshot(collection(db, "productos"), (snapshot) => {
-          const productosData = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
+          const productosData = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
           }));
           setProductos(productosData);
           setLoading(false);
@@ -210,18 +267,29 @@ function Admin() {
         });
 
         unsubPedidos = onSnapshot(collection(db, "pedidos"), (snapshot) => {
-          const pedidosData = snapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
+          const pedidosData = snapshot.docs.map(docSnap => ({
+            id: docSnap.id,
+            ...docSnap.data()
           }));
-          
+
           pedidosData.sort((a, b) => {
-            const timeA = a.fecha ? (a.fecha.seconds ? a.fecha.seconds * 1000 : new Date(a.fecha).getTime() || 0) : 0;
-            const timeB = b.fecha ? (b.fecha.seconds ? b.fecha.seconds * 1000 : new Date(b.fecha).getTime() || 0) : 0;
+            const timeA = toDateSafe(a.fecha)?.getTime() || Number(a.timestamp) || 0;
+            const timeB = toDateSafe(b.fecha)?.getTime() || Number(b.timestamp) || 0;
             return timeB - timeA;
           });
-          
+
           setPedidos(pedidosData);
+          setSelectedOrder(prev => {
+            if (!prev) return prev;
+            const latest = pedidosData.find(p => p.id === prev.id);
+            if (!latest) return prev;
+            return {
+              ...latest,
+              transportadora: prev.transportadora !== undefined ? prev.transportadora : latest.transportadora,
+              guiaEnvio: prev.guiaEnvio !== undefined ? prev.guiaEnvio : latest.guiaEnvio,
+              linkRastreo: prev.linkRastreo !== undefined ? prev.linkRastreo : latest.linkRastreo,
+            };
+          });
         }, (error) => {
            console.error("Error obteniendo pedidos:", error);
         });
@@ -240,10 +308,6 @@ function Admin() {
         });
       } else {
         setLoading(false);
-        unsubProductos();
-        unsubPedidos();
-        unsubConfig();
-        unsubQuotes();
       }
     });
     return () => {
@@ -272,8 +336,39 @@ function Admin() {
     }
   };
 
+  const handleSaveShippingInfo = async () => {
+    if (!isAdminUser || !selectedOrder) return;
+    const trimmedLink = (selectedOrder.linkRastreo || '').trim();
+    if (trimmedLink && !/^https:\/\/[^\s"<>]+$/.test(trimmedLink)) {
+      Swal.fire('Enlace inválido', 'El link de rastreo debe comenzar por https:// y no contener espacios.', 'warning');
+      return;
+    }
+    setSavingShippingInfo(true);
+    try {
+      const updateData = {
+        transportadora: (selectedOrder.transportadora || '').trim().slice(0, 100),
+        guiaEnvio: (selectedOrder.guiaEnvio ?? selectedOrder.guia ?? '').trim().slice(0, 100),
+        guia: deleteField(),
+        linkRastreo: trimmedLink.slice(0, 2048),
+      };
+      await updateDoc(doc(db, "pedidos", selectedOrder.id), updateData);
+      setSelectedOrder(prev => prev ? { ...prev, transportadora: updateData.transportadora, guiaEnvio: updateData.guiaEnvio, guia: '', linkRastreo: updateData.linkRastreo } : prev);
+      Swal.fire({ icon: 'success', title: 'Datos de envío guardados', toast: true, position: 'top-end', showConfirmButton: false, timer: 2200 });
+    } catch (error) {
+      console.error("Error guardando envío:", error);
+      Swal.fire('Error', 'No se pudieron guardar los datos de envío.', 'error');
+    } finally {
+      setSavingShippingInfo(false);
+    }
+  };
+
   const handleStatusChange = async (pedidoId, newStatus) => {
-    if (newStatus === 'Entregado' && selectedOrder?.estado !== 'Entregado') {
+    if (!isAdminUser) return;
+    const currentOrder = (selectedOrder && selectedOrder.id === pedidoId)
+      ? selectedOrder
+      : pedidos.find(p => p.id === pedidoId);
+
+    if (newStatus === 'Entregado' && currentOrder?.estado !== 'Entregado') {
       const confirmResult = await Swal.fire({
         title: '¿Marcar como Entregado desde la Web?',
         html: 'Si cambias a <strong>Entregado</strong> desde este panel, <strong>no se descontará el inventario ni se registrará la venta en el CRM</strong>.<br/><br/>Recomendamos marcar "Entregado" desde el tablero Kanban del CRM.',
@@ -287,86 +382,126 @@ function Admin() {
       if (!confirmResult.isConfirmed) return;
     }
 
+    const trimmedLink = currentOrder?.linkRastreo ? String(currentOrder.linkRastreo).trim() : '';
+    if (trimmedLink && !/^https:\/\/[^\s"<>]+$/.test(trimmedLink)) {
+      Swal.fire('Enlace inválido', 'El link de rastreo debe comenzar por https:// y no contener espacios.', 'warning');
+      return;
+    }
+
     try {
       const docRef = doc(db, "pedidos", pedidoId);
-      const updateData = { estado: newStatus };
-      if (selectedOrder && selectedOrder.transportadora !== undefined) updateData.transportadora = selectedOrder.transportadora;
-      if (selectedOrder && selectedOrder.guiaEnvio !== undefined) {
-        updateData.guiaEnvio = selectedOrder.guiaEnvio;
-      } else if (selectedOrder && selectedOrder.guia !== undefined) {
-        updateData.guiaEnvio = selectedOrder.guia;
-      }
-      if (selectedOrder && selectedOrder.linkRastreo !== undefined) updateData.linkRastreo = selectedOrder.linkRastreo;
-      
-      await updateDoc(docRef, updateData);
+      let prevEstado = currentOrder?.estado || 'Pendiente';
+      let latestOrderData = currentOrder || {};
 
-      // Si se cancela un pedido que no estaba cancelado, reponer stock de productos con inventario controlado
-      if (newStatus === 'Cancelado' && selectedOrder && selectedOrder.estado !== 'Cancelado' && Array.isArray(selectedOrder.items)) {
-        for (const item of selectedOrder.items) {
-          if (!item.id) continue;
-          const qty = Number(item.quantity || item.cantidad || 0);
-          if (qty <= 0) continue;
-          try {
-            const prodRef = doc(db, "productos", String(item.id));
-            const prodSnap = await getDoc(prodRef);
-            if (prodSnap.exists()) {
-              const prodData = prodSnap.data();
-              if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
-                await updateDoc(prodRef, { stock: prodData.stock + qty });
-              }
-            }
-          } catch (restockErr) {
-            console.warn("No se pudo reponer stock del producto:", item.id, restockErr);
-          }
+      await runTransaction(db, async (tx) => {
+        const orderSnap = await tx.get(docRef);
+        if (!orderSnap.exists()) {
+          throw new Error('El pedido ya no existe.');
         }
-      }
-      
+        const liveOrder = orderSnap.data();
+        prevEstado = liveOrder.estado || 'Pendiente';
+        latestOrderData = { id: pedidoId, ...liveOrder };
+
+        const updateData = { estado: newStatus };
+        if (selectedOrder && selectedOrder.id === pedidoId) {
+          if (selectedOrder.transportadora !== undefined) updateData.transportadora = String(selectedOrder.transportadora).trim().slice(0, 100);
+          if (selectedOrder.guiaEnvio !== undefined) {
+            updateData.guiaEnvio = String(selectedOrder.guiaEnvio).trim().slice(0, 100);
+            updateData.guia = deleteField();
+          } else if (selectedOrder.guia !== undefined) {
+            updateData.guiaEnvio = String(selectedOrder.guia).trim().slice(0, 100);
+            updateData.guia = deleteField();
+          }
+          if (selectedOrder.linkRastreo !== undefined) updateData.linkRastreo = trimmedLink.slice(0, 2048);
+        }
+
+        const shouldRestock =
+          newStatus === 'Cancelado' &&
+          !liveOrder.stockRestored &&
+          prevEstado !== 'Cancelado' &&
+          prevEstado !== 'Entregado' &&
+          liveOrder.origen !== 'crm' &&
+          liveOrder.origen !== 'cotizacion' &&
+          Array.isArray(liveOrder.items);
+
+        const stockRestores = [];
+        if (shouldRestock) {
+          const qtyByProd = new Map();
+          for (const item of liveOrder.items) {
+            if (!item || typeof item !== 'object' || !item.id) continue;
+            const qty = Math.floor(Number(item.quantity || item.cantidad || 0));
+            if (qty <= 0) continue;
+            const pid = String(item.id);
+            qtyByProd.set(pid, (qtyByProd.get(pid) || 0) + qty);
+          }
+
+          for (const [pid, totalQty] of qtyByProd.entries()) {
+            const prodRef = doc(db, "productos", pid);
+            const prodSnap = await tx.get(prodRef);
+            if (!prodSnap.exists()) continue;
+            const prodData = prodSnap.data();
+            if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
+              const nextStock = Math.min(100000, Math.max(0, Math.floor(prodData.stock + totalQty)));
+              stockRestores.push({ ref: prodRef, stock: nextStock });
+            }
+          }
+          updateData.stockRestored = true;
+        }
+
+        for (const r of stockRestores) {
+          tx.update(r.ref, { stock: r.stock });
+        }
+        tx.update(docRef, updateData);
+        latestOrderData = {
+          ...latestOrderData,
+          ...updateData,
+          transportadora: updateData.transportadora ?? liveOrder.transportadora,
+          guiaEnvio: updateData.guiaEnvio ?? liveOrder.guiaEnvio ?? liveOrder.guia,
+          linkRastreo: updateData.linkRastreo ?? liveOrder.linkRastreo,
+        };
+      });
+
       if (selectedOrder && selectedOrder.id === pedidoId) {
-        setSelectedOrder({ ...selectedOrder, ...updateData });
+        setSelectedOrder(prev => prev ? { ...prev, ...latestOrderData, guia: '' } : prev);
       }
 
-      // Enviar correo de notificación de envío (Requiere Firebase Extension: Trigger Email)
-      if (newStatus === 'Enviado' && selectedOrder && selectedOrder.clienteEmail && selectedOrder.clienteEmail !== 'sin-email@velitas.com') {
+      // Enviar correo de notificación de envío solo en transición a 'Enviado' (evita duplicados)
+      if (newStatus === 'Enviado' && prevEstado !== 'Enviado' && latestOrderData.clienteEmail && latestOrderData.clienteEmail !== 'sin-email@velitas.com') {
         try {
-          const direccion = (selectedOrder.clienteDireccion || '').toLowerCase();
-          const isLocal = direccion.includes('bogotá') || direccion.includes('bogota');
-          
+          const isLocal = isLocalBogotaOrder(latestOrderData);
+
           let mensajeEntrega = '';
           if (isLocal) {
             mensajeEntrega = '<p style="font-size: 15px;">Nosotros mismos nos encargaremos de entregártelo para asegurarnos de que llegue impecable.</p>';
           } else {
-            const transTxt = selectedOrder.transportadora ? ` por <strong>${escapeHtml(selectedOrder.transportadora)}</strong>` : '';
-            const guiaVal = selectedOrder.guiaEnvio || selectedOrder.guia;
+            const transTxt = latestOrderData.transportadora ? ` por <strong>${escapeHtml(latestOrderData.transportadora)}</strong>` : '';
+            const guiaVal = latestOrderData.guiaEnvio || latestOrderData.guia;
             const guiaTxt = guiaVal ? `<br/>Guía de rastreo: <strong>${escapeHtml(guiaVal)}</strong>` : '';
             mensajeEntrega = `<p style="font-size: 15px;">Tu paquete ya está en manos de la transportadora${transTxt} y va asegurado hasta tu puerta.${guiaTxt}</p>`;
           }
 
-          const hasValidTrackingLink = isSafeHttpUrl(selectedOrder.linkRastreo);
+          const hasValidTrackingLink = isSafeHttpUrl(latestOrderData.linkRastreo);
           const textoBoton = isLocal ? 'Contactar por WhatsApp' : (hasValidTrackingLink ? 'Rastrear envío' : 'Consultar por WhatsApp');
           const linkBoton = isLocal || !hasValidTrackingLink
-            ? `https://wa.me/${whatsappClean}?text=Hola,%20quisiera%20saber%20novedades%20del%20envío%20de%20mi%20pedido%20%23${pedidoId.slice(0,8)}`
-            : selectedOrder.linkRastreo;
+            ? `https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quisiera saber novedades del envío de mi pedido ${pedidoId}`)}`
+            : latestOrderData.linkRastreo;
 
           await addDoc(collection(db, "mail"), {
-            to: selectedOrder.clienteEmail,
-            from: 'velitasvans@gmail.com', // Debe ser el mismo correo verificado en SendGrid
+            to: latestOrderData.clienteEmail,
+            from: 'velitasvans@gmail.com',
             message: {
-              subject: `Tu pedido #${pedidoId.slice(0,6)} está en camino 🚚`,
+              subject: `Tu pedido #${pedidoId.slice(0, 6)} está en camino 🚚`,
               html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${escapeHtml(selectedOrder.clienteNombre)}! 🚚💨</h2>
-                  <p style="font-size: 15px;">Tu pedido con ID <strong>#${pedidoId.slice(0,8)}</strong> ha sido despachado y está en camino a la dirección:</p>
-                  
+                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${escapeHtml(latestOrderData.clienteNombre || 'Cliente')}! 🚚💨</h2>
+                  <p style="font-size: 15px;">Tu pedido (código <code>${escapeHtml(pedidoId)}</code>) ha sido despachado y está en camino a la dirección:</p>
                   <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
-                    <p style="margin: 5px 0;">📍 <strong>${escapeHtml(selectedOrder.clienteDireccion)}</strong></p>
+                    <p style="margin: 5px 0;">📍 <strong>${escapeHtml(latestOrderData.clienteDireccion || 'Dirección registrada')}</strong></p>
                   </div>
-
                   ${mensajeEntrega}
-
                   <div style="text-align: center; margin: 30px 0;">
                     <a href="${escapeHtml(linkBoton)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${textoBoton}</a>
                   </div>
-
                   <p style="font-size: 14px; color: #666; text-align: center;">¡Pronto podrás disfrutar de tus velas! 🕯️✨</p>
                 </div>
               `
@@ -449,16 +584,17 @@ function Admin() {
     // Fondo de agua (Logo)
     try {
       const response = await fetch('/logo.jpg');
-      const blob = await response.blob();
-      const base64 = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve(reader.result);
-        reader.readAsDataURL(blob);
-      });
-      doc.setGState(new doc.GState({opacity: 0.1}));
-      // A4 is 210 x 297 mm
-      doc.addImage(base64, 'JPEG', 55, 100, 100, 100);
-      doc.setGState(new doc.GState({opacity: 1.0}));
+      if (response.ok && (response.headers.get('content-type') || '').startsWith('image/')) {
+        const blob = await response.blob();
+        const base64 = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.readAsDataURL(blob);
+        });
+        doc.setGState(new doc.GState({ opacity: 0.1 }));
+        doc.addImage(base64, 'JPEG', 55, 100, 100, 100);
+        doc.setGState(new doc.GState({ opacity: 1.0 }));
+      }
     } catch (e) {
       console.error("Error loading logo for PDF", e);
     }
@@ -512,22 +648,28 @@ function Admin() {
     doc.text("Facturado a:", 14, 62);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
-    doc.text(`Nombre: ${order.clienteNombre}`, 14, 68);
-    if(order.clienteCedula) doc.text(`Cédula/NIT: ${order.clienteCedula}`, 14, 73);
-    doc.text(`Email: ${order.clienteEmail}`, 14, 78);
-    doc.text(`Teléfono: ${order.clienteTelefono}`, 14, 83);
-    doc.text(`Dirección: ${order.clienteDireccion}`, 14, 88);
-    if(order.clienteCiudad) doc.text(`Ciudad: ${order.clienteCiudad}`, 14, 93);
-    
+    let infoY = 68;
+    const printClientLine = (label, value) => {
+      const wrapped = doc.splitTextToSize(`${label}: ${value || 'N/A'}`, 180);
+      doc.text(wrapped, 14, infoY);
+      infoY += wrapped.length * 5;
+    };
+    printClientLine('Nombre', order.clienteNombre);
+    if (order.clienteCedula) printClientLine('Cédula/NIT', order.clienteCedula);
+    if (order.clienteEmail && order.clienteEmail !== 'sin-email@velitas.com') printClientLine('Email', order.clienteEmail);
+    printClientLine('Teléfono', order.clienteTelefono);
+    printClientLine('Dirección', order.clienteDireccion);
+    if (order.clienteCiudad) printClientLine('Ciudad', order.clienteCiudad);
+
     // Tabla de productos
-    const orderItems = order.items || order.productos || [];
+    const orderItems = (order.items || order.productos || []).filter(p => p && typeof p === 'object');
     const tableData = orderItems.map(p => [
       p.nombre || p.name || 'Producto',
       p.cantidad || p.quantity || 1,
       `$${Number(p.precio || p.price || 0).toLocaleString('es-CO')}`,
       `$${Math.round(Number(p.precio || p.price || 0) * (p.cantidad || p.quantity || 1)).toLocaleString('es-CO')}`
     ]);
-    
+
     const totalOrder = Number(order.total || 0);
     const envioAmount = Number(order.costoEnvio ?? order.envioCosto ?? 0);
     const descuentoAmount = Number(order.descuento ?? 0);
@@ -538,9 +680,9 @@ function Admin() {
     const subtotal = order.subtotal !== undefined
       ? Number(order.subtotal)
       : (computedItemsSum > 0 ? Math.round(computedItemsSum) : Math.max(0, totalOrder - envioAmount + descuentoAmount));
-    
+
     autoTable(doc, {
-      startY: 100,
+      startY: Math.max(98, infoY + 4),
       head: [['Producto', 'Cantidad', 'Precio Unit.', 'Subtotal']],
       body: tableData,
       theme: 'grid',
@@ -550,37 +692,46 @@ function Admin() {
 
     // Totales
     let currentY = doc.lastAutoTable.finalY + 10;
+    if (currentY > 245) {
+      doc.addPage();
+      currentY = 25;
+    }
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
-    
-    doc.text(`Subtotal:`, 135, currentY);
-    doc.text(`$${subtotal.toLocaleString('es-CO')}`, 170, currentY);
+
+    doc.text(`Subtotal:`, 125, currentY);
+    doc.text(`$${subtotal.toLocaleString('es-CO')}`, 196, currentY, { align: 'right' });
     currentY += 6;
 
     if (descuentoAmount > 0) {
-      const couponLabel = order.cupon ? `Descuento (${order.cupon}):` : 'Descuento:';
-      doc.text(couponLabel, 135, currentY);
-      doc.text(`-$${descuentoAmount.toLocaleString('es-CO')}`, 170, currentY);
+      const couponLabel = order.cupon ? `Descuento (${String(order.cupon).slice(0, 16)}):` : 'Descuento:';
+      doc.text(couponLabel, 125, currentY);
+      doc.text(`-$${descuentoAmount.toLocaleString('es-CO')}`, 196, currentY, { align: 'right' });
       currentY += 6;
     }
 
     const envioLabel = order.ubicacion === 'nacional' && envioAmount === 0
       ? 'Contra Entrega'
       : (envioAmount === 0 ? 'Gratis' : `$${envioAmount.toLocaleString('es-CO')}`);
-    doc.text(`Costo de Envío:`, 135, currentY);
-    doc.text(envioLabel, 170, currentY);
+    doc.text(`Costo de Envío:`, 125, currentY);
+    doc.text(envioLabel, 196, currentY, { align: 'right' });
     currentY += 7;
-    
-    doc.setFont("helvetica", "bold");
-    doc.text(`Total:`, 135, currentY);
-    doc.text(`$${totalOrder.toLocaleString('es-CO')}`, 170, currentY);
 
-    if (order.notaPedido) {
+    doc.setFont("helvetica", "bold");
+    doc.text(`Total:`, 125, currentY);
+    doc.text(`$${totalOrder.toLocaleString('es-CO')}`, 196, currentY, { align: 'right' });
+
+    const noteContent = order.notaPedido || order.notas;
+    if (noteContent) {
       currentY += 12;
+      if (currentY > 255) {
+        doc.addPage();
+        currentY = 25;
+      }
       doc.setFont("helvetica", "bold");
       doc.text("Nota / Dedicatoria:", 14, currentY);
       doc.setFont("helvetica", "normal");
-      const wrappedNote = doc.splitTextToSize(String(order.notaPedido), 180);
+      const wrappedNote = doc.splitTextToSize(String(noteContent), 180);
       doc.text(wrappedNote, 14, currentY + 6);
     }
 
@@ -715,19 +866,29 @@ function Admin() {
         parsedPrevPrice = numericPrev > parsedPrice ? numericPrev : null;
       }
 
+      const trimmedNombre = formData.nombre.trim();
+      if (!trimmedNombre) {
+        Swal.fire('Atención', 'El nombre del producto es obligatorio.', 'warning');
+        setIsSaving(false);
+        return;
+      }
+
+      const cleanAromas = Array.from(new Set(parsedAromas.map(a => a.slice(0, 100)).filter(Boolean))).slice(0, 20);
+      const cleanTamanos = Array.from(new Set(parsedTamanos.map(t => t.slice(0, 100)).filter(Boolean))).slice(0, 10);
+
       const productToSave = {
-        nombre: formData.nombre.trim(),
-        descripcion: formData.descripcion.trim(),
+        nombre: trimmedNombre.slice(0, 200),
+        descripcion: formData.descripcion.trim().slice(0, 2000),
         precio: parsedPrice,
         precioAnterior: parsedPrevPrice,
-        promocion: formData.promocion.trim(),
-        categoria: (formData.categoria || '').trim(),
+        promocion: formData.promocion.trim().slice(0, 100),
+        categoria: (formData.categoria || '').trim().slice(0, 100),
         image: finalImageUrl,
         storagePath: finalStoragePath,
-        imagenes: uploadedGalleryUrls.slice(0, 6),
-        storagePaths: uploadedGalleryPaths.slice(0, 6),
-        aromas: parsedAromas,
-        tamanos: parsedTamanos,
+        imagenes: uploadedGalleryUrls.slice(0, 5),
+        storagePaths: uploadedGalleryPaths.slice(0, 5),
+        aromas: cleanAromas,
+        tamanos: cleanTamanos,
         tipoEntrega: formData.tipoEntrega || 'inmediata',
         diasFabricacion: parseInt(formData.diasFabricacion, 10) || 10,
         stock: parsedStock,
@@ -735,9 +896,9 @@ function Admin() {
       };
 
       if (editingId) {
-        // Actualizar
+        // Actualizar y limpiar alias legacy para evitar badges fantasma
         const docRef = doc(db, "productos", editingId);
-        await updateDoc(docRef, productToSave);
+        await updateDoc(docRef, { ...productToSave, discount: deleteField(), imageUrl: deleteField() });
       } else {
         // Crear
         await addDoc(collection(db, "productos"), productToSave);
@@ -797,6 +958,7 @@ function Admin() {
   };
 
   const handleDelete = async (prod) => {
+    if (!isAdminUser) return;
     const result = await Swal.fire({
       title: '¿Estás seguro?',
       text: "¿Seguro que deseas eliminar este producto?",
@@ -835,26 +997,26 @@ function Admin() {
     let totalRevenue = 0;
     let pendingOrders = 0;
     let validOrdersCount = 0;
-    const monthlySales = {};
-    const productSales = {};
+    const monthlySales = Object.create(null);
+    const productSales = Object.create(null);
 
     const locationSales = { bogota: 0, nacional: 0 };
 
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOf7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+    const startOf30Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
     const cutoffMs =
       dashboardRange === 'today' ? startOfToday :
-      dashboardRange === '7d' ? Date.now() - 7 * 24 * 60 * 60 * 1000 :
-      dashboardRange === '30d' ? Date.now() - 30 * 24 * 60 * 60 * 1000 :
+      dashboardRange === '7d' ? startOf7Days :
+      dashboardRange === '30d' ? startOf30Days :
       dashboardRange === 'month' ? startOfMonth :
       0;
 
     const getOrderTimeMs = (pedido) => {
-      if (pedido.fecha) {
-        const ms = pedido.fecha.seconds ? pedido.fecha.seconds * 1000 : new Date(pedido.fecha).getTime();
-        if (!Number.isNaN(ms)) return ms;
-      }
+      const dt = toDateSafe(pedido.fecha);
+      if (dt) return dt.getTime();
       return Number(pedido.timestamp) || 0;
     };
 
@@ -875,16 +1037,15 @@ function Admin() {
       const pedidoTotal = Number(pedido.total) || 0;
       totalRevenue += pedidoTotal;
 
-      // Location computation for pie chart
-      const loc = (pedido.ubicacion || 'bogota').toLowerCase();
-      if (loc === 'bogota') {
+      if (isLocalBogotaOrder(pedido)) {
         locationSales.bogota += 1;
       } else {
         locationSales.nacional += 1;
       }
 
-      if (pedido.fecha) {
-        const date = new Date(pedido.fecha.seconds ? pedido.fecha.seconds * 1000 : pedido.fecha);
+      const orderMs = getOrderTimeMs(pedido);
+      if (orderMs > 0) {
+        const date = new Date(orderMs);
         if (!Number.isNaN(date.getTime())) {
           const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
           const monthLabel = date.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
@@ -895,10 +1056,14 @@ function Admin() {
         }
       }
 
-      if (pedido.items) {
+      if (Array.isArray(pedido.items)) {
         pedido.items.forEach(item => {
+          if (!item || typeof item !== 'object') return;
           const qty = Number(item.quantity || item.cantidad || 1);
-          productSales[item.nombre] = (productSales[item.nombre] || 0) + qty;
+          if (!Number.isFinite(qty) || qty <= 0) return;
+          const prodLabel = stripVariantSuffix(item.baseNombre || item.nombre || 'Producto');
+          if (!prodLabel) return;
+          productSales[prodLabel] = (productSales[prodLabel] || 0) + qty;
         });
       }
     });
@@ -911,7 +1076,7 @@ function Admin() {
     const monthlyData = Object.keys(monthlySales)
       .sort()
       .map(key => monthlySales[key]);
-    
+
     const topProductsData = Object.keys(productSales)
       .map(name => ({ name, Cantidad: productSales[name] }))
       .sort((a, b) => b.Cantidad - a.Cantidad)
@@ -919,38 +1084,35 @@ function Admin() {
 
     const COLORS = ['#f97316', '#fb923c', '#fdba74', '#fed7aa', '#ffedd5'];
 
-    const clientesMap = {};
+    const clientesMap = Object.create(null);
     pedidos.forEach(pedido => {
       if ((pedido.estado || '').toLowerCase() === 'cancelado') return;
-      // Usar email o teléfono como identificador único del cliente
-      const idCliente = (pedido.clienteEmail && pedido.clienteEmail !== 'sin-email@velitas.com')
-        ? pedido.clienteEmail
-        : (pedido.clienteTelefono || 'Desconocido');
+      const normEmail = pedido.clienteEmail && pedido.clienteEmail !== 'sin-email@velitas.com'
+        ? String(pedido.clienteEmail).trim().toLowerCase()
+        : '';
+      const normPhone = String(pedido.clienteTelefono || '').replace(/\D/g, '').replace(/^57(?=\d{10}$)/, '');
+      const idCliente = normEmail || normPhone || 'Desconocido';
       if (idCliente === 'Desconocido') return;
 
       if (!clientesMap[idCliente]) {
         clientesMap[idCliente] = {
           nombre: pedido.clienteNombre || 'Sin Nombre',
-          email: pedido.clienteEmail && pedido.clienteEmail !== 'sin-email@velitas.com' ? pedido.clienteEmail : 'N/A',
+          email: normEmail ? pedido.clienteEmail.trim() : 'N/A',
           telefono: pedido.clienteTelefono || 'N/A',
           direccion: pedido.clienteDireccion || 'N/A',
           totalComprado: 0,
           numeroPedidos: 0,
-          ultimoPedido: pedido.fecha
+          ultimoPedido: pedido.fecha || pedido.timestamp
         };
       }
-      
+
       clientesMap[idCliente].totalComprado += Number(pedido.total) || 0;
       clientesMap[idCliente].numeroPedidos += 1;
-      
-      // Actualizar último pedido si es más reciente
-      if (pedido.fecha) {
-        const currentLast = clientesMap[idCliente].ultimoPedido;
-        const currentDate = new Date(pedido.fecha.seconds ? pedido.fecha.seconds * 1000 : pedido.fecha).getTime();
-        const lastDate = currentLast ? new Date(currentLast.seconds ? currentLast.seconds * 1000 : currentLast).getTime() : 0;
-        if (currentDate > lastDate) {
-          clientesMap[idCliente].ultimoPedido = pedido.fecha;
-        }
+
+      const currentDate = getOrderTimeMs(pedido);
+      const lastDate = toDateSafe(clientesMap[idCliente].ultimoPedido)?.getTime() || Number(clientesMap[idCliente].ultimoPedido) || 0;
+      if (currentDate > lastDate) {
+        clientesMap[idCliente].ultimoPedido = pedido.fecha || pedido.timestamp;
       }
     });
 
@@ -964,7 +1126,7 @@ function Admin() {
     ).length;
     const averageTicket = validOrdersCount > 0 ? Math.round(totalRevenue / validOrdersCount) : 0;
 
-    return { totalRevenue, totalOrders: rangedPedidos.length, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
+    return { totalRevenue, totalOrders: validOrdersCount, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
   }, [pedidos, productos, dashboardRange]);
 
   const productCategories = useMemo(() => {
@@ -1016,7 +1178,7 @@ function Admin() {
     const headers = ['ID', 'Fecha', 'Cliente', 'Email', 'Telefono', 'Direccion', 'Ubicacion', 'MetodoPago', 'Estado', 'Cupon', 'Subtotal', 'Envio', 'Descuento', 'Total', 'Articulos'];
     const rows = filteredPedidos.map(p => [
       p.id,
-      p.fecha ? new Date(p.fecha.toDate ? p.fecha.toDate() : (p.fecha.seconds ? p.fecha.seconds * 1000 : p.fecha)).toLocaleString('es-CO') : '',
+      toDateSafe(p.fecha)?.toLocaleString('es-CO') || '',
       p.clienteNombre || '',
       p.clienteEmail || '',
       p.clienteTelefono || '',
@@ -1029,9 +1191,9 @@ function Admin() {
       p.costoEnvio ?? '',
       p.descuento ?? '',
       p.total ?? 0,
-      (p.items || []).map(i => `${i.quantity || i.cantidad || 1}x ${i.nombre}`).join(' | ')
+      (Array.isArray(p.items) ? p.items : []).filter(i => i && typeof i === 'object').map(i => `${i.quantity || i.cantidad || 1}x ${i.nombre || 'Producto'}`).join(' | ')
     ]);
-    downloadCsv(`pedidos_velitas_vanesa_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    downloadCsv(`pedidos_velitas_vanesa_${getLocalDateFileStamp()}.csv`, headers, rows);
   };
 
   const handleExportClientsCsv = () => {
@@ -1043,9 +1205,9 @@ function Admin() {
       c.direccion,
       c.totalComprado,
       c.numeroPedidos,
-      c.ultimoPedido ? new Date(c.ultimoPedido.seconds ? c.ultimoPedido.seconds * 1000 : c.ultimoPedido).toLocaleDateString('es-CO') : ''
+      toDateSafe(c.ultimoPedido)?.toLocaleDateString('es-CO') || ''
     ]);
-    downloadCsv(`clientes_velitas_vanesa_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    downloadCsv(`clientes_velitas_vanesa_${getLocalDateFileStamp()}.csv`, headers, rows);
   };
 
   if (!isAdminUser) {
@@ -1875,16 +2037,16 @@ function Admin() {
                     borderRadius: '4px', 
                     fontSize: '0.75rem', 
                     fontWeight: 'bold', 
-                    background: ((selectedOrder.clienteDireccion || '').toLowerCase().includes('bogotá') || (selectedOrder.clienteDireccion || '').toLowerCase().includes('bogota')) ? '#dcfce7' : '#e0e7ff', 
-                    color: ((selectedOrder.clienteDireccion || '').toLowerCase().includes('bogotá') || (selectedOrder.clienteDireccion || '').toLowerCase().includes('bogota')) ? '#166534' : '#3730a3' 
+                    background: isLocalBogotaOrder(selectedOrder) ? '#dcfce7' : '#e0e7ff', 
+                    color: isLocalBogotaOrder(selectedOrder) ? '#166534' : '#3730a3' 
                   }}>
-                    {((selectedOrder.clienteDireccion || '').toLowerCase().includes('bogotá') || (selectedOrder.clienteDireccion || '').toLowerCase().includes('bogota')) ? 'Local (Bogotá)' : 'Envío Nacional'}
+                    {isLocalBogotaOrder(selectedOrder) ? 'Local (Bogotá)' : 'Envío Nacional'}
                   </span>
                 </p>
               </div>
               <div style={{ marginBottom: '1.5rem' }}>
                 <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Detalles de la Compra</h3>
-                <p style={{ margin: '0.25rem 0' }}><strong>Fecha:</strong> {selectedOrder.fecha ? new Date(selectedOrder.fecha.toDate ? selectedOrder.fecha.toDate() : selectedOrder.fecha).toLocaleString() : 'N/A'}</p>
+                <p style={{ margin: '0.25rem 0' }}><strong>Fecha:</strong> {toDateSafe(selectedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}</p>
                 <p style={{ margin: '0.25rem 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <strong>Estado en ERP:</strong> 
                   <span className={`status-badge status-${(selectedOrder.estado || 'Pendiente').toLowerCase()}`} style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
@@ -1894,9 +2056,9 @@ function Admin() {
                 {selectedOrder.metodoPago && (
                   <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>
                 )}
-                {selectedOrder.notaPedido && (
+                {(selectedOrder.notaPedido || selectedOrder.notas) && (
                   <div style={{ margin: '0.6rem 0', padding: '0.75rem', backgroundColor: '#fff7ed', borderLeft: '4px solid #f97316', borderRadius: '6px', fontSize: '0.9rem', color: '#9a3412' }}>
-                    <strong>🎁 Nota / Dedicatoria:</strong> {selectedOrder.notaPedido}
+                    <strong>🎁 Nota / Dedicatoria:</strong> {selectedOrder.notaPedido || selectedOrder.notas}
                   </div>
                 )}
                 {isSafeHttpUrl(selectedOrder.comprobanteUrl) && (
@@ -1918,10 +2080,10 @@ function Admin() {
               <div>
                 <h3 style={{ fontSize: '1.1rem', marginBottom: '0.5rem', fontWeight: 'bold' }}>Artículos</h3>
                 <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                  {(selectedOrder.items || []).map((item, idx) => (
+                  {(Array.isArray(selectedOrder.items) ? selectedOrder.items : []).filter(item => item && typeof item === 'object').map((item, idx) => (
                     <li key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid #eee' }}>
                       <div>
-                        <strong>{item.nombre}</strong> (x{item.cantidad || item.quantity || 1})
+                        <strong>{item.nombre || 'Producto'}</strong> (x{item.cantidad || item.quantity || 1})
                       </div>
                       <div style={{ fontWeight: '500' }}>${Math.round(Number(item.precio || 0) * (item.cantidad || item.quantity || 1)).toLocaleString('es-CO')}</div>
                     </li>
@@ -1930,7 +2092,7 @@ function Admin() {
               </div>
             </div>
             {/* Campos adicionales de Envío */}
-            {!((selectedOrder.clienteDireccion || '').toLowerCase().includes('bogotá') || (selectedOrder.clienteDireccion || '').toLowerCase().includes('bogota')) && (
+            {!isLocalBogotaOrder(selectedOrder) && (
               <div style={{ padding: '0 1.5rem 1.5rem 1.5rem' }}>
                 <div style={{ background: '#f9f9f9', padding: '1rem', borderRadius: '8px', borderLeft: '4px solid #3730a3' }}>
                   <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', fontWeight: 'bold', color: '#3730a3' }}>Datos de Envío Nacional</h3>
@@ -1946,8 +2108,8 @@ function Admin() {
                       <input 
                         type="text" 
                         placeholder="Número de Guía" 
-                        value={selectedOrder.guiaEnvio || selectedOrder.guia || ''}
-                        onChange={(e) => setSelectedOrder({...selectedOrder, guiaEnvio: e.target.value})}
+                        value={selectedOrder.guiaEnvio ?? selectedOrder.guia ?? ''}
+                        onChange={(e) => setSelectedOrder({...selectedOrder, guiaEnvio: e.target.value, guia: ''})}
                         style={{ flex: 1, padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', fontSize: '0.9rem' }}
                       />
                     </div>
@@ -1958,8 +2120,19 @@ function Admin() {
                       onChange={(e) => setSelectedOrder({...selectedOrder, linkRastreo: e.target.value})}
                       style={{ width: '100%', padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', fontSize: '0.9rem', boxSizing: 'border-box' }}
                     />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>Guarda los datos aquí o antes de pasar el pedido a "Enviado".</p>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={savingShippingInfo}
+                        onClick={handleSaveShippingInfo}
+                        style={{ fontSize: '0.82rem', padding: '0.4rem 0.85rem' }}
+                      >
+                        {savingShippingInfo ? 'Guardando...' : 'Guardar datos de envío'}
+                      </button>
+                    </div>
                   </div>
-                  <p style={{ fontSize: '0.8rem', color: '#9ca3af', marginTop: '0.5rem', marginBottom: 0 }}>*Llenar estos campos antes de cambiar el estado a "Enviado" para incluirlos en el correo.</p>
                 </div>
               </div>
             )}

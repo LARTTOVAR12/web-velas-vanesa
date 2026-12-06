@@ -1,9 +1,11 @@
-const CACHE_NAME = 'velitas-vanesa-v1';
+const CACHE_NAME = 'velitas-vanesa-v2';
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/icons/apple-touch-icon.png',
   '/logo.jpg'
 ];
 
@@ -44,38 +46,31 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/__/')) return;
 
   // Navigation requests: network-first so deployments always appear immediately,
-  // falling back to cached shell or offline.html when offline.
+  // falling back cleanly to /offline.html when offline.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cachedShell = await caches.match('/index.html');
-          if (cachedShell) return cachedShell;
-          return caches.match('/offline.html');
-        })
+      fetch(request).catch(async () => {
+        const offlinePage = await caches.match('/offline.html');
+        return offlinePage || new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+      })
     );
     return;
   }
 
-  // Hashed Vite assets under /assets/ are immutable -> cache-first
+  // Hashed Vite assets under /assets/ are immutable -> cache-first with safe offline fallback
   if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;
-        return fetch(request).then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        });
+        return fetch(request)
+          .then((response) => {
+            if (response && response.ok && response.type === 'basic') {
+              const copy = response.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+            }
+            return response;
+          })
+          .catch(() => new Response('', { status: 503 }));
       })
     );
     return;
@@ -92,7 +87,7 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached || new Response('', { status: 503 }));
       return cached || networkFetch;
     })
   );

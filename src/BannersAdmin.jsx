@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, deleteDoc, doc, writeBatch } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { db, storage } from './firebase';
 import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget } from './cloudinary';
@@ -62,12 +62,17 @@ export default function BannersAdmin() {
         const uploaded = await uploadImageToCloudinary(imageFile, 'banners');
         finalUrl = uploaded.url;
         storagePath = uploaded.publicId ? `cloudinary:${uploaded.publicId}` : '';
+      } else if (!/^https:\/\/[^\s"<>]+$/.test(finalUrl)) {
+        Swal.fire('URL inválida', 'La URL del banner debe comenzar por https:// y no contener espacios.', 'warning');
+        setIsUploading(false);
+        return;
       }
 
+      const nextOrder = banners.reduce((max, b) => Math.max(max, Number(b.order) || 0), -1) + 1;
       await addDoc(collection(db, "banners"), {
         url: finalUrl,
         storagePath,
-        order: banners.length,
+        order: nextOrder,
         createdAt: new Date().toISOString()
       });
       
@@ -101,9 +106,11 @@ export default function BannersAdmin() {
     reordered.splice(targetIndex, 0, moved);
 
     try {
-      await Promise.all(
-        reordered.map((banner, idx) => updateDoc(doc(db, "banners", banner.id), { order: idx }))
-      );
+      const batch = writeBatch(db);
+      reordered.forEach((banner, idx) => {
+        batch.update(doc(db, "banners", banner.id), { order: idx });
+      });
+      await batch.commit();
       Swal.fire({
         icon: 'success',
         title: 'Orden actualizado',

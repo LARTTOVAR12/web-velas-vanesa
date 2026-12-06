@@ -60,7 +60,10 @@ export default function CouponsAdmin() {
     e.preventDefault();
     const codeUpper = newCoupon.code.trim().toUpperCase();
     const parsedValue = parseFloat(newCoupon.value);
-    if (!codeUpper || Number.isNaN(parsedValue) || parsedValue <= 0) return;
+    if (!codeUpper || Number.isNaN(parsedValue) || parsedValue <= 0) {
+      Swal.fire('Atención', 'Ingresa un código y un valor de descuento mayor a 0.', 'warning');
+      return;
+    }
 
     if (newCoupon.type === 'percentage' && parsedValue > 100) {
       Swal.fire('Atención', 'El descuento en porcentaje no puede superar el 100%.', 'warning');
@@ -170,10 +173,15 @@ export default function CouponsAdmin() {
 
       if (result.isConfirmed) {
         await deleteDoc(doc(db, "coupons", id));
+        if (editingCouponId === id) {
+          setEditingCouponId(null);
+          setNewCoupon(EMPTY_COUPON);
+        }
         Swal.fire({ icon: 'success', title: 'Eliminado', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000 });
       }
     } catch (error) {
       console.error("Error deleting coupon:", error);
+      Swal.fire('Error', 'No se pudo eliminar el cupón.', 'error');
     }
   };
 

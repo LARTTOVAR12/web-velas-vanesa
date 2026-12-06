@@ -9,7 +9,7 @@ const SaveIcon = () => (
 
 export default function SettingsAdmin() {
   const [config, setConfig] = useState({
-    topBannerText: 'Envíos gratis por compras superiores a $150.000 COP',
+    topBannerText: 'Envío gratis en pedidos superiores a $50.000',
     whatsappNumber: '+573228575725',
     instagramUrl: 'https://instagram.com/velitas_vans',
     contactEmail: 'velitasvans@gmail.com',
@@ -57,14 +57,18 @@ export default function SettingsAdmin() {
     
     try {
       const normalizedConfig = {
-        ...config,
+        topBannerText: String(config.topBannerText || '').trim().slice(0, 300),
+        whatsappNumber: String(config.whatsappNumber || '').trim().slice(0, 40),
+        instagramUrl: String(config.instagramUrl || '').trim().slice(0, 2048),
+        contactEmail: String(config.contactEmail || '').trim().slice(0, 254),
+        vacationMode: Boolean(config.vacationMode),
         shippingBogota: Math.max(0, Number(config.shippingBogota) || 0),
         shippingFreeThreshold: Math.max(0, Number(config.shippingFreeThreshold) || 0),
-        nequiNumber: (config.nequiNumber || '').trim(),
-        daviplataNumber: (config.daviplataNumber || '').trim(),
-        bankAccountInfo: (config.bankAccountInfo || '').trim(),
+        nequiNumber: String(config.nequiNumber || '').trim().slice(0, 40),
+        daviplataNumber: String(config.daviplataNumber || '').trim().slice(0, 40),
+        bankAccountInfo: String(config.bankAccountInfo || '').trim().slice(0, 300),
       };
-      await setDoc(doc(db, "storeConfig", "general"), normalizedConfig, { merge: true });
+      await setDoc(doc(db, "storeConfig", "general"), normalizedConfig);
       setConfig(normalizedConfig);
       Swal.fire({
         icon: 'success',

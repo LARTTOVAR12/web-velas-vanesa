@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, onSnapshot, doc, updateDoc, deleteDoc, query, orderBy, addDoc } from 'firebase/firestore';
+import { collection, onSnapshot, doc, updateDoc, deleteDoc, query, orderBy, addDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import Swal from 'sweetalert2';
 import CustomStatusDropdown from './CustomStatusDropdown';
@@ -31,6 +31,7 @@ export default function CotizacionesAdmin() {
   const [showPriceModal, setShowPriceModal] = useState(false);
   const [priceInput, setPriceInput] = useState('');
   const [quoteToComplete, setQuoteToComplete] = useState(null);
+  const [isCompleting, setIsCompleting] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('Todos');
 
@@ -68,6 +69,10 @@ export default function CotizacionesAdmin() {
 
   const handleStatusChange = async (cotizacion, newStatus) => {
     if (newStatus === 'Completado') {
+      if (cotizacion.estado === 'Completado') {
+        Swal.fire('Ya completada', 'Esta cotización ya fue convertida en pedido.', 'info');
+        return;
+      }
       setQuoteToComplete(cotizacion);
       setPriceInput('');
       setShowPriceModal(true);
@@ -95,12 +100,14 @@ export default function CotizacionesAdmin() {
 
   const handleCompleteQuote = async (e) => {
     e.preventDefault();
+    if (isCompleting || !quoteToComplete) return;
     const totalAmount = parseFloat(priceInput);
     if (!priceInput || Number.isNaN(totalAmount) || totalAmount <= 0) {
       Swal.fire('Error', 'Ingrese un monto válido mayor a 0', 'error');
       return;
     }
 
+    setIsCompleting(true);
     try {
       const cantidad = Math.max(1, parseInt(quoteToComplete.cantidad, 10) || 1);
       const precioUnitario = Number((totalAmount / cantidad).toFixed(2));
@@ -130,32 +137,39 @@ export default function CotizacionesAdmin() {
         cotizacionId: quoteToComplete.id
       };
 
-      await addDoc(collection(db, "pedidos"), newOrder);
-      await updateDoc(doc(db, "cotizaciones", quoteToComplete.id), { estado: 'Completado' });
-      
-      // Enviar correo de confirmación de cotización aprobada
+      const batch = writeBatch(db);
+      const newOrderRef = doc(collection(db, "pedidos"));
+      batch.set(newOrderRef, newOrder);
+      batch.update(doc(db, "cotizaciones", quoteToComplete.id), { estado: 'Completado' });
+      await batch.commit();
+
+      // Enviar correo de confirmación de forma aislada para no revertir el éxito del pedido
       if (newOrder.clienteEmail && newOrder.clienteEmail !== 'sin-email@velitas.com') {
-        await addDoc(collection(db, 'mail'), {
-          to: newOrder.clienteEmail,
-          from: 'velitasvans@gmail.com',
-          message: {
-            subject: 'Tu cotización ha sido aprobada 🎉 - Velitas Vanesa',
-            html: `
-              <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
-                <h2 style="color: #8b5cf6;">¡Hola ${escapeHtml(newOrder.clienteNombre)}!</h2>
-                <p>Nos complace informarte que tu cotización para el evento <strong>${escapeHtml(quoteToComplete.tipoEvento)}</strong> ha sido aprobada y ahora es un pedido oficial en nuestro sistema.</p>
-                <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-                  <p style="margin: 5px 0;"><strong>Valor Total a pagar:</strong> $${newOrder.total.toLocaleString('es-CO')}</p>
-                  <p style="margin: 5px 0;"><strong>Cantidad de unidades:</strong> ${cantidad}</p>
+        try {
+          await addDoc(collection(db, 'mail'), {
+            to: newOrder.clienteEmail,
+            from: 'velitasvans@gmail.com',
+            message: {
+              subject: 'Tu cotización ha sido aprobada 🎉 - Velitas Vanesa',
+              html: `
+                <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+                  <h2 style="color: #8b5cf6;">¡Hola ${escapeHtml(newOrder.clienteNombre)}!</h2>
+                  <p>Nos complace informarte que tu cotización para el evento <strong>${escapeHtml(quoteToComplete.tipoEvento)}</strong> ha sido aprobada y ahora es un pedido oficial en nuestro sistema.</p>
+                  <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
+                    <p style="margin: 5px 0;"><strong>Valor Total a pagar:</strong> $${newOrder.total.toLocaleString('es-CO')}</p>
+                    <p style="margin: 5px 0;"><strong>Cantidad de unidades:</strong> ${cantidad}</p>
+                  </div>
+                  <p>Nos pondremos en contacto contigo pronto o puedes escribirnos respondiendo a este correo si tienes alguna duda sobre el pago o envío.</p>
+                  <p style="margin-top: 30px; font-size: 0.9em; color: #666;">Gracias por elegir Velitas Vanesa ❤️</p>
                 </div>
-                <p>Nos pondremos en contacto contigo pronto o puedes escribirnos respondiendo a este correo si tienes alguna duda sobre el pago o envío.</p>
-                <p style="margin-top: 30px; font-size: 0.9em; color: #666;">Gracias por elegir Velitas Vanesa ❤️</p>
-              </div>
-            `
-          }
-        });
+              `
+            }
+          });
+        } catch (mailErr) {
+          console.error("Pedido creado, pero falló el correo de notificación:", mailErr);
+        }
       }
-      
+
       if (selectedCotizacion && selectedCotizacion.id === quoteToComplete.id) {
         setSelectedCotizacion({ ...selectedCotizacion, estado: 'Completado' });
       }
@@ -163,10 +177,11 @@ export default function CotizacionesAdmin() {
       setShowPriceModal(false);
       setQuoteToComplete(null);
       Swal.fire('Éxito', 'Cotización completada y pedido generado', 'success');
-      
     } catch (error) {
       console.error("Error creating order:", error);
       Swal.fire('Error', 'Hubo un problema al procesar la cotización', 'error');
+    } finally {
+      setIsCompleting(false);
     }
   };
 
@@ -191,6 +206,7 @@ export default function CotizacionesAdmin() {
       }
     } catch (error) {
       console.error("Error deleting cotizacion:", error);
+      Swal.fire('Error', 'No se pudo eliminar la cotización.', 'error');
     }
   };
 
@@ -333,7 +349,9 @@ export default function CotizacionesAdmin() {
               </div>
               
               <div style={{ marginTop: '1rem', fontSize: '0.8rem', color: '#9ca3af', textAlign: 'center' }}>
-                Recibida el: {selectedCotizacion.fechaSolicitud?.toDate ? selectedCotizacion.fechaSolicitud.toDate().toLocaleString() : new Date(selectedCotizacion.fechaSolicitud).toLocaleString()}
+                Recibida el: {selectedCotizacion.fechaSolicitud?.toDate
+                  ? selectedCotizacion.fechaSolicitud.toDate().toLocaleString('es-CO')
+                  : (selectedCotizacion.fechaSolicitud ? new Date(selectedCotizacion.fechaSolicitud).toLocaleString('es-CO') : 'N/A')}
               </div>
 
               <button 
@@ -371,8 +389,8 @@ export default function CotizacionesAdmin() {
                 <button type="button" onClick={() => setShowPriceModal(false)} className="btn-secondary" style={{ padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid #d1d5db', backgroundColor: 'white', cursor: 'pointer' }}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary" style={{ padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', backgroundColor: '#f97316', color: 'white', fontWeight: 'bold', cursor: 'pointer' }}>
-                  Guardar y Crear
+                <button type="submit" disabled={isCompleting} className="btn-primary" style={{ padding: '0.5rem 1rem', borderRadius: '8px', border: 'none', backgroundColor: '#f97316', color: 'white', fontWeight: 'bold', cursor: isCompleting ? 'wait' : 'pointer', opacity: isCompleting ? 0.65 : 1 }}>
+                  {isCompleting ? 'Guardando...' : 'Guardar y Crear'}
                 </button>
               </div>
             </form>

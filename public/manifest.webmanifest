@@ -7,9 +7,9 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "background_color": "#fbf3f0",
-  "theme_color": "#f97316",
+  "theme_color": "#c68e5c",
   "categories": ["shopping", "lifestyle"],
   "icons": [
     {
