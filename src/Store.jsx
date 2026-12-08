@@ -27,6 +27,7 @@ import LegalModal from './components/LegalModal';
 import GiftKitModal from './components/GiftKitModal';
 import CandleCareSection from './components/CandleCareSection';
 import ClubSignupSection from './components/ClubSignupSection';
+import FeaturedReviewsSection from './components/FeaturedReviewsSection';
 import {
   AROMA_FAMILIES,
   extractUniqueAromas,
@@ -270,6 +271,7 @@ function Store() {
   
   const [productReviews, setProductReviews] = useState([]);
   const [reviewsSummary, setReviewsSummary] = useState({});
+  const [featuredReviewsData, setFeaturedReviewsData] = useState({ items: [], totalCount: 0, overallAverage: 0 });
   const [reviewText, setReviewText] = useState('');
   const [reviewRating, setReviewRating] = useState(5);
   const [submittingReview, setSubmittingReview] = useState(false);
@@ -551,19 +553,46 @@ function Store() {
       try {
         const reviewsSnapshot = await getDocs(collection(db, "resenas"));
         const summary = {};
+        const allReviews = [];
+        let totalSum = 0;
+        let totalCount = 0;
         reviewsSnapshot.docs.forEach(reviewDoc => {
           const data = reviewDoc.data();
           const pid = data.productId ? String(data.productId) : null;
           const ratingVal = Number(data.rating);
           if (!pid || Number.isNaN(ratingVal)) return;
+          totalSum += ratingVal;
+          totalCount += 1;
           if (!summary[pid]) {
             summary[pid] = { sum: 0, count: 0, average: 0 };
           }
           summary[pid].sum += ratingVal;
           summary[pid].count += 1;
           summary[pid].average = Number((summary[pid].sum / summary[pid].count).toFixed(1));
+
+          const cleanText = String(data.text || '').trim();
+          if (ratingVal >= 4 && cleanText.length >= 6) {
+            allReviews.push({
+              id: reviewDoc.id,
+              productId: pid,
+              rating: ratingVal,
+              text: cleanText,
+              userName: data.userName || 'Cliente',
+              userPhoto: data.userPhoto || '',
+              fecha: data.fecha || null
+            });
+          }
+        });
+        allReviews.sort((a, b) => {
+          if (b.rating !== a.rating) return b.rating - a.rating;
+          return (toDateSafe(b.fecha)?.getTime() || 0) - (toDateSafe(a.fecha)?.getTime() || 0);
         });
         setReviewsSummary(summary);
+        setFeaturedReviewsData({
+          items: allReviews.slice(0, 6),
+          totalCount,
+          overallAverage: totalCount > 0 ? Number((totalSum / totalCount).toFixed(1)) : 0
+        });
       } catch (err) {
         console.error("Error obteniendo resumen de reseñas:", err);
       }
@@ -3086,7 +3115,23 @@ function Store() {
           )}
           
           {loading ? (
-            <div style={{textAlign: 'center', padding: '2rem'}}>Cargando...</div>
+            <div className="products-grid" aria-busy="true" aria-label="Cargando catálogo de velas">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={`skeleton-${idx}`} className="product-card skeleton-card" aria-hidden="true">
+                  <div className="skeleton-box skeleton-image" />
+                  <div className="product-info" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    <div className="skeleton-box" style={{ height: '20px', width: '72%' }} />
+                    <div className="skeleton-box" style={{ height: '14px', width: '42%' }} />
+                    <div className="skeleton-box" style={{ height: '14px', width: '95%' }} />
+                    <div className="skeleton-box" style={{ height: '14px', width: '78%' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.65rem' }}>
+                      <div className="skeleton-box" style={{ height: '22px', width: '36%' }} />
+                      <div className="skeleton-box" style={{ height: '36px', width: '88px', borderRadius: '999px' }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : itemsToDisplay.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3rem 1rem', color: '#6b7280' }}>
               <p style={{ marginBottom: '1rem' }}>No hay velas que coincidan con los filtros seleccionados.</p>
@@ -3346,6 +3391,14 @@ function Store() {
             </div>
           </section>
         )}
+
+        <FeaturedReviewsSection
+          reviews={featuredReviewsData.items}
+          totalReviewsCount={featuredReviewsData.totalCount}
+          overallAverage={featuredReviewsData.overallAverage}
+          productsById={productsById}
+          onSelectProduct={openProductModal}
+        />
 
         <section id="faq-section" style={{ maxWidth: '960px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
           <h2 style={{ fontSize: '2.1rem', fontFamily: 'serif', color: '#1f2937', textAlign: 'center', marginBottom: '0.5rem' }}>

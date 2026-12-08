@@ -808,6 +808,124 @@ a {
   }
 }
 
+/* Catalog Skeleton Loaders */
+@keyframes skeletonShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-card {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.skeleton-box {
+  background: linear-gradient(90deg, #f3ede7 25%, #faf6f2 50%, #f3ede7 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+.skeleton-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-box {
+    animation: none;
+  }
+}
+
+/* Featured Reviews Section */
+.featured-reviews-section {
+  max-width: 1200px;
+  margin: 3.5rem auto 0 auto;
+  padding: 0 2rem;
+}
+
+.featured-reviews-pill {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #9a6234;
+  background: #fffaf5;
+  border: 1px solid #ead9c7;
+  padding: 0.28rem 0.8rem;
+  border-radius: 999px;
+}
+
+.featured-reviews-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.featured-review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 1.2rem 1.25rem;
+  background: #ffffff;
+  border: 1px solid #ece3da;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(154, 98, 52, 0.05);
+}
+
+.featured-review-text {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #374151;
+  line-height: 1.6;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.featured-review-product-link {
+  background: #faf5f0;
+  border: 1px solid #ead9c7;
+  color: #7c4a21;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  cursor: pointer;
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.featured-review-product-link:hover {
+  background: var(--primary-color);
+  border-color: var(--primary-color);
+  color: #ffffff;
+}
+
+@media (max-width: 960px) {
+  .featured-reviews-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .featured-reviews-section {
+    padding: 0 1rem;
+    margin-top: 2.5rem;
+  }
+
+  .featured-reviews-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .main-header {
   display: flex;
   justify-content: space-between;

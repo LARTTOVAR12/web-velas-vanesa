@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, runTransaction, deleteField, writeBatch } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, setDoc, onSnapshot, runTransaction, deleteField, writeBatch } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
@@ -191,6 +191,10 @@ function Admin() {
   const [quickEditMode, setQuickEditMode] = useState(false);
   const [quickEdits, setQuickEdits] = useState({});
   const [savingQuickEdits, setSavingQuickEdits] = useState(false);
+  const [internalOrderNotes, setInternalOrderNotes] = useState({});
+  const [internalNoteDraft, setInternalNoteDraft] = useState('');
+  const [savingInternalNote, setSavingInternalNote] = useState(false);
+  const [selectedClient, setSelectedClient] = useState(null);
 
   useEffect(() => {
     const meta = document.createElement('meta');
@@ -263,6 +267,7 @@ function Admin() {
     let unsubQuotes = () => {};
     let unsubStockAlerts = () => {};
     let unsubSubscribers = () => {};
+    let unsubInternalNotes = () => {};
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       unsubProductos();
@@ -271,12 +276,14 @@ function Admin() {
       unsubQuotes();
       unsubStockAlerts();
       unsubSubscribers();
+      unsubInternalNotes();
       unsubProductos = () => {};
       unsubPedidos = () => {};
       unsubConfig = () => {};
       unsubQuotes = () => {};
       unsubStockAlerts = () => {};
       unsubSubscribers = () => {};
+      unsubInternalNotes = () => {};
 
       setUser(currentUser);
       if (isVerifiedAdminUser(currentUser)) {
@@ -348,6 +355,16 @@ function Admin() {
         }, (error) => {
           console.error("Error obteniendo suscriptores:", error);
         });
+
+        unsubInternalNotes = onSnapshot(collection(db, "notasInternasPedidos"), (snapshot) => {
+          const map = {};
+          snapshot.docs.forEach((d) => {
+            map[d.id] = d.data();
+          });
+          setInternalOrderNotes(map);
+        }, (error) => {
+          console.error("Error obteniendo notas internas:", error);
+        });
       } else {
         setLoading(false);
       }
@@ -360,6 +377,7 @@ function Admin() {
       unsubQuotes();
       unsubStockAlerts();
       unsubSubscribers();
+      unsubInternalNotes();
     };
   }, []);
 
@@ -829,24 +847,58 @@ function Admin() {
 
   const handleOpenOrderModal = (pedido) => {
     setSelectedOrder(pedido);
+    setInternalNoteDraft(internalOrderNotes[pedido.id]?.texto || '');
     setIsOrderModalOpen(true);
   };
 
   const handleCloseOrderModal = () => {
     setIsOrderModalOpen(false);
     setSelectedOrder(null);
+    setInternalNoteDraft('');
+  };
+
+  const handleSaveInternalNote = async () => {
+    if (!isAdminUser || !selectedOrder?.id) return;
+    setSavingInternalNote(true);
+    try {
+      const cleanText = String(internalNoteDraft || '').trim().slice(0, 1000);
+      const noteRef = doc(db, 'notasInternasPedidos', selectedOrder.id);
+      if (!cleanText) {
+        await deleteDoc(noteRef);
+      } else {
+        await setDoc(noteRef, {
+          texto: cleanText,
+          updatedAt: new Date().toISOString(),
+          updatedBy: String(user?.email || '').slice(0, 254)
+        });
+      }
+      Swal.fire({
+        icon: 'success',
+        title: cleanText ? 'Nota interna guardada' : 'Nota interna eliminada',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2200
+      });
+    } catch (error) {
+      console.error('Error guardando nota interna:', error);
+      Swal.fire('Error', 'No se pudo guardar la nota interna.', 'error');
+    } finally {
+      setSavingInternalNote(false);
+    }
   };
 
   useEffect(() => {
-    if (!isModalOpen && !isOrderModalOpen) return undefined;
+    if (!isModalOpen && !isOrderModalOpen && !selectedClient) return undefined;
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return;
       if (isOrderModalOpen) handleCloseOrderModal();
+      else if (selectedClient) setSelectedClient(null);
       else if (isModalOpen) handleCloseModal();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isModalOpen, isOrderModalOpen]);
+  }, [isModalOpen, isOrderModalOpen, selectedClient]);
 
   const generateInvoicePDF = async (order) => {
     const [{ jsPDF }, { default: autoTable }] = await Promise.all([
@@ -1019,6 +1071,134 @@ function Admin() {
     doc.text("¡Gracias por iluminar tus momentos con Velitas Vanesa!", 105, 280, { align: 'center' });
 
     doc.save(`Recibo_VelitasVanesa_${order.id.slice(0, 8)}.pdf`);
+  };
+
+  const generateShippingLabelPDF = async (order) => {
+    const { jsPDF } = await import('jspdf');
+    const docPdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a6' });
+    const isLocal = isLocalBogotaOrder(order);
+    const shortId = `#${String(order.id || '').slice(0, 8).toUpperCase()}`;
+    const itemsList = Array.isArray(order.items) ? order.items.filter(it => it && typeof it === 'object') : [];
+    const totalUnits = itemsList.reduce((acc, it) => acc + (Number(it.cantidad || it.quantity) || 1), 0);
+    const guiaVal = String(order.guiaEnvio || order.guia || '').trim();
+
+    docPdf.setFont('helvetica');
+    docPdf.setDrawColor(40, 40, 40);
+    docPdf.setLineWidth(0.7);
+    docPdf.rect(4, 4, 97, 140);
+
+    // Encabezado
+    docPdf.setFillColor(154, 98, 52);
+    docPdf.rect(4, 4, 97, 16, 'F');
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(13);
+    docPdf.text('VELITAS VANESA', 8, 12);
+    docPdf.setFontSize(9);
+    docPdf.setFont('helvetica', 'normal');
+    docPdf.text(`PEDIDO ${shortId}`, 97, 12, { align: 'right' });
+    docPdf.setFontSize(7.5);
+    docPdf.text('Velas Artesanales de Cera de Soja', 8, 17);
+    docPdf.text(toDateSafe(order.fecha)?.toLocaleDateString('es-CO') || new Date().toLocaleDateString('es-CO'), 97, 17, { align: 'right' });
+
+    // Remitente
+    docPdf.setTextColor(80, 80, 80);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(7.5);
+    docPdf.text('REMITENTE:', 8, 26);
+    docPdf.setFont('helvetica', 'normal');
+    docPdf.setTextColor(30, 30, 30);
+    docPdf.text(`Velitas Vanesa · Tel: ${storeConfig.whatsappNumber || '+57 322 857 5725'}`, 8, 30.5);
+    docPdf.text('Bogotá, Colombia · Transv. 73 G Bis A #73 B Sur-23', 8, 34.5);
+
+    docPdf.setDrawColor(200, 200, 200);
+    docPdf.setLineWidth(0.3);
+    docPdf.line(8, 38, 97, 38);
+
+    // Destinatario (Destacado)
+    docPdf.setTextColor(154, 98, 52);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(8.5);
+    docPdf.text('DESTINATARIO:', 8, 44);
+
+    docPdf.setTextColor(15, 15, 15);
+    docPdf.setFontSize(12);
+    const nameLines = docPdf.splitTextToSize(String(order.clienteNombre || 'Cliente').toUpperCase(), 89);
+    docPdf.text(nameLines, 8, 50.5);
+    let y = 50.5 + nameLines.length * 5.2;
+
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(9.5);
+    docPdf.text(`Tel: ${order.clienteTelefono || 'Sin teléfono'}`, 8, y + 1);
+    y += 6.5;
+
+    docPdf.setFont('helvetica', 'normal');
+    docPdf.setFontSize(9.5);
+    const addrLines = docPdf.splitTextToSize(`Dirección: ${order.clienteDireccion || 'Sin dirección'}`, 89);
+    docPdf.text(addrLines, 8, y);
+    y += addrLines.length * 4.6 + 2;
+
+    // Badge Local / Nacional
+    docPdf.setFillColor(isLocal ? 220 : 224, isLocal ? 252 : 231, isLocal ? 231 : 255);
+    docPdf.roundedRect(8, y, 89, 8.5, 1.5, 1.5, 'F');
+    docPdf.setTextColor(isLocal ? 22 : 55, isLocal ? 101 : 48, isLocal ? 52 : 163);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(8.5);
+    const destinoLabel = isLocal
+      ? 'ENTREGA LOCAL — BOGOTÁ Y SABANA'
+      : `ENVÍO NACIONAL${order.transportadora ? ` · ${String(order.transportadora).toUpperCase()}` : ''}`;
+    docPdf.text(destinoLabel, 52.5, y + 5.7, { align: 'center' });
+    y += 12;
+
+    if (guiaVal) {
+      docPdf.setTextColor(30, 30, 30);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(8.5);
+      docPdf.text(`Guía: ${guiaVal}`, 8, y);
+      y += 5;
+    }
+
+    // Contra Entrega alert if applicable
+    if (order.metodoPago === 'Contra Entrega') {
+      docPdf.setFillColor(254, 243, 199);
+      docPdf.roundedRect(8, y, 89, 9, 1.5, 1.5, 'F');
+      docPdf.setTextColor(146, 64, 14);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(9);
+      docPdf.text(`COBRAR CONTRA ENTREGA: $${Number(order.total || 0).toLocaleString('es-CO')}`, 52.5, y + 6, { align: 'center' });
+      y += 12;
+    }
+
+    // Resumen de contenido
+    docPdf.setDrawColor(210, 210, 210);
+    docPdf.line(8, y, 97, y);
+    y += 5;
+    docPdf.setTextColor(60, 60, 60);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(8);
+    docPdf.text(`CONTENIDO (${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}):`, 8, y);
+    y += 4.2;
+    docPdf.setFont('helvetica', 'normal');
+    docPdf.setFontSize(7.5);
+    const itemsPreview = itemsList
+      .slice(0, 4)
+      .map(it => `• ${it.cantidad || it.quantity || 1}x ${String(it.nombre || 'Vela').slice(0, 42)}`)
+      .join('\n') + (itemsList.length > 4 ? `\n+ ${itemsList.length - 4} artículo(s) más` : '');
+    const wrappedItems = docPdf.splitTextToSize(itemsPreview || 'Velas artesanales', 89);
+    docPdf.text(wrappedItems.slice(0, 5), 8, y);
+
+    // Sello FRÁGIL inferior
+    docPdf.setFillColor(220, 38, 38);
+    docPdf.rect(8, 126, 89, 13, 'F');
+    docPdf.setTextColor(255, 255, 255);
+    docPdf.setFont('helvetica', 'bold');
+    docPdf.setFontSize(10.5);
+    docPdf.text('FRÁGIL — VELAS ARTESANALES', 52.5, 132, { align: 'center' });
+    docPdf.setFont('helvetica', 'normal');
+    docPdf.setFontSize(7.2);
+    docPdf.text('Mantener en lugar fresco · No exponer al sol ni al calor', 52.5, 136.5, { align: 'center' });
+
+    docPdf.save(`Etiqueta_Envio_${order.id.slice(0, 8)}.pdf`);
   };
 
   const handleInputChange = (e) => {
@@ -1517,18 +1697,21 @@ function Admin() {
 
       if (!clientesMap[idCliente]) {
         clientesMap[idCliente] = {
+          id: idCliente,
           nombre: pedido.clienteNombre || 'Sin Nombre',
           email: normEmail ? pedido.clienteEmail.trim() : 'N/A',
           telefono: pedido.clienteTelefono || 'N/A',
           direccion: pedido.clienteDireccion || 'N/A',
           totalComprado: 0,
           numeroPedidos: 0,
-          ultimoPedido: pedido.fecha || pedido.timestamp
+          ultimoPedido: pedido.fecha || pedido.timestamp,
+          pedidos: []
         };
       }
 
       clientesMap[idCliente].totalComprado += Number(pedido.total) || 0;
       clientesMap[idCliente].numeroPedidos += 1;
+      clientesMap[idCliente].pedidos.push(pedido);
 
       const currentDate = getOrderTimeMs(pedido);
       const lastDate = toDateSafe(clientesMap[idCliente].ultimoPedido)?.getTime() || Number(clientesMap[idCliente].ultimoPedido) || 0;
@@ -1925,7 +2108,7 @@ function Admin() {
                         <button
                           key={order.id}
                           type="button"
-                          onClick={() => setSelectedOrder(order)}
+                          onClick={() => handleOpenOrderModal(order)}
                           className="dash-recent-order-row"
                         >
                           <div style={{ minWidth: 0, textAlign: 'left' }}>
@@ -2522,11 +2705,18 @@ function Admin() {
                     <tr key={pedido.id}>
                       <td>
                         <div className="prod-name">#{pedido.id.slice(0,6)}</div>
-                        {isSafeHttpUrl(pedido.comprobanteUrl) && (
-                          <span style={{ display: 'inline-block', marginTop: '2px', fontSize: '0.7rem', backgroundColor: '#ecfdf5', color: '#047857', padding: '1px 6px', borderRadius: '99px', fontWeight: 600 }}>
-                            🧾 Comprobante
-                          </span>
-                        )}
+                        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '2px' }}>
+                          {isSafeHttpUrl(pedido.comprobanteUrl) && (
+                            <span style={{ display: 'inline-block', fontSize: '0.7rem', backgroundColor: '#ecfdf5', color: '#047857', padding: '1px 6px', borderRadius: '99px', fontWeight: 600 }}>
+                              🧾 Comprobante
+                            </span>
+                          )}
+                          {internalOrderNotes[pedido.id]?.texto && (
+                            <span style={{ display: 'inline-block', fontSize: '0.7rem', backgroundColor: '#f3e8ff', color: '#6b21a8', padding: '1px 6px', borderRadius: '99px', fontWeight: 600 }}>
+                              🔒 Nota
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td>
                         <div className="prod-name">{pedido.clienteNombre || 'Cliente anónimo'}</div>
@@ -2546,8 +2736,11 @@ function Admin() {
                         <button className="btn-icon edit" title="Ver detalles" onClick={() => handleOpenOrderModal(pedido)}>
                           <EyeIcon />
                         </button>
-                        <button className="btn-icon" title="Descargar PDF" onClick={() => generateInvoicePDF(pedido)} style={{ color: '#10b981', marginLeft: '5px' }}>
+                        <button className="btn-icon" title="Descargar recibo PDF" onClick={() => generateInvoicePDF(pedido)} style={{ color: '#10b981', marginLeft: '5px' }}>
                           <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                        </button>
+                        <button className="btn-icon" title="Imprimir etiqueta de envío" onClick={() => generateShippingLabelPDF(pedido)} style={{ color: '#9a6234', marginLeft: '5px' }}>
+                          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
                         </button>
                       </td>
                     </tr>
@@ -2599,11 +2792,17 @@ function Admin() {
                     <th>Total Comprado</th>
                     <th>Pedidos</th>
                     <th>Último Pedido</th>
+                    <th className="text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredClients.map((cliente, idx) => (
-                    <tr key={idx}>
+                  {filteredClients.map((cliente, idx) => {
+                    const waClientLink = getCustomerWhatsAppLink(
+                      cliente.telefono,
+                      `¡Hola ${cliente.nombre}! 🕯️ Te escribimos de Velitas Vanesa. Gracias por confiar en nuestras velas artesanales.`
+                    );
+                    return (
+                    <tr key={cliente.id || idx} onClick={() => setSelectedClient(cliente)} style={{ cursor: 'pointer' }}>
                       <td>
                         <div className="prod-name">{cliente.nombre}</div>
                       </td>
@@ -2627,11 +2826,32 @@ function Admin() {
                       <td>
                         {toDateSafe(cliente.ultimoPedido)?.toLocaleDateString('es-CO') || '-'}
                       </td>
+                      <td className="text-right actions-cell" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClient(cliente)}
+                          className="btn-secondary"
+                          style={{ fontSize: '0.76rem', padding: '0.3rem 0.6rem', marginRight: '0.35rem' }}
+                        >
+                          Ver ficha
+                        </button>
+                        {waClientLink && (
+                          <a
+                            href={waClientLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ fontSize: '0.76rem', fontWeight: 600, padding: '0.3rem 0.6rem', borderRadius: '6px', backgroundColor: '#dcfce7', color: '#166534', textDecoration: 'none' }}
+                          >
+                            WhatsApp
+                          </a>
+                        )}
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {filteredClients.length === 0 && (
                     <tr>
-                      <td colSpan="6" className="text-center empty-state">
+                      <td colSpan="7" className="text-center empty-state">
                         No se encontraron clientes con ese criterio.
                       </td>
                     </tr>
@@ -3070,6 +3290,37 @@ function Admin() {
                   </div>
                 </div>
               )}
+
+              {/* Nota interna privada (solo Admin) */}
+              <div style={{ padding: '0 1.5rem 1.25rem 1.5rem' }}>
+                <div style={{ background: '#faf5ff', padding: '0.95rem 1rem', borderRadius: '8px', borderLeft: '4px solid #7c3aed' }}>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 0.45rem', fontWeight: 'bold', color: '#5b21b6' }}>
+                    🔒 Nota interna (solo visible para Admin)
+                  </h3>
+                  <textarea
+                    rows={2}
+                    maxLength={1000}
+                    value={internalNoteDraft}
+                    onChange={(e) => setInternalNoteDraft(e.target.value)}
+                    placeholder="Ej: Pagó por Nequi a las 4pm / Entregar después de las 6pm en portería..."
+                    style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '6px', border: '1px solid #d8b4fe', fontSize: '0.88rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box', backgroundColor: '#ffffff' }}
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                    <span style={{ fontSize: '0.75rem', color: '#6b7280' }}>
+                      El cliente nunca verá esta nota al rastrear su pedido.
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={savingInternalNote}
+                      onClick={handleSaveInternalNote}
+                      style={{ fontSize: '0.8rem', padding: '0.4rem 0.85rem', borderColor: '#c4b5fd', color: '#5b21b6', fontWeight: 600 }}
+                    >
+                      {savingInternalNote ? 'Guardando...' : 'Guardar nota interna'}
+                    </button>
+                  </div>
+                </div>
+              </div>
             </div>
             <div className="modal-actions" style={{ padding: '1rem 1.5rem', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -3082,6 +3333,14 @@ function Admin() {
                 />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => generateShippingLabelPDF(selectedOrder)}
+                  className="btn-secondary"
+                  style={{ backgroundColor: '#fffaf5', color: '#7c4a21', borderColor: '#d6bfa9', fontWeight: 600, fontSize: '0.85rem' }}
+                >
+                  🖨️ Etiqueta de envío
+                </button>
                 {isValidRecipientEmail(selectedOrder.clienteEmail) && (
                   <button
                     type="button"
@@ -3117,6 +3376,101 @@ function Admin() {
                   );
                 })()}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Ficha de Cliente */}
+      {selectedClient && (
+        <div className="modal-overlay" onClick={() => setSelectedClient(null)}>
+          <div className="modal-content" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="modal-header" style={{ flexShrink: 0 }}>
+              <div>
+                <h2 style={{ margin: 0 }}>{selectedClient.nombre}</h2>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: '#6b7280' }}>
+                  {selectedClient.telefono} · {selectedClient.email}
+                </p>
+              </div>
+              <button type="button" className="btn-close" aria-label="Cerrar ficha de cliente" onClick={() => setSelectedClient(null)}>
+                <CloseIcon />
+              </button>
+            </div>
+            <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.75rem', marginBottom: '1.15rem' }}>
+                <div style={{ background: '#f9fafb', padding: '0.8rem', borderRadius: '10px', border: '1px solid #f3f4f6' }}>
+                  <div style={{ fontSize: '0.74rem', color: '#6b7280', fontWeight: 600 }}>Total Comprado</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#16a34a' }}>${selectedClient.totalComprado.toLocaleString('es-CO')}</div>
+                </div>
+                <div style={{ background: '#f9fafb', padding: '0.8rem', borderRadius: '10px', border: '1px solid #f3f4f6' }}>
+                  <div style={{ fontSize: '0.74rem', color: '#6b7280', fontWeight: 600 }}>Pedidos</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#1f2937' }}>{selectedClient.numeroPedidos}</div>
+                </div>
+                <div style={{ background: '#f9fafb', padding: '0.8rem', borderRadius: '10px', border: '1px solid #f3f4f6' }}>
+                  <div style={{ fontSize: '0.74rem', color: '#6b7280', fontWeight: 600 }}>Ticket Prom.</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#9a6234' }}>
+                    ${Math.round(selectedClient.totalComprado / Math.max(1, selectedClient.numeroPedidos)).toLocaleString('es-CO')}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ fontSize: '0.86rem', color: '#374151', marginBottom: '1.15rem', padding: '0.7rem 0.9rem', background: '#fffaf5', borderRadius: '8px', border: '1px solid #ead9c7' }}>
+                <strong>📍 Última dirección:</strong> {selectedClient.direccion || 'No registrada'}
+              </div>
+
+              <h3 style={{ fontSize: '0.96rem', margin: '0 0 0.65rem', color: '#1f2937' }}>
+                Historial de Pedidos ({(selectedClient.pedidos || []).length})
+              </h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {(selectedClient.pedidos || []).map((ord) => (
+                  <div key={ord.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', padding: '0.7rem 0.85rem', borderRadius: '10px', border: '1px solid #e5e7eb', background: '#ffffff', flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: '0.88rem', color: '#1f2937' }}>
+                        Pedido #{ord.id.slice(0, 6)} · <span style={{ color: '#6b7280', fontWeight: 500 }}>{toDateSafe(ord.fecha)?.toLocaleDateString('es-CO') || '-'}</span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: '#6b7280' }}>
+                        {ord.estado || 'Pendiente'} · {ord.metodoPago || 'Pago'} · {(Array.isArray(ord.items) ? ord.items.length : 0)} ref.
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                      <strong style={{ fontSize: '0.9rem', color: '#1f2937' }}>${Number(ord.total || 0).toLocaleString('es-CO')}</strong>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ fontSize: '0.78rem', padding: '0.32rem 0.65rem' }}
+                        onClick={() => {
+                          setSelectedClient(null);
+                          handleOpenOrderModal(ord);
+                        }}
+                      >
+                        Ver pedido →
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="modal-actions" style={{ padding: '0.9rem 1.5rem', borderTop: '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', flexShrink: 0 }}>
+              {(() => {
+                const waUrl = getCustomerWhatsAppLink(
+                  selectedClient.telefono,
+                  `¡Hola ${selectedClient.nombre}! 🕯️ Te saludamos desde Velitas Vanesa. Gracias por ser parte de nuestros clientes.`
+                );
+                return waUrl ? (
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secondary"
+                    style={{ backgroundColor: '#dcfce7', color: '#166534', borderColor: '#86efac', fontWeight: 600, fontSize: '0.85rem', textDecoration: 'none' }}
+                  >
+                    💬 Escribir por WhatsApp
+                  </a>
+                ) : <span />;
+              })()}
+              <button type="button" className="btn-primary" onClick={() => setSelectedClient(null)}>
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
