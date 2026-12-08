@@ -161,6 +161,7 @@ function Admin() {
   const [pedidos, setPedidos] = useState([]);
   const [stockAlerts, setStockAlerts] = useState([]);
   const [pendingQuotesCount, setPendingQuotesCount] = useState(0);
+  const [subscribersCount, setSubscribersCount] = useState(0);
   const [storeConfig, setStoreConfig] = useState({
     whatsappNumber: '+573228575725',
     contactEmail: 'velitasvans@gmail.com'
@@ -261,6 +262,7 @@ function Admin() {
     let unsubConfig = () => {};
     let unsubQuotes = () => {};
     let unsubStockAlerts = () => {};
+    let unsubSubscribers = () => {};
 
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       unsubProductos();
@@ -268,11 +270,13 @@ function Admin() {
       unsubConfig();
       unsubQuotes();
       unsubStockAlerts();
+      unsubSubscribers();
       unsubProductos = () => {};
       unsubPedidos = () => {};
       unsubConfig = () => {};
       unsubQuotes = () => {};
       unsubStockAlerts = () => {};
+      unsubSubscribers = () => {};
 
       setUser(currentUser);
       if (isVerifiedAdminUser(currentUser)) {
@@ -337,6 +341,13 @@ function Admin() {
         }, (error) => {
           console.error("Error obteniendo alertas de stock:", error);
         });
+
+        unsubSubscribers = onSnapshot(collection(db, "suscriptores"), (snapshot) => {
+          const activeCount = snapshot.docs.filter(d => d.data().activo !== false).length;
+          setSubscribersCount(activeCount);
+        }, (error) => {
+          console.error("Error obteniendo suscriptores:", error);
+        });
       } else {
         setLoading(false);
       }
@@ -348,6 +359,7 @@ function Admin() {
       unsubConfig();
       unsubQuotes();
       unsubStockAlerts();
+      unsubSubscribers();
     };
   }, []);
 
@@ -1301,24 +1313,33 @@ function Admin() {
 
   const dashboardStats = useMemo(() => {
     let totalRevenue = 0;
+    let totalDiscounts = 0;
     let pendingOrders = 0;
     let validOrdersCount = 0;
-    const monthlySales = Object.create(null);
+    const statusCounts = { Pendiente: 0, Procesando: 0, Enviado: 0, Entregado: 0, Cancelado: 0 };
+    const salesBuckets = Object.create(null);
     const productSales = Object.create(null);
-
+    const aromaSales = Object.create(null);
+    const paymentSales = Object.create(null);
     const locationSales = { bogota: 0, nacional: 0 };
 
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
     const startOf7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
+    const startOfPrev7Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 13).getTime();
     const startOf30Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29).getTime();
+    const startOfPrev30Days = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 59).getTime();
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
-    const cutoffMs =
-      dashboardRange === 'today' ? startOfToday :
-      dashboardRange === '7d' ? startOf7Days :
-      dashboardRange === '30d' ? startOf30Days :
-      dashboardRange === 'month' ? startOfMonth :
-      0;
+    const startOfPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+
+    const rangeMeta = {
+      today: { cutoffMs: startOfToday, prevStartMs: startOfYesterday, prevEndMs: startOfToday, prevLabel: 'vs ayer', seriesMode: 'hour', seriesTitle: 'Ventas de Hoy (por hora)' },
+      '7d': { cutoffMs: startOf7Days, prevStartMs: startOfPrev7Days, prevEndMs: startOf7Days, prevLabel: 'vs 7 días ant.', seriesMode: 'day', seriesTitle: 'Ventas Diarias (últimos 7 días)' },
+      '30d': { cutoffMs: startOf30Days, prevStartMs: startOfPrev30Days, prevEndMs: startOf30Days, prevLabel: 'vs 30 días ant.', seriesMode: 'day', seriesTitle: 'Ventas Diarias (últimos 30 días)' },
+      month: { cutoffMs: startOfMonth, prevStartMs: startOfPrevMonth, prevEndMs: startOfMonth, prevLabel: 'vs mes anterior', seriesMode: 'day', seriesTitle: 'Ventas Diarias (este mes)' },
+      all: { cutoffMs: 0, prevStartMs: 0, prevEndMs: 0, prevLabel: '', seriesMode: 'month', seriesTitle: 'Ventas por Mes' }
+    }[dashboardRange] || { cutoffMs: 0, prevStartMs: 0, prevEndMs: 0, prevLabel: '', seriesMode: 'month', seriesTitle: 'Ventas por Mes' };
 
     const getOrderTimeMs = (pedido) => {
       const dt = toDateSafe(pedido.fecha);
@@ -1326,12 +1347,42 @@ function Admin() {
       return Number(pedido.timestamp) || 0;
     };
 
-    const rangedPedidos = cutoffMs > 0
-      ? pedidos.filter(p => getOrderTimeMs(p) >= cutoffMs)
+    const formatDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const formatDayLabel = (d) => d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
+
+    if (rangeMeta.seriesMode === 'day') {
+      const cursor = new Date(rangeMeta.cutoffMs);
+      const endMs = startOfToday;
+      while (cursor.getTime() <= endMs) {
+        const key = formatDayKey(cursor);
+        salesBuckets[key] = { name: formatDayLabel(cursor), Ventas: 0, Pedidos: 0 };
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+
+    const rangedPedidos = rangeMeta.cutoffMs > 0
+      ? pedidos.filter(p => getOrderTimeMs(p) >= rangeMeta.cutoffMs)
       : pedidos;
 
+    let prevRevenue = 0;
+    let prevOrders = 0;
+    if (rangeMeta.prevStartMs > 0) {
+      pedidos.forEach(p => {
+        if ((p.estado || '').toLowerCase() === 'cancelado') return;
+        const ms = getOrderTimeMs(p);
+        if (ms >= rangeMeta.prevStartMs && ms < rangeMeta.prevEndMs) {
+          prevRevenue += Number(p.total) || 0;
+          prevOrders += 1;
+        }
+      });
+    }
+
     rangedPedidos.forEach(pedido => {
-      const estadoLower = (pedido.estado || 'Pendiente').toLowerCase();
+      const estadoRaw = pedido.estado || 'Pendiente';
+      const estadoLower = estadoRaw.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(statusCounts, estadoRaw)) {
+        statusCounts[estadoRaw] += 1;
+      }
       if (estadoLower === 'pendiente') {
         pendingOrders += 1;
       }
@@ -1342,6 +1393,14 @@ function Admin() {
       validOrdersCount += 1;
       const pedidoTotal = Number(pedido.total) || 0;
       totalRevenue += pedidoTotal;
+      totalDiscounts += Number(pedido.descuento) || 0;
+
+      const payMethod = String(pedido.metodoPago || 'Sin especificar').trim() || 'Sin especificar';
+      if (!paymentSales[payMethod]) {
+        paymentSales[payMethod] = { name: payMethod, Ingresos: 0, Pedidos: 0 };
+      }
+      paymentSales[payMethod].Ingresos += pedidoTotal;
+      paymentSales[payMethod].Pedidos += 1;
 
       if (isLocalBogotaOrder(pedido)) {
         locationSales.bogota += 1;
@@ -1353,12 +1412,30 @@ function Admin() {
       if (orderMs > 0) {
         const date = new Date(orderMs);
         if (!Number.isNaN(date.getTime())) {
-          const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-          const monthLabel = date.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
-          if (!monthlySales[monthKey]) {
-            monthlySales[monthKey] = { name: monthLabel, Ventas: 0 };
+          if (rangeMeta.seriesMode === 'day') {
+            const key = formatDayKey(date);
+            if (!salesBuckets[key]) {
+              salesBuckets[key] = { name: formatDayLabel(date), Ventas: 0, Pedidos: 0 };
+            }
+            salesBuckets[key].Ventas += pedidoTotal;
+            salesBuckets[key].Pedidos += 1;
+          } else if (rangeMeta.seriesMode === 'hour') {
+            const h = String(date.getHours()).padStart(2, '0');
+            const key = `${h}:00`;
+            if (!salesBuckets[key]) {
+              salesBuckets[key] = { name: `${h}h`, Ventas: 0, Pedidos: 0 };
+            }
+            salesBuckets[key].Ventas += pedidoTotal;
+            salesBuckets[key].Pedidos += 1;
+          } else {
+            const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+            const monthLabel = date.toLocaleString('es-ES', { month: 'short', year: '2-digit' });
+            if (!salesBuckets[monthKey]) {
+              salesBuckets[monthKey] = { name: monthLabel, Ventas: 0, Pedidos: 0 };
+            }
+            salesBuckets[monthKey].Ventas += pedidoTotal;
+            salesBuckets[monthKey].Pedidos += 1;
           }
-          monthlySales[monthKey].Ventas += pedidoTotal;
         }
       }
 
@@ -1367,28 +1444,66 @@ function Admin() {
           if (!item || typeof item !== 'object') return;
           const qty = Number(item.quantity || item.cantidad || 1);
           if (!Number.isFinite(qty) || qty <= 0) return;
+          const unitPrice = Number(item.precio) || 0;
           const prodLabel = stripVariantSuffix(item.baseNombre || item.nombre || 'Producto');
-          if (!prodLabel) return;
-          productSales[prodLabel] = (productSales[prodLabel] || 0) + qty;
+          if (prodLabel) {
+            if (!productSales[prodLabel]) {
+              productSales[prodLabel] = { Cantidad: 0, Ingresos: 0 };
+            }
+            productSales[prodLabel].Cantidad += qty;
+            productSales[prodLabel].Ingresos += qty * unitPrice;
+          }
+
+          let aroma = String(item.aroma || item.aromaSeleccionado || '').trim();
+          if (!aroma && typeof item.nombre === 'string') {
+            const match = item.nombre.match(/Aroma:\s*([^,)]+)/i);
+            if (match) aroma = match[1].trim();
+          }
+          if (aroma) {
+            aromaSales[aroma] = (aromaSales[aroma] || 0) + qty;
+          }
         });
       }
     });
 
+    const computeDeltaPct = (curr, prev) => {
+      if (!rangeMeta.prevStartMs) return null;
+      if (prev === 0) return curr > 0 ? 100 : 0;
+      return Math.round(((curr - prev) / prev) * 100);
+    };
+
+    const revenueDeltaPct = computeDeltaPct(totalRevenue, prevRevenue);
+    const ordersDeltaPct = computeDeltaPct(validOrdersCount, prevOrders);
+
     const locationData = [
-      { name: 'Bogotá', value: locationSales.bogota },
+      { name: 'Bogotá y Sabana', value: locationSales.bogota },
       { name: 'Nacional', value: locationSales.nacional }
     ];
 
-    const monthlyData = Object.keys(monthlySales)
+    const salesSeriesData = Object.keys(salesBuckets)
       .sort()
-      .map(key => monthlySales[key]);
+      .map(key => salesBuckets[key]);
 
     const topProductsData = Object.keys(productSales)
-      .map(name => ({ name, Cantidad: productSales[name] }))
+      .map(name => ({
+        name,
+        shortName: name.length > 18 ? `${name.slice(0, 17)}…` : name,
+        Cantidad: productSales[name].Cantidad,
+        Ingresos: Math.round(productSales[name].Ingresos)
+      }))
       .sort((a, b) => b.Cantidad - a.Cantidad)
-      .slice(0, 5);
+      .slice(0, 6);
 
-    const COLORS = ['#f97316', '#fb923c', '#fdba74', '#fed7aa', '#ffedd5'];
+    const paymentMethodData = Object.values(paymentSales)
+      .sort((a, b) => b.Ingresos - a.Ingresos);
+
+    const topAromasData = Object.keys(aromaSales)
+      .map(name => ({ name, Cantidad: aromaSales[name] }))
+      .sort((a, b) => b.Cantidad - a.Cantidad)
+      .slice(0, 6);
+
+    const COLORS = ['#9a6234', '#c27d48', '#d97706', '#0f766e', '#2563eb', '#7c3aed'];
+    const LOCATION_COLORS = ['#9a6234', '#2563eb'];
 
     const clientesMap = Object.create(null);
     pedidos.forEach(pedido => {
@@ -1431,9 +1546,36 @@ function Admin() {
       p => p.tipoEntrega !== 'bajo_pedido' && typeof p.stock === 'number' && p.stock === 0
     ).length;
     const averageTicket = validOrdersCount > 0 ? Math.round(totalRevenue / validOrdersCount) : 0;
+    const allPendingOrdersCount = pedidos.filter(p => (p.estado || 'Pendiente').toLowerCase() === 'pendiente').length;
+    const pendingStockAlertsCount = stockAlerts.filter(a => !a.atendido).length;
+    const recentOrders = pedidos.slice(0, 5);
 
-    return { totalRevenue, totalOrders: validOrdersCount, pendingOrders, averageTicket, lowStockCount, outOfStockCount, monthlyData, topProductsData, COLORS, clientesData, locationData };
-  }, [pedidos, productos, dashboardRange]);
+    return {
+      totalRevenue,
+      totalDiscounts,
+      totalOrders: validOrdersCount,
+      pendingOrders,
+      allPendingOrdersCount,
+      averageTicket,
+      lowStockCount,
+      outOfStockCount,
+      pendingStockAlertsCount,
+      statusCounts,
+      revenueDeltaPct,
+      ordersDeltaPct,
+      prevPeriodLabel: rangeMeta.prevLabel,
+      salesSeriesTitle: rangeMeta.seriesTitle,
+      salesSeriesData,
+      topProductsData,
+      paymentMethodData,
+      topAromasData,
+      COLORS,
+      LOCATION_COLORS,
+      clientesData,
+      locationData,
+      recentOrders
+    };
+  }, [pedidos, productos, stockAlerts, dashboardRange]);
 
   const productCategories = useMemo(() => {
     const set = new Set(productos.map(p => p.categoria || 'Sin categoría'));
@@ -1584,8 +1726,38 @@ function Admin() {
       <main className="admin-main">
         {activeTab === 'dashboard' && (
           <>
-            <div className="main-header" style={{ flexWrap: 'wrap', gap: '1rem' }}>
-              <h1>Dashboard de Estadísticas</h1>
+            <div className="main-header" style={{ flexWrap: 'wrap', gap: '1rem', marginBottom: '1.15rem' }}>
+              <div>
+                <h1 style={{ marginBottom: '0.35rem' }}>Dashboard de Estadísticas</h1>
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    padding: '0.2rem 0.6rem',
+                    borderRadius: '999px',
+                    backgroundColor: storeConfig.vacationMode ? '#fee2e2' : '#dcfce7',
+                    color: storeConfig.vacationMode ? '#991b1b' : '#166534'
+                  }}>
+                    {storeConfig.vacationMode ? '⏸️ Tienda en pausa' : '🟢 Tienda abierta'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setSettingsInitialCard('emails'); setActiveTab('settings'); }}
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      padding: '0.2rem 0.6rem',
+                      borderRadius: '999px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      backgroundColor: isEmailJsConfigured(storeConfig) ? '#eff6ff' : '#f3f4f6',
+                      color: isEmailJsConfigured(storeConfig) ? '#1d4ed8' : '#6b7280'
+                    }}
+                  >
+                    {isEmailJsConfigured(storeConfig) ? '📧 Correos activos' : '📧 Configurar correos'}
+                  </button>
+                </div>
+              </div>
               <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
                 {[
                   { id: 'all', label: 'Todo' },
@@ -1601,8 +1773,8 @@ function Admin() {
                     style={{
                       padding: '0.4rem 0.85rem',
                       borderRadius: '99px',
-                      border: `1px solid ${dashboardRange === opt.id ? '#f97316' : '#d1d5db'}`,
-                      backgroundColor: dashboardRange === opt.id ? '#f97316' : 'white',
+                      border: `1px solid ${dashboardRange === opt.id ? '#9a6234' : '#d1d5db'}`,
+                      backgroundColor: dashboardRange === opt.id ? '#9a6234' : 'white',
                       color: dashboardRange === opt.id ? 'white' : '#374151',
                       fontSize: '0.82rem',
                       fontWeight: dashboardRange === opt.id ? 700 : 500,
@@ -1614,85 +1786,315 @@ function Admin() {
                 ))}
               </div>
             </div>
-            
+
             <div className="admin-kpi-grid">
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Ingresos Totales</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#1f2937', margin: 0 }}>${dashboardStats.totalRevenue.toLocaleString('es-CO')}</p>
-                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>Ticket prom.: ${dashboardStats.averageTicket.toLocaleString('es-CO')}</small>
-              </div>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Pedidos Totales</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#1f2937', margin: 0 }}>{dashboardStats.totalOrders}</p>
-              </div>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: '4px solid #f97316' }}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Pedidos Pendientes</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#f97316', margin: 0 }}>{dashboardStats.pendingOrders}</p>
-              </div>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: `4px solid ${dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#10b981'}`, cursor: 'pointer' }} onClick={() => setActiveTab('productos')}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Stock Bajo / Agotados</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#10b981', margin: 0 }}>
-                  {dashboardStats.lowStockCount}
+              <div className="dash-kpi-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                  <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Ingresos</h3>
+                  {dashboardStats.revenueDeltaPct !== null && (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '0.14rem 0.45rem',
+                      borderRadius: '999px',
+                      backgroundColor: dashboardStats.revenueDeltaPct >= 0 ? '#dcfce7' : '#fee2e2',
+                      color: dashboardStats.revenueDeltaPct >= 0 ? '#166534' : '#991b1b'
+                    }}>
+                      {dashboardStats.revenueDeltaPct >= 0 ? '▲' : '▼'} {Math.abs(dashboardStats.revenueDeltaPct)}%
+                    </span>
+                  )}
+                </div>
+                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#1f2937', margin: '0.35rem 0 0.2rem' }}>
+                  ${dashboardStats.totalRevenue.toLocaleString('es-CO')}
                 </p>
-                {dashboardStats.outOfStockCount > 0 && (
-                  <small style={{ color: '#dc2626', fontSize: '0.75rem' }}>{dashboardStats.outOfStockCount} agotados</small>
+                <small style={{ color: '#6b7280', fontSize: '0.75rem', display: 'block' }}>
+                  Ticket prom.: ${dashboardStats.averageTicket.toLocaleString('es-CO')}
+                  {dashboardStats.prevPeriodLabel ? ` · ${dashboardStats.prevPeriodLabel}` : ''}
+                </small>
+                {dashboardStats.totalDiscounts > 0 && (
+                  <small style={{ color: '#059669', fontSize: '0.73rem', display: 'block', marginTop: '0.15rem' }}>
+                    Descuentos: -${dashboardStats.totalDiscounts.toLocaleString('es-CO')}
+                  </small>
                 )}
               </div>
-              <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', borderLeft: '4px solid #8b5cf6', cursor: 'pointer' }} onClick={(e) => { e.preventDefault(); setActiveTab('cotizaciones'); }}>
-                <h3 style={{ color: '#6b7280', fontSize: '0.9rem', margin: '0 0 0.5rem 0' }}>Cotizaciones Pendientes</h3>
-                <p style={{ fontSize: '1.8rem', fontWeight: 'bold', color: '#8b5cf6', margin: 0 }}>
+
+              <button
+                type="button"
+                className="dash-kpi-card dash-kpi-btn"
+                onClick={() => { setOrderStatusFilter('Todos'); setActiveTab('pedidos'); }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
+                  <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Pedidos Válidos</h3>
+                  {dashboardStats.ordersDeltaPct !== null && (
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '0.14rem 0.45rem',
+                      borderRadius: '999px',
+                      backgroundColor: dashboardStats.ordersDeltaPct >= 0 ? '#dcfce7' : '#fee2e2',
+                      color: dashboardStats.ordersDeltaPct >= 0 ? '#166534' : '#991b1b'
+                    }}>
+                      {dashboardStats.ordersDeltaPct >= 0 ? '▲' : '▼'} {Math.abs(dashboardStats.ordersDeltaPct)}%
+                    </span>
+                  )}
+                </div>
+                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#1f2937', margin: '0.35rem 0 0.2rem' }}>
+                  {dashboardStats.totalOrders}
+                </p>
+                <small style={{ color: '#6b7280', fontSize: '0.74rem' }}>
+                  {dashboardStats.statusCounts.Enviado} env. · {dashboardStats.statusCounts.Entregado} entr. · {dashboardStats.statusCounts.Cancelado} canc.
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className="dash-kpi-card dash-kpi-btn"
+                style={{ borderLeft: '4px solid #f97316' }}
+                onClick={() => { setOrderStatusFilter('Pendiente'); setActiveTab('pedidos'); }}
+              >
+                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Pedidos Pendientes</h3>
+                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#f97316', margin: '0.35rem 0 0.2rem' }}>
+                  {dashboardStats.pendingOrders}
+                </p>
+                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>
+                  {dashboardRange !== 'all' && dashboardStats.allPendingOrdersCount !== dashboardStats.pendingOrders
+                    ? `${dashboardStats.allPendingOrdersCount} en total · Atender →`
+                    : 'Ir a pedidos pendientes →'}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className="dash-kpi-card dash-kpi-btn"
+                style={{ borderLeft: `4px solid ${dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#10b981'}` }}
+                onClick={() => { setProductStockFilter('low'); setActiveTab('productos'); }}
+              >
+                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Stock Bajo / Agotados</h3>
+                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#10b981', margin: '0.35rem 0 0.2rem' }}>
+                  {dashboardStats.lowStockCount}
+                </p>
+                <small style={{ color: dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#6b7280', fontSize: '0.75rem' }}>
+                  {dashboardStats.outOfStockCount > 0
+                    ? `${dashboardStats.outOfStockCount} agotados · Revisar →`
+                    : 'Inventario saludable →'}
+                </small>
+              </button>
+
+              <button
+                type="button"
+                className="dash-kpi-card dash-kpi-btn"
+                style={{ borderLeft: '4px solid #8b5cf6' }}
+                onClick={() => setActiveTab('cotizaciones')}
+              >
+                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Cotizaciones / Club</h3>
+                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#8b5cf6', margin: '0.35rem 0 0.2rem' }}>
                   {pendingQuotesCount}
                 </p>
-                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>Ver solicitudes &rarr;</small>
+                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>
+                  {dashboardStats.pendingStockAlertsCount} alertas stock · {subscribersCount} en Club
+                </small>
+              </button>
+            </div>
+
+            {/* Bloque accionable: Últimos pedidos + Centro de pendientes */}
+            <div className="dash-action-grid">
+              <div className="admin-chart-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', gap: '0.5rem' }}>
+                  <h3 style={{ margin: 0, color: '#1f2937', fontSize: '1rem' }}>🛍️ Últimos Pedidos</h3>
+                  <button
+                    type="button"
+                    onClick={() => { setOrderStatusFilter('Todos'); setActiveTab('pedidos'); }}
+                    style={{ background: 'none', border: 'none', color: '#9a6234', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', padding: 0 }}
+                  >
+                    Ver todos →
+                  </button>
+                </div>
+                {dashboardStats.recentOrders.length === 0 ? (
+                  <div className="empty-state" style={{ padding: '1.5rem 0' }}>Aún no hay pedidos registrados.</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {dashboardStats.recentOrders.map((order) => {
+                      const est = order.estado || 'Pendiente';
+                      const estStyle =
+                        est === 'Pendiente' ? { bg: '#fff7ed', color: '#c2410c' } :
+                        est === 'Procesando' ? { bg: '#eff6ff', color: '#1d4ed8' } :
+                        est === 'Enviado' ? { bg: '#f5f3ff', color: '#6d28d9' } :
+                        est === 'Entregado' ? { bg: '#ecfdf5', color: '#047857' } :
+                        { bg: '#fef2f2', color: '#b91c1c' };
+                      return (
+                        <button
+                          key={order.id}
+                          type="button"
+                          onClick={() => setSelectedOrder(order)}
+                          className="dash-recent-order-row"
+                        >
+                          <div style={{ minWidth: 0, textAlign: 'left' }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#1f2937', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {order.clienteNombre || 'Cliente'} <span style={{ color: '#9ca3af', fontWeight: 500 }}>#{order.id.slice(0, 6)}</span>
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>
+                              {toDateSafe(order.fecha)?.toLocaleDateString('es-CO') || ''} · {order.metodoPago || 'Pago'}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.86rem', color: '#1f2937' }}>
+                              ${Number(order.total || 0).toLocaleString('es-CO')}
+                            </span>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: estStyle.bg, color: estStyle.color }}>
+                              {est}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="admin-chart-card">
+                <h3 style={{ margin: '0 0 0.85rem', color: '#1f2937', fontSize: '1rem' }}>⚡ Para Atender Ahora</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  <button
+                    type="button"
+                    className="dash-task-row"
+                    onClick={() => { setOrderStatusFilter('Pendiente'); setActiveTab('pedidos'); }}
+                  >
+                    <span>📦 Pedidos pendientes por confirmar/despachar</span>
+                    <strong style={{ color: dashboardStats.allPendingOrdersCount > 0 ? '#ea580c' : '#059669' }}>
+                      {dashboardStats.allPendingOrdersCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-task-row"
+                    onClick={() => { setProductStockFilter('all'); setActiveTab('productos'); }}
+                  >
+                    <span>🔔 Solicitudes &ldquo;Avísame cuando vuelva&rdquo;</span>
+                    <strong style={{ color: dashboardStats.pendingStockAlertsCount > 0 ? '#b45309' : '#059669' }}>
+                      {dashboardStats.pendingStockAlertsCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-task-row"
+                    onClick={() => setActiveTab('cotizaciones')}
+                  >
+                    <span>🎉 Cotizaciones de eventos sin responder</span>
+                    <strong style={{ color: pendingQuotesCount > 0 ? '#7c3aed' : '#059669' }}>
+                      {pendingQuotesCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-task-row"
+                    onClick={() => { setProductStockFilter('low'); setQuickEditMode(true); setActiveTab('productos'); }}
+                  >
+                    <span>📉 Velas agotadas o con stock bajo (≤5)</span>
+                    <strong style={{ color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#059669' }}>
+                      {dashboardStats.lowStockCount}
+                    </strong>
+                  </button>
+                  <button
+                    type="button"
+                    className="dash-task-row"
+                    onClick={() => setActiveTab('club')}
+                  >
+                    <span>💌 Miembros activos en el Club de Clientes</span>
+                    <strong style={{ color: '#9a6234' }}>{subscribersCount}</strong>
+                  </button>
+                </div>
               </div>
             </div>
 
             <div className="admin-charts-grid">
-              <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Ventas por Mes</h3>
+              <div className="admin-chart-card dash-chart-wide">
+                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>{dashboardStats.salesSeriesTitle}</h3>
                 <div style={{ height: 280 }}>
-                  {dashboardStats.monthlyData.length > 0 ? (
+                  {dashboardStats.salesSeriesData.length > 0 && dashboardStats.salesSeriesData.some(d => d.Ventas > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={dashboardStats.monthlyData} margin={{ top: 5, right: 12, left: 0, bottom: 5 }}>
+                      <LineChart data={dashboardStats.salesSeriesData} margin={{ top: 8, right: 16, left: 4, bottom: 5 }}>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="name" />
-                        <YAxis tickFormatter={(value) => `$${value/1000}k`} width={52} />
-                        <RechartsTooltip formatter={(value) => `$${value.toLocaleString('es-CO')}`} />
-                        <Line type="monotone" dataKey="Ventas" stroke="#9a6234" strokeWidth={3} activeDot={{ r: 7 }} />
+                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                        <YAxis
+                          width={58}
+                          tick={{ fontSize: 11 }}
+                          tickFormatter={(value) => value >= 1000000 ? `$${(value / 1000000).toFixed(1)}M` : (value >= 1000 ? `$${Math.round(value / 1000)}k` : `$${value}`)}
+                        />
+                        <RechartsTooltip
+                          formatter={(value, name) => name === 'Ventas' ? [`$${Number(value).toLocaleString('es-CO')}`, 'Ventas'] : [value, name]}
+                        />
+                        <Line type="monotone" dataKey="Ventas" stroke="#9a6234" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 6 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="empty-state">No hay ventas registradas aún</div>
+                    <div className="empty-state">No hay ventas registradas en este periodo</div>
                   )}
                 </div>
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Top Velas Más Vendidas</h3>
+                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🕯️ Top Velas Más Vendidas</h3>
                 <div style={{ height: 280 }}>
                   {dashboardStats.topProductsData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={dashboardStats.topProductsData} layout="vertical" margin={{ left: 8, right: 12 }}>
+                      <BarChart data={dashboardStats.topProductsData} layout="vertical" margin={{ left: 6, right: 16 }}>
                         <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                        <XAxis type="number" />
-                        <YAxis dataKey="name" type="category" width={88} tick={{ fontSize: 12 }} />
-                        <RechartsTooltip />
-                        <Bar dataKey="Cantidad" fill="#9a6234" radius={[0, 4, 4, 0]}>
+                        <XAxis type="number" allowDecimals={false} />
+                        <YAxis dataKey="shortName" type="category" width={122} tick={{ fontSize: 11 }} />
+                        <RechartsTooltip
+                          labelFormatter={(_, payload) => payload?.[0]?.payload?.name || ''}
+                          formatter={(value, _, item) => [
+                            `${value} uds ($${Number(item?.payload?.Ingresos || 0).toLocaleString('es-CO')})`,
+                            'Vendidas'
+                          ]}
+                        />
+                        <Bar dataKey="Cantidad" fill="#9a6234" radius={[0, 6, 6, 0]}>
                           {dashboardStats.topProductsData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={dashboardStats.COLORS[index % dashboardStats.COLORS.length]} />
+                            <Cell key={`cell-${entry.name}`} fill={dashboardStats.COLORS[index % dashboardStats.COLORS.length]} />
                           ))}
                         </Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="empty-state">No hay productos vendidos aún</div>
+                    <div className="empty-state">No hay productos vendidos en este periodo</div>
                   )}
                 </div>
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151' }}>Envíos por Ubicación</h3>
-                <div style={{ height: 280 }}>
+                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>💳 Ingresos por Método de Pago</h3>
+                {dashboardStats.paymentMethodData.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.25rem' }}>
+                    {dashboardStats.paymentMethodData.map((pm, idx) => {
+                      const pct = dashboardStats.totalRevenue > 0
+                        ? Math.round((pm.Ingresos / dashboardStats.totalRevenue) * 100)
+                        : 0;
+                      const barColor = dashboardStats.COLORS[idx % dashboardStats.COLORS.length];
+                      return (
+                        <div key={pm.name}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
+                            <span style={{ fontWeight: 600, color: '#1f2937' }}>
+                              {pm.name} <span style={{ color: '#6b7280', fontWeight: 400 }}>({pm.Pedidos})</span>
+                            </span>
+                            <span style={{ fontWeight: 700, color: '#1f2937' }}>
+                              ${pm.Ingresos.toLocaleString('es-CO')} <span style={{ color: '#6b7280', fontSize: '0.76rem' }}>({pct}%)</span>
+                            </span>
+                          </div>
+                          <div style={{ width: '100%', height: '8px', backgroundColor: '#f3f4f6', borderRadius: '999px', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', backgroundColor: barColor, borderRadius: '999px' }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="empty-state" style={{ padding: '2rem 0' }}>No hay pagos registrados en este periodo</div>
+                )}
+              </div>
+
+              <div className="admin-chart-card">
+                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🚚 Envíos por Ubicación</h3>
+                <div style={{ height: 260 }}>
                   {dashboardStats.locationData.some(d => d.value > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
@@ -1700,24 +2102,53 @@ function Admin() {
                           data={dashboardStats.locationData}
                           cx="50%"
                           cy="50%"
-                          labelLine={false}
-                          outerRadius={88}
-                          fill="#8884d8"
+                          innerRadius={44}
+                          outerRadius={84}
+                          paddingAngle={3}
                           dataKey="value"
-                          label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                          label={({ name, percent }) => `${name.split(' ')[0]} ${(percent * 100).toFixed(0)}%`}
                         >
                           {dashboardStats.locationData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={dashboardStats.COLORS[index % dashboardStats.COLORS.length]} />
+                            <Cell key={`loc-${entry.name}`} fill={dashboardStats.LOCATION_COLORS[index % dashboardStats.LOCATION_COLORS.length]} />
                           ))}
                         </Pie>
-                        <RechartsTooltip />
+                        <RechartsTooltip formatter={(value) => [`${value} pedidos`, 'Envíos']} />
                         <Legend />
                       </PieChart>
                     </ResponsiveContainer>
                   ) : (
-                    <div className="empty-state">No hay envíos registrados aún</div>
+                    <div className="empty-state">No hay envíos registrados en este periodo</div>
                   )}
                 </div>
+              </div>
+
+              <div className="admin-chart-card">
+                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🌸 Top Aromas Más Pedidos</h3>
+                {dashboardStats.topAromasData.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingTop: '0.25rem' }}>
+                    {(() => {
+                      const maxQty = dashboardStats.topAromasData[0]?.Cantidad || 1;
+                      return dashboardStats.topAromasData.map((aroma, idx) => {
+                        const widthPct = Math.round((aroma.Cantidad / maxQty) * 100);
+                        return (
+                          <div key={aroma.name}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.22rem' }}>
+                              <span style={{ fontWeight: 600, color: '#1f2937' }}>{aroma.name}</span>
+                              <span style={{ fontWeight: 700, color: '#7c4a21' }}>{aroma.Cantidad} uds</span>
+                            </div>
+                            <div style={{ width: '100%', height: '8px', backgroundColor: '#faf5f0', borderRadius: '999px', overflow: 'hidden' }}>
+                              <div style={{ width: `${Math.max(8, widthPct)}%`, height: '100%', backgroundColor: dashboardStats.COLORS[idx % dashboardStats.COLORS.length], borderRadius: '999px' }} />
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                ) : (
+                  <div className="empty-state" style={{ padding: '2rem 0' }}>
+                    Aún no hay pedidos con aroma seleccionado en este periodo.
+                  </div>
+                )}
               </div>
             </div>
           </>
