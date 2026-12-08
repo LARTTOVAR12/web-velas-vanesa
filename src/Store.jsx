@@ -53,7 +53,8 @@ import {
   getProductGallery,
   getTodayISO,
   PLACEHOLDER_PRODUCTS,
-  updateDocumentSeo
+  updateDocumentSeo,
+  syncFreeShippingInBanner
 } from './utils/storeHelpers';
 import {
   initAnalytics,
@@ -1880,7 +1881,7 @@ function Store() {
       <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
       {storeConfig.topBannerText && (
         <div className="top-banner">
-          {storeConfig.topBannerText}
+          {syncFreeShippingInBanner(storeConfig.topBannerText, storeConfig.shippingFreeThreshold)}
         </div>
       )}
 

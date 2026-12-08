@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import Swal from 'sweetalert2';
-import { formatCOP, normalizeVolumeTiers } from './utils/storeHelpers';
+import { formatCOP, normalizeVolumeTiers, syncFreeShippingInBanner } from './utils/storeHelpers';
 import { isValidGa4Id, isValidMetaPixelId } from './utils/analytics';
 import {
   isEmailJsConfigured,
@@ -80,10 +80,16 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setHasChanges(true);
-    setConfig(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : (type === 'number' ? (value === '' ? '' : Number(value)) : value)
-    }));
+    setConfig((prev) => {
+      const nextValue = type === 'checkbox'
+        ? checked
+        : (type === 'number' ? (value === '' ? '' : Number(value)) : value);
+      const nextState = { ...prev, [name]: nextValue };
+      if (name === 'shippingFreeThreshold' && nextValue !== '' && Number(nextValue) > 0) {
+        nextState.topBannerText = syncFreeShippingInBanner(prev.topBannerText, nextValue);
+      }
+      return nextState;
+    });
   };
 
   const handleTierChange = (idx, field, value) => {
@@ -173,14 +179,19 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         ? config.specialNoticeType
         : 'info';
 
+      const safeShippingFreeThreshold = Math.max(0, Number(config.shippingFreeThreshold) || 0);
+      const syncedBannerText = safeShippingFreeThreshold > 0
+        ? syncFreeShippingInBanner(config.topBannerText, safeShippingFreeThreshold)
+        : String(config.topBannerText || '');
+
       const normalizedConfig = {
-        topBannerText: String(config.topBannerText || '').trim().slice(0, 300),
+        topBannerText: syncedBannerText.trim().slice(0, 300),
         whatsappNumber: String(config.whatsappNumber || '').trim().slice(0, 40),
         instagramUrl: String(config.instagramUrl || '').trim().slice(0, 2048),
         contactEmail: String(config.contactEmail || '').trim().slice(0, 254),
         vacationMode: Boolean(config.vacationMode),
         shippingBogota: Math.max(0, Number(config.shippingBogota) || 0),
-        shippingFreeThreshold: Math.max(0, Number(config.shippingFreeThreshold) || 0),
+        shippingFreeThreshold: safeShippingFreeThreshold,
         nequiNumber: String(config.nequiNumber || '').trim().slice(0, 40),
         daviplataNumber: String(config.daviplataNumber || '').trim().slice(0, 40),
         bankAccountInfo: String(config.bankAccountInfo || '').trim().slice(0, 300),
@@ -520,7 +531,14 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                   onChange={handleChange}
                   placeholder="Ej: 50000"
                 />
-                <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>Compras desde este monto tienen envío gratis.</p>
+                <p style={{ fontSize: '0.78rem', color: '#6b7280', margin: 0 }}>
+                  Compras desde este monto tienen envío gratis. Al cambiarlo, se actualiza automáticamente en el banner superior.
+                </p>
+                {config.topBannerText && /env[ií]os?\s+gratis/i.test(config.topBannerText) && (
+                  <p style={{ fontSize: '0.76rem', color: '#047857', margin: '0.2rem 0 0', fontWeight: 600 }}>
+                    Banner actual: &ldquo;{config.topBannerText}&rdquo;
+                  </p>
+                )}
               </div>
             </div>
 

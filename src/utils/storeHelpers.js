@@ -206,3 +206,22 @@ export const updateDocumentSeo = (product) => {
   setMeta('meta[name="twitter:image"]', 'content', image);
   setMeta('link[rel="canonical"]', 'href', url);
 };
+
+const FREE_SHIPPING_BANNER_REGEX = /env[ií]os?\s+gratis/i;
+const CURRENCY_AMOUNT_REGEX = /\$\s*[0-9][0-9.,]*/;
+
+export const syncFreeShippingInBanner = (bannerText, threshold) => {
+  const rawText = String(bannerText || '');
+  const numericThreshold = Number(threshold);
+  if (!Number.isFinite(numericThreshold) || numericThreshold <= 0) {
+    return rawText;
+  }
+  const formatted = `$${formatCOP(Math.round(numericThreshold))}`;
+  if (rawText.includes('{envio_gratis}')) {
+    return rawText.replace(/\{envio_gratis\}/g, formatted);
+  }
+  if (FREE_SHIPPING_BANNER_REGEX.test(rawText) && CURRENCY_AMOUNT_REGEX.test(rawText)) {
+    return rawText.replace(CURRENCY_AMOUNT_REGEX, formatted);
+  }
+  return rawText;
+};
