@@ -24,6 +24,7 @@ import FavoritesDrawer from './components/FavoritesDrawer';
 import OrdersModal from './components/OrdersModal';
 import TrackOrderModal from './components/TrackOrderModal';
 import LegalModal from './components/LegalModal';
+import GiftKitModal from './components/GiftKitModal';
 import {
   escapeHtml,
   parseFiniteNumber,
@@ -266,6 +267,10 @@ function Store() {
   const [showQuoteModal, setShowQuoteModal] = useState(false);
   const [quoteData, setQuoteData] = useState({ nombre: '', email: '', telefono: '', tipoEvento: 'Boda', fechaEvento: '', cantidad: '', detalles: '' });
   const [isSubmittingQuote, setIsSubmittingQuote] = useState(false);
+
+  // Gift Kit Builder State
+  const [showKitModal, setShowKitModal] = useState(false);
+  const [kitInitialSize, setKitInitialSize] = useState(3);
   
   const [storeConfig, setStoreConfig] = useState({
     topBannerText: 'Envío gratis en pedidos superiores a $50.000',
@@ -878,6 +883,101 @@ function Store() {
       position: 'top-end',
       showConfirmButton: false,
       timer: 1800
+    });
+  };
+
+  const openKitBuilder = (size = 3) => {
+    if (storeConfig.vacationMode) {
+      Swal.fire({
+        icon: 'warning',
+        title: 'Tienda en pausa',
+        text: 'Por el momento no estamos recibiendo pedidos.',
+        confirmButtonColor: '#f97316'
+      });
+      return;
+    }
+    setKitInitialSize(size);
+    setShowKitModal(true);
+  };
+
+  const handleAddKitToCart = ({ items = [], kitLabel = 'Kit de Regalo', packaging = '', dedication = '' }) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+
+    const nextCart = cart.map((item) => ({ ...item }));
+    let addedCount = 0;
+
+    for (const entry of items) {
+      const liveProduct = getLiveProduct(entry.product) || entry.product;
+      if (!liveProduct || isOutOfStock(liveProduct)) continue;
+
+      const aromaChoice = entry.aroma ?? (Array.isArray(liveProduct.aromas) && liveProduct.aromas.length > 0 ? liveProduct.aromas[0] : '');
+      const tamanoChoice = entry.tamano ?? (Array.isArray(liveProduct.tamanos) && liveProduct.tamanos.length > 0 ? liveProduct.tamanos[0] : '');
+      const variantPrice = getProductVariantPrice(liveProduct, tamanoChoice);
+      const itemKey = (aromaChoice || tamanoChoice)
+        ? `${liveProduct.id}::${aromaChoice}::${tamanoChoice}`
+        : String(liveProduct.id);
+
+      const totalProductInCart = nextCart
+        .filter((item) => String(item.id) === String(liveProduct.id))
+        .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+      if (isTrackedStock(liveProduct) && totalProductInCart + 1 > liveProduct.stock) {
+        continue;
+      }
+
+      const existingIdx = nextCart.findIndex((item) => getCartItemKey(item) === itemKey);
+      if (existingIdx >= 0) {
+        nextCart[existingIdx] = {
+          ...nextCart[existingIdx],
+          ...liveProduct,
+          precio: variantPrice,
+          cartKey: itemKey,
+          selectedAroma: aromaChoice,
+          selectedTamano: tamanoChoice,
+          quantity: (Number(nextCart[existingIdx].quantity) || 1) + 1
+        };
+      } else {
+        nextCart.push({
+          ...liveProduct,
+          precio: variantPrice,
+          cartKey: itemKey,
+          selectedAroma: aromaChoice,
+          selectedTamano: tamanoChoice,
+          quantity: 1
+        });
+      }
+      trackAddToCart(liveProduct, variantPrice, 1);
+      addedCount += 1;
+    }
+
+    if (addedCount === 0) {
+      Swal.fire('Sin stock disponible', 'Las velas seleccionadas ya alcanzaron su límite de stock en el carrito.', 'warning');
+      return;
+    }
+
+    setCart(nextCart);
+
+    const kitNoteParts = [`🎁 ${kitLabel}`];
+    if (packaging) kitNoteParts.push(packaging);
+    const formattedKitNote = dedication
+      ? `${kitNoteParts.join(' · ')} — Dedicatoria: "${dedication}"`
+      : kitNoteParts.join(' · ');
+
+    setCheckoutData((prev) => {
+      const existing = String(prev.notaPedido || '').trim();
+      const merged = existing ? `${existing} | ${formattedKitNote}` : formattedKitNote;
+      return { ...prev, notaPedido: merged.slice(0, 500) };
+    });
+
+    setShowKitModal(false);
+    setIsCartOpen(true);
+
+    Swal.fire({
+      icon: 'success',
+      title: `🎁 ${kitLabel} agregado al carrito`,
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 2400
     });
   };
 
@@ -1756,6 +1856,7 @@ function Store() {
         <nav aria-label="Principal" className={`nav-links ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
           <a href="#main-content" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Tienda</a>
           <a href="#products-section" onClick={(e) => { e.preventDefault(); document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Catálogo</a>
+          <button type="button" className="nav-action-btn" onClick={() => { openKitBuilder(3); setIsMobileMenuOpen(false); }} style={{ color: '#9a6234', fontWeight: 700 }}>🎁 Armar Kit</button>
           <button type="button" className="nav-action-btn" onClick={() => { setShowQuoteModal(true); setIsMobileMenuOpen(false); }} style={{ color: '#7c3aed', fontWeight: 700 }}>Cotizar Evento</button>
           <a href="#nosotros-section" onClick={(e) => { e.preventDefault(); document.getElementById('nosotros-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Nosotros</a>
           <button type="button" className="nav-action-btn" onClick={() => { setShowTrackModal(true); setIsMobileMenuOpen(false); }} style={{ color: 'var(--primary-color)', fontWeight: 700 }}>Rastrear Pedido</button>
@@ -2776,6 +2877,16 @@ function Store() {
       })()}
       </AccessibleModal>
 
+      <GiftKitModal
+        isOpen={showKitModal}
+        onClose={() => setShowKitModal(false)}
+        initialSize={kitInitialSize}
+        products={baseItems}
+        cart={cart}
+        storeConfig={storeConfig}
+        onConfirmKit={handleAddKitToCart}
+      />
+
       <main id="main-content">
         <HeroCarousel
           heroImages={heroImages}
@@ -3042,6 +3153,66 @@ function Store() {
             </motion.div>
           )}
         </section>
+
+        {!storeConfig.vacationMode && baseItems.some(item => !isOutOfStock(item)) && (
+          <section id="kits-section" className="kit-banner-section" aria-labelledby="kits-section-title">
+            <div className="kit-banner-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
+                <div>
+                  <span style={{ display: 'inline-block', fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#9a6234', backgroundColor: '#ffffff', border: '1px solid #ead9c7', padding: '0.25rem 0.7rem', borderRadius: '999px', marginBottom: '0.55rem' }}>
+                    🎁 Regalos Personalizados
+                  </span>
+                  <h2 id="kits-section-title" style={{ margin: 0, fontFamily: 'serif', fontSize: '1.85rem', color: '#1f2937' }}>
+                    Arma tu Kit de Regalo
+                  </h2>
+                  <p style={{ margin: '0.35rem 0 0', color: '#57534e', fontSize: '0.94rem', maxWidth: '620px', lineHeight: 1.55 }}>
+                    Combina tus velas, aromas y tamaños favoritos en una presentación lista para regalar con tu dedicatoria.
+                    {storeConfig.volumeDiscountEnabled && Array.isArray(storeConfig.volumeTiers) && storeConfig.volumeTiers.length > 0 && (
+                      <strong style={{ color: '#047857' }}> ¡Incluye descuento automático por volumen!</strong>
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openKitBuilder(3)}
+                  className="btn-primary"
+                  style={{ padding: '0.7rem 1.3rem', borderRadius: '999px', fontWeight: 700, fontSize: '0.92rem' }}
+                >
+                  🎁 Armar mi Kit ahora
+                </button>
+              </div>
+
+              <div className="kit-banner-presets">
+                {[
+                  { size: 2, badge: 'Detalle', title: 'Kit Dúo · 2 velas', desc: 'Ideal para cumpleaños o un detalle cálido.' },
+                  { size: 3, badge: 'Más elegido', title: 'Kit Trío · 3 velas', desc: 'La combinación favorita para regalar.' },
+                  { size: 4, badge: 'Especial', title: 'Kit Celebración · 4 velas', desc: 'Aromas variados para transformar un hogar.' },
+                  { size: 6, badge: 'Eventos', title: 'Pack Regalo · 6 velas', desc: 'Perfecto para fechas especiales y recordatorios.' }
+                ].map((preset) => (
+                  <button
+                    key={preset.size}
+                    type="button"
+                    onClick={() => openKitBuilder(preset.size)}
+                    className="kit-banner-preset-card"
+                  >
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a6234', backgroundColor: '#fffaf5', border: '1px solid #ead9c7', padding: '0.15rem 0.5rem', borderRadius: '999px' }}>
+                      {preset.badge}
+                    </span>
+                    <span style={{ fontWeight: 700, fontSize: '0.98rem', color: '#1f2937', marginTop: '0.2rem' }}>
+                      {preset.title}
+                    </span>
+                    <span style={{ fontSize: '0.8rem', color: '#6b7280', lineHeight: 1.4 }}>
+                      {preset.desc}
+                    </span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary-color)', marginTop: '0.3rem' }}>
+                      Elegir velas →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
 
         {recentlyViewedProducts.length > 0 && (
           <section style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
