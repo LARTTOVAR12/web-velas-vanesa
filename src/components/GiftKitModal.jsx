@@ -19,7 +19,6 @@ const KIT_PRESETS = [
 
 const PACKAGING_OPTIONS = [
   { id: 'Empaque regalo con lazo', label: '🎁 Empaque regalo con lazo' },
-  { id: 'Bolsa kraft artesanal', label: '🌿 Bolsa kraft artesanal' },
   { id: 'Empaque estándar + tarjeta', label: '💌 Tarjeta dedicatoria' }
 ];
 
