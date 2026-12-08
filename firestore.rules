@@ -50,6 +50,12 @@ rules_version = '2';
 //   - specialNoticeEnabled: bool (optional)
 //   - specialNoticeText: string (optional, 0..400 chars)
 //   - specialNoticeType: string (optional, 'info' | 'warning' | 'promo')
+//   - emailjsEnabled: bool (optional)
+//   - emailjsServiceId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
+//   - emailjsPublicKey: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
+//   - emailjsOrderTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
+//   - emailjsShippingTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
+//   - emailjsNotifyAdmin: bool (optional)
 //
 // Collection: coupons/{couponId}
 //   - code: string (required, 1..50 chars)
@@ -314,7 +320,13 @@ service cloud.firestore {
           'volumeTiers',
           'specialNoticeEnabled',
           'specialNoticeText',
-          'specialNoticeType'
+          'specialNoticeType',
+          'emailjsEnabled',
+          'emailjsServiceId',
+          'emailjsPublicKey',
+          'emailjsOrderTemplateId',
+          'emailjsShippingTemplateId',
+          'emailjsNotifyAdmin'
         ]) &&
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
@@ -337,7 +349,17 @@ service cloud.firestore {
           (data.volumeTiers.size() == 0 || data.volumeTiers[0] is map))) &&
         (!('specialNoticeEnabled' in data) || data.specialNoticeEnabled is bool) &&
         isValidOptionalString(data, 'specialNoticeText', 0, 400) &&
-        (!('specialNoticeType' in data) || data.specialNoticeType in ['info', 'warning', 'promo']);
+        (!('specialNoticeType' in data) || data.specialNoticeType in ['info', 'warning', 'promo']) &&
+        (!('emailjsEnabled' in data) || data.emailjsEnabled is bool) &&
+        (!('emailjsServiceId' in data) || (data.emailjsServiceId is string && data.emailjsServiceId.size() <= 100 &&
+          (data.emailjsServiceId == '' || data.emailjsServiceId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
+        (!('emailjsPublicKey' in data) || (data.emailjsPublicKey is string && data.emailjsPublicKey.size() <= 100 &&
+          (data.emailjsPublicKey == '' || data.emailjsPublicKey.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
+        (!('emailjsOrderTemplateId' in data) || (data.emailjsOrderTemplateId is string && data.emailjsOrderTemplateId.size() <= 100 &&
+          (data.emailjsOrderTemplateId == '' || data.emailjsOrderTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
+        (!('emailjsShippingTemplateId' in data) || (data.emailjsShippingTemplateId is string && data.emailjsShippingTemplateId.size() <= 100 &&
+          (data.emailjsShippingTemplateId == '' || data.emailjsShippingTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
+        (!('emailjsNotifyAdmin' in data) || data.emailjsNotifyAdmin is bool);
     }
 
     function isValidCoupon(data) {
@@ -634,6 +656,9 @@ service cloud.firestore {
     }
 
     // Public store configuration (e.g., storeConfig/general); admin-only writes
+    // SECURITY NOTE: EmailJS public key, service ID, and template IDs are intentionally
+    // client-side public identifiers (not private keys) read by the storefront to send
+    // emails on the Spark plan; restrict allowed origins via EmailJS Allowlist.
     match /storeConfig/{configId} {
       allow read: if true;
       allow create: if isAdmin() && isValidStoreConfig(request.resource.data);

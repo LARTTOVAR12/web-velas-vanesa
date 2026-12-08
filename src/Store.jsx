@@ -54,6 +54,12 @@ import {
   trackPurchase,
   trackLead
 } from './utils/analytics';
+import {
+  isEmailJsConfigured,
+  isValidRecipientEmail,
+  sendOrderConfirmationEmail,
+  sendAdminNewOrderEmail
+} from './utils/emailService';
 import { updateStoreJsonLd, updateProductJsonLd } from './utils/seo';
 
 function Store() {
@@ -278,7 +284,13 @@ function Store() {
     volumeDiscountEnabled: false,
     volumeTiers: [],
     gaMeasurementId: '',
-    metaPixelId: ''
+    metaPixelId: '',
+    emailjsEnabled: false,
+    emailjsServiceId: '',
+    emailjsPublicKey: '',
+    emailjsOrderTemplateId: '',
+    emailjsShippingTemplateId: '',
+    emailjsNotifyAdmin: true
   });
 
   const [legalModalSection, setLegalModalSection] = useState(null);
@@ -1216,77 +1228,102 @@ function Store() {
         ? `<tr><td colspan="2" style="padding: 8px 0; color: #666; font-style: italic;">+ ${sanitizedItems.length - maxEmailItems} productos adicionales en tu pedido</td></tr>`
         : '');
 
-      // Enviar correo de confirmación (Requiere Firebase Extension: Trigger Email)
-      if (clienteEmail && clienteEmail !== 'sin-email@velitas.com') {
-        try {
-          const customerHtml = `
-            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-              <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${escapeHtml(clienteNombre)}! 🕯️</h2>
-              <p style="font-size: 15px;">Hemos recibido tu pedido correctamente. Estamos alistando todo con mucho detalle.</p>
-              <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
-                <p style="margin: 5px 0;">📌 <strong>Estado actual:</strong> Pendiente</p>
-                <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
-                <p style="margin: 5px 0;">🔎 <strong>Código de seguimiento:</strong> <code>${escapeHtml(docRef.id)}</code></p>
-              </div>
-              <h3 style="border-bottom: 1px solid #ddd; padding-bottom: 10px;">Resumen de tu pedido</h3>
-              <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-                <tbody>${emailItemsHtml}</tbody>
-              </table>
-              <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 25px;">
-                <tr><td style="padding: 4px 0;">Subtotal:</td><td style="text-align: right;">$${formatCOP(subtotal)}</td></tr>
-                <tr><td style="padding: 4px 0;">Costo de envío:</td><td style="text-align: right;">$${formatCOP(costoEnvio)}</td></tr>
-                ${descuento > 0 ? `<tr><td style="padding: 4px 0; color: #059669;">Descuento aplicado:</td><td style="text-align: right; color: #059669;">-$${formatCOP(descuento)}</td></tr>` : ''}
-                <tr><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333;">TOTAL:</td><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333; text-align: right;">$${formatCOP(total)}</td></tr>
-              </table>
-              <div style="text-align: center; margin: 30px 0;">
-                <a href="https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quiero saber el estado de mi pedido ${docRef.id}`)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
-              </div>
-              <p style="font-size: 14px; color: #666; text-align: center;">Usa tu código de seguimiento completo en nuestra tienda para consultar el estado en cualquier momento.</p>
-            </div>
-          `.slice(0, 14800);
+      let customerEmailSent = false;
 
+      if (isEmailJsConfigured(storeConfig)) {
+        const emailOrderPayload = { ...pedidoData, estado: 'Pendiente' };
+        const [customerMailRes, adminMailRes] = await Promise.all([
+          sendOrderConfirmationEmail({
+            config: storeConfig,
+            orderId: docRef.id,
+            orderData: emailOrderPayload,
+            whatsappClean
+          }),
+          sendAdminNewOrderEmail({
+            config: storeConfig,
+            orderId: docRef.id,
+            orderData: emailOrderPayload
+          })
+        ]);
+        customerEmailSent = Boolean(customerMailRes?.ok);
+        if (!customerMailRes?.ok && !customerMailRes?.skipped) {
+          console.warn("No se pudo enviar correo de confirmación (EmailJS):", customerMailRes?.error);
+        }
+        if (!adminMailRes?.ok && !adminMailRes?.skipped) {
+          console.warn("No se pudo enviar alerta al admin (EmailJS):", adminMailRes?.error);
+        }
+      } else {
+        // Respaldo legacy en colección mail (requiere plan Blaze + Firebase Trigger Email)
+        if (isValidRecipientEmail(clienteEmail) && user?.emailVerified && user.email === clienteEmail) {
+          try {
+            const customerHtml = `
+              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
+                <h2 style="color: #f97316; margin-bottom: 5px;">¡Gracias por tu compra, ${escapeHtml(clienteNombre)}! 🕯️</h2>
+                <p style="font-size: 15px;">Hemos recibido tu pedido correctamente. Estamos alistando todo con mucho detalle.</p>
+                <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
+                  <p style="margin: 5px 0;">📌 <strong>Estado actual:</strong> Pendiente</p>
+                  <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
+                  <p style="margin: 5px 0;">🔎 <strong>Código de seguimiento:</strong> <code>${escapeHtml(docRef.id)}</code></p>
+                </div>
+                <h3 style="border-bottom: 1px solid #ddd; padding-bottom: 10px;">Resumen de tu pedido</h3>
+                <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
+                  <tbody>${emailItemsHtml}</tbody>
+                </table>
+                <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin-bottom: 25px;">
+                  <tr><td style="padding: 4px 0;">Subtotal:</td><td style="text-align: right;">$${formatCOP(subtotal)}</td></tr>
+                  <tr><td style="padding: 4px 0;">Costo de envío:</td><td style="text-align: right;">$${formatCOP(costoEnvio)}</td></tr>
+                  ${descuento > 0 ? `<tr><td style="padding: 4px 0; color: #059669;">Descuento aplicado:</td><td style="text-align: right; color: #059669;">-$${formatCOP(descuento)}</td></tr>` : ''}
+                  <tr><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333;">TOTAL:</td><td style="padding: 10px 0; font-size: 18px; font-weight: bold; border-top: 2px solid #333; text-align: right;">$${formatCOP(total)}</td></tr>
+                </table>
+                <div style="text-align: center; margin: 30px 0;">
+                  <a href="https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quiero saber el estado de mi pedido ${docRef.id}`)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Consultar por WhatsApp</a>
+                </div>
+                <p style="font-size: 14px; color: #666; text-align: center;">Usa tu código de seguimiento completo en nuestra tienda para consultar el estado en cualquier momento.</p>
+              </div>
+            `.slice(0, 14800);
+
+            await addDoc(collection(db, "mail"), {
+              to: clienteEmail,
+              from: 'velitasvans@gmail.com',
+              message: {
+                subject: `Confirmación de Pedido #${docRef.id.slice(0, 6)} - Velitas Vanesa`.slice(0, 200),
+                html: customerHtml
+              }
+            });
+          } catch (mailError) {
+            console.error("Error al programar el correo:", mailError);
+          }
+        }
+
+        try {
           await addDoc(collection(db, "mail"), {
-            to: clienteEmail,
+            to: 'velitasvans@gmail.com',
             from: 'velitasvans@gmail.com',
             message: {
-              subject: `Confirmación de Pedido #${docRef.id.slice(0, 6)} - Velitas Vanesa`.slice(0, 200),
-              html: customerHtml
+              subject: `🚨 NUEVO PEDIDO RECIBIDO #${docRef.id.slice(0, 6)} - ${safeSubjectName}`.slice(0, 200),
+              html: `
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
+                  <h2 style="color: #16a34a; margin-bottom: 5px;">¡Has recibido un nuevo pedido! 💰</h2>
+                  <p style="font-size: 15px;">El cliente <strong>${escapeHtml(clienteNombre)}</strong> acaba de realizar una compra por <strong>$${formatCOP(total)}</strong>.</p>
+                  <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #16a34a; margin: 20px 0;">
+                    <p style="margin: 5px 0;">👤 <strong>Cliente:</strong> ${escapeHtml(clienteNombre)}</p>
+                    <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${escapeHtml(pedidoData.clienteTelefono || 'N/A')}</p>
+                    <p style="margin: 5px 0;">📍 <strong>Dirección:</strong> ${escapeHtml(pedidoData.clienteDireccion || 'N/A')}</p>
+                    <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
+                    ${pedidoData.notaPedido ? `<p style="margin: 5px 0;">🎁 <strong>Nota / Dedicatoria:</strong> ${escapeHtml(pedidoData.notaPedido)}</p>` : ''}
+                    ${comprobanteUrl ? `<p style="margin: 5px 0;">🧾 <strong>Comprobante:</strong> <a href="${escapeHtml(comprobanteUrl)}">Ver comprobante adjunto</a></p>` : ''}
+                    <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> ${escapeHtml(docRef.id)}</p>
+                  </div>
+                  <div style="text-align: center; margin: 30px 0;">
+                    <a href="${escapeHtml(window.location.origin)}/admin" style="background-color: #16a34a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Ir al Panel Admin de la Tienda</a>
+                  </div>
+                </div>
+              `.slice(0, 14800)
             }
           });
-        } catch (mailError) {
-          console.error("Error al programar el correo:", mailError);
+        } catch (adminMailError) {
+          console.error("Error al notificar al admin:", adminMailError);
         }
-      }
-
-      // Enviar correo de notificación al administrador
-      try {
-        await addDoc(collection(db, "mail"), {
-          to: 'velitasvans@gmail.com',
-          from: 'velitasvans@gmail.com',
-          message: {
-            subject: `🚨 NUEVO PEDIDO RECIBIDO #${docRef.id.slice(0, 6)} - ${safeSubjectName}`.slice(0, 200),
-            html: `
-              <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                <h2 style="color: #16a34a; margin-bottom: 5px;">¡Has recibido un nuevo pedido! 💰</h2>
-                <p style="font-size: 15px;">El cliente <strong>${escapeHtml(clienteNombre)}</strong> acaba de realizar una compra por <strong>$${formatCOP(total)}</strong>.</p>
-                <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #16a34a; margin: 20px 0;">
-                  <p style="margin: 5px 0;">👤 <strong>Cliente:</strong> ${escapeHtml(clienteNombre)}</p>
-                  <p style="margin: 5px 0;">📞 <strong>Teléfono:</strong> ${escapeHtml(pedidoData.clienteTelefono || 'N/A')}</p>
-                  <p style="margin: 5px 0;">📍 <strong>Dirección:</strong> ${escapeHtml(pedidoData.clienteDireccion || 'N/A')}</p>
-                  <p style="margin: 5px 0;">💳 <strong>Método de pago:</strong> ${escapeHtml(metodoPagoFinal)}</p>
-                  ${pedidoData.notaPedido ? `<p style="margin: 5px 0;">🎁 <strong>Nota / Dedicatoria:</strong> ${escapeHtml(pedidoData.notaPedido)}</p>` : ''}
-                  ${comprobanteUrl ? `<p style="margin: 5px 0;">🧾 <strong>Comprobante:</strong> <a href="${escapeHtml(comprobanteUrl)}">Ver comprobante adjunto</a></p>` : ''}
-                  <p style="margin: 5px 0;">🔎 <strong>ID Pedido:</strong> ${escapeHtml(docRef.id)}</p>
-                </div>
-                <div style="text-align: center; margin: 30px 0;">
-                  <a href="${escapeHtml(window.location.origin)}/admin" style="background-color: #16a34a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Ir al Panel Admin de la Tienda</a>
-                </div>
-              </div>
-            `.slice(0, 14800)
-          }
-        });
-      } catch (adminMailError) {
-        console.error("Error al notificar al admin:", adminMailError);
       }
 
       const resumenItemsWs = sanitizedItems
@@ -1309,7 +1346,8 @@ function Store() {
         title: '¡Pedido realizado!',
         html: `Tu pedido ha sido procesado con éxito.<br/><br/>
         Tu código de seguimiento es: <strong>${escapeHtml(docRef.id)}</strong><br/>
-        Método de pago: <strong>${escapeHtml(metodoPagoFinal)}</strong><br/><br/>
+        Método de pago: <strong>${escapeHtml(metodoPagoFinal)}</strong><br/>
+        ${customerEmailSent ? `<div style="margin: 8px 0 4px; color: #166534; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 6px 10px; border-radius: 6px; font-size: 0.86em;">📧 Te enviamos la confirmación a <strong>${escapeHtml(clienteEmail)}</strong></div>` : '<br/>'}
         <div style="background: #faf8f6; padding: 10px; border-radius: 8px; font-size: 0.9em; color: #555;">
           <strong>Tiempos de entrega:</strong><br/>
           📍 Bogotá y la Sabana: 2 a 10 días hábiles.<br/>

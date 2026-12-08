@@ -4,6 +4,12 @@ import { db } from './firebase';
 import Swal from 'sweetalert2';
 import { formatCOP, normalizeVolumeTiers } from './utils/storeHelpers';
 import { isValidGa4Id, isValidMetaPixelId } from './utils/analytics';
+import {
+  isEmailJsConfigured,
+  isValidEmailJsToken,
+  RECOMMENDED_EMAILJS_HTML,
+  sendTestEmail
+} from './utils/emailService';
 
 const SaveIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
@@ -29,15 +35,26 @@ const DEFAULT_CONFIG = {
     { minQty: 12, percent: 15 }
   ],
   gaMeasurementId: '',
-  metaPixelId: ''
+  metaPixelId: '',
+  emailjsEnabled: false,
+  emailjsServiceId: '',
+  emailjsPublicKey: '',
+  emailjsOrderTemplateId: '',
+  emailjsShippingTemplateId: '',
+  emailjsNotifyAdmin: true
 };
 
-export default function SettingsAdmin() {
+export default function SettingsAdmin({ initialCard = 'general' }) {
   const [config, setConfig] = useState(DEFAULT_CONFIG);
-  const [activeCard, setActiveCard] = useState('general');
+  const [activeCard, setActiveCard] = useState(initialCard);
   const [hasChanges, setHasChanges] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  useEffect(() => {
+    if (initialCard) setActiveCard(initialCard);
+  }, [initialCard]);
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -98,6 +115,11 @@ export default function SettingsAdmin() {
 
     const cleanGa = String(config.gaMeasurementId || '').trim();
     const cleanPixel = String(config.metaPixelId || '').trim();
+    const cleanEmailjsService = String(config.emailjsServiceId || '').trim();
+    const cleanEmailjsKey = String(config.emailjsPublicKey || '').trim();
+    const cleanEmailjsOrderTpl = String(config.emailjsOrderTemplateId || '').trim();
+    const cleanEmailjsShipTpl = String(config.emailjsShippingTemplateId || '').trim();
+
     if (cleanGa && !isValidGa4Id(cleanGa)) {
       setActiveCard('analytics');
       Swal.fire('ID de Google Analytics inválido', 'Debe tener el formato G-XXXXXXXXXX (ej: G-1A2B3C4D5E).', 'warning');
@@ -107,6 +129,30 @@ export default function SettingsAdmin() {
       setActiveCard('analytics');
       Swal.fire('ID de Meta Pixel inválido', 'Debe contener solo números (entre 8 y 20 dígitos).', 'warning');
       return;
+    }
+    if (config.emailjsEnabled) {
+      if (!cleanEmailjsService || !cleanEmailjsKey || !cleanEmailjsOrderTpl) {
+        setActiveCard('emails');
+        Swal.fire(
+          'Faltan datos de EmailJS',
+          'Para activar los correos automáticos debes completar Service ID, Public Key y Template ID de pedidos.',
+          'warning'
+        );
+        return;
+      }
+    }
+    const emailTokens = [
+      ['Service ID', cleanEmailjsService],
+      ['Public Key', cleanEmailjsKey],
+      ['Template ID (Pedidos)', cleanEmailjsOrderTpl],
+      ['Template ID (Envíos)', cleanEmailjsShipTpl]
+    ];
+    for (const [label, token] of emailTokens) {
+      if (token && !isValidEmailJsToken(token)) {
+        setActiveCard('emails');
+        Swal.fire(`${label} inválido`, 'Solo puede contener letras, números, guiones, puntos o guión bajo (sin espacios).', 'warning');
+        return;
+      }
     }
 
     setSaving(true);
@@ -133,7 +179,13 @@ export default function SettingsAdmin() {
         volumeDiscountEnabled: Boolean(config.volumeDiscountEnabled && cleanTiers.length > 0),
         volumeTiers: cleanTiers,
         gaMeasurementId: cleanGa,
-        metaPixelId: cleanPixel
+        metaPixelId: cleanPixel,
+        emailjsEnabled: Boolean(config.emailjsEnabled),
+        emailjsServiceId: cleanEmailjsService,
+        emailjsPublicKey: cleanEmailjsKey,
+        emailjsOrderTemplateId: cleanEmailjsOrderTpl,
+        emailjsShippingTemplateId: cleanEmailjsShipTpl,
+        emailjsNotifyAdmin: Boolean(config.emailjsNotifyAdmin)
       };
       await setDoc(doc(db, "storeConfig", "general"), normalizedConfig);
       setConfig(normalizedConfig);
@@ -154,12 +206,84 @@ export default function SettingsAdmin() {
     }
   };
 
+  const handleCopyEmailTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(RECOMMENDED_EMAILJS_HTML);
+      Swal.fire({
+        icon: 'success',
+        title: 'Plantilla HTML copiada',
+        text: 'Pégala en EmailJS → Email Templates → botón Source Code (<>).',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 3200
+      });
+    } catch {
+      Swal.fire('No se pudo copiar automáticamente', 'Copia el código manualmente desde la guía desplegable.', 'info');
+    }
+  };
+
+  const handleSendTestEmail = async () => {
+    const cleanService = String(config.emailjsServiceId || '').trim();
+    const cleanKey = String(config.emailjsPublicKey || '').trim();
+    const cleanTpl = String(config.emailjsOrderTemplateId || '').trim();
+    if (!isValidEmailJsToken(cleanService) || !isValidEmailJsToken(cleanKey) || !isValidEmailJsToken(cleanTpl)) {
+      Swal.fire('Datos incompletos', 'Completa Service ID, Public Key y Template ID (Pedidos) antes de enviar una prueba.', 'warning');
+      return;
+    }
+
+    const { value: targetEmail } = await Swal.fire({
+      title: 'Enviar correo de prueba',
+      input: 'email',
+      inputLabel: '¿A qué correo quieres enviar la prueba?',
+      inputValue: config.contactEmail || 'velitasvans@gmail.com',
+      inputPlaceholder: 'tu-correo@gmail.com',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar prueba',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#9a6234'
+    });
+
+    if (!targetEmail) return;
+
+    setSendingTestEmail(true);
+    try {
+      const result = await sendTestEmail({
+        config: {
+          ...config,
+          emailjsEnabled: true,
+          emailjsServiceId: cleanService,
+          emailjsPublicKey: cleanKey,
+          emailjsOrderTemplateId: cleanTpl
+        },
+        targetEmail
+      });
+
+      if (result.ok) {
+        Swal.fire(
+          '¡Correo de prueba enviado!',
+          `Revisa la bandeja de entrada (o spam) de ${targetEmail}. No olvides hacer clic en "Guardar Configuración".`,
+          'success'
+        );
+      } else {
+        Swal.fire(
+          'No se pudo enviar la prueba',
+          `Respuesta de EmailJS: ${result.error || 'Verifica tus IDs y que la plantilla tenga {{to_email}} en "To Email".'}`,
+          'error'
+        );
+      }
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
+
   if (loading) {
     return <div style={{ padding: '2rem', textAlign: 'center', color: '#6b7280' }}>Cargando configuración...</div>;
   }
 
   const activeTiersCount = normalizeVolumeTiers(config.volumeTiers).length;
   const analyticsCount = (config.gaMeasurementId ? 1 : 0) + (config.metaPixelId ? 1 : 0);
+  const emailReady = isEmailJsConfigured(config);
 
   const cards = [
     {
@@ -197,6 +321,15 @@ export default function SettingsAdmin() {
       badge: config.specialNoticeEnabled ? 'Activo' : 'Inactivo',
       badgeBg: config.specialNoticeEnabled ? '#fef3c7' : '#f3f4f6',
       badgeColor: config.specialNoticeEnabled ? '#92400e' : '#6b7280'
+    },
+    {
+      id: 'emails',
+      icon: '📧',
+      title: 'Correos Automáticos',
+      summary: emailReady ? 'EmailJS conectado' : (config.emailjsEnabled ? 'Faltan claves' : 'Confirmación y envío'),
+      badge: emailReady ? 'Activo' : (config.emailjsEnabled ? 'Incompleto' : 'Inactivo'),
+      badgeBg: emailReady ? '#dcfce7' : (config.emailjsEnabled ? '#fef3c7' : '#f3f4f6'),
+      badgeColor: emailReady ? '#166534' : (config.emailjsEnabled ? '#92400e' : '#6b7280')
     },
     {
       id: 'analytics',
@@ -517,6 +650,133 @@ export default function SettingsAdmin() {
                 placeholder="Ej: Temporada Día de la Madre — pedidos personalizados requieren 5 días hábiles de anticipación."
               />
             </div>
+          </div>
+        )}
+
+        {activeCard === 'emails' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+            <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
+              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>📧 Correos Automáticos (EmailJS — Gratis en Spark)</h2>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', fontWeight: 600, color: '#374151', fontSize: '0.92rem', backgroundColor: config.emailjsEnabled ? '#ecfdf5' : '#f9fafb', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${config.emailjsEnabled ? '#a7f3d0' : '#e5e7eb'}` }}>
+              <input
+                type="checkbox"
+                name="emailjsEnabled"
+                checked={Boolean(config.emailjsEnabled)}
+                onChange={handleChange}
+                style={{ width: '1.15rem', height: '1.15rem', accentColor: '#9a6234', cursor: 'pointer' }}
+              />
+              Activar envío real de correos (confirmación de compra, envíos con guía y alertas de stock)
+            </label>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Service ID (EmailJS)</label>
+                <input
+                  type="text"
+                  name="emailjsServiceId"
+                  value={config.emailjsServiceId || ''}
+                  onChange={handleChange}
+                  placeholder="Ej: service_xxxxxxx"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="form-group">
+                <label>Public Key (EmailJS)</label>
+                <input
+                  type="text"
+                  name="emailjsPublicKey"
+                  value={config.emailjsPublicKey || ''}
+                  onChange={handleChange}
+                  placeholder="Ej: AbCdEf123456789"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Template ID — Pedidos / Universal</label>
+                <input
+                  type="text"
+                  name="emailjsOrderTemplateId"
+                  value={config.emailjsOrderTemplateId || ''}
+                  onChange={handleChange}
+                  placeholder="Ej: template_xxxxxxx"
+                  autoComplete="off"
+                />
+                <p style={{ fontSize: '0.77rem', color: '#6b7280', margin: 0 }}>
+                  Con una sola plantilla universal puedes enviar todos los correos (plan gratis incluye 200/mes).
+                </p>
+              </div>
+              <div className="form-group">
+                <label>Template ID — Envíos y Guías (opcional)</label>
+                <input
+                  type="text"
+                  name="emailjsShippingTemplateId"
+                  value={config.emailjsShippingTemplateId || ''}
+                  onChange={handleChange}
+                  placeholder="Opcional — usa la plantilla anterior si se deja vacío"
+                  autoComplete="off"
+                />
+              </div>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontSize: '0.88rem', color: '#374151', backgroundColor: '#faf8f6', padding: '0.7rem 0.9rem', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+              <input
+                type="checkbox"
+                name="emailjsNotifyAdmin"
+                checked={Boolean(config.emailjsNotifyAdmin)}
+                onChange={handleChange}
+                style={{ width: '1.05rem', height: '1.05rem', accentColor: '#9a6234', cursor: 'pointer' }}
+              />
+              <span>
+                Enviarme también alerta de nuevo pedido a <strong>{config.contactEmail || 'mi correo de contacto'}</strong>{' '}
+                <span style={{ color: '#6b7280', fontSize: '0.8rem' }}>(usa 1 correo extra de tu cuota mensual)</span>
+              </span>
+            </label>
+
+            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={handleSendTestEmail}
+                disabled={sendingTestEmail}
+                className="btn-secondary"
+                style={{ fontSize: '0.85rem', padding: '0.55rem 1rem', backgroundColor: '#fffaf5', borderColor: '#d6bfa9', color: '#7c4a21', fontWeight: 600 }}
+              >
+                {sendingTestEmail ? 'Enviando prueba...' : '📧 Enviar correo de prueba'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyEmailTemplate}
+                className="btn-secondary"
+                style={{ fontSize: '0.85rem', padding: '0.55rem 1rem' }}
+              >
+                📋 Copiar plantilla HTML recomendada
+              </button>
+            </div>
+
+            <details style={{ backgroundColor: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '10px', padding: '0.8rem 1rem', fontSize: '0.84rem', color: '#374151' }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#1f2937' }}>
+                Guía rápida de configuración en EmailJS (5 minutos, $0)
+              </summary>
+              <ol style={{ margin: '0.75rem 0 0 1.2rem', padding: 0, lineHeight: 1.65 }}>
+                <li>Crea una cuenta gratis en <strong>emailjs.com</strong> (200 correos/mes gratis).</li>
+                <li>En <strong>Email Services → Add New Service</strong>, conecta tu Gmail (<code>velitasvans@gmail.com</code>) y copia el <strong>Service ID</strong>.</li>
+                <li>En <strong>Email Templates → Create New Template</strong>:
+                  <ul style={{ margin: '0.25rem 0 0.25rem 1rem', padding: 0 }}>
+                    <li><strong>To Email:</strong> <code>{'{{to_email}}'}</code></li>
+                    <li><strong>Subject:</strong> <code>{'{{subject}}'}</code></li>
+                    <li><strong>Reply To:</strong> <code>{'{{reply_to}}'}</code></li>
+                    <li><strong>From Name:</strong> <code>{'{{from_name}}'}</code></li>
+                    <li>En el cuerpo haz clic en el ícono de código <code>&lt;&gt;</code> y pega la <strong>plantilla HTML recomendada</strong> (botón arriba). Guarda y copia el <strong>Template ID</strong>.</li>
+                  </ul>
+                </li>
+                <li>En <strong>Account → General</strong> copia tu <strong>Public Key</strong>. (Opcional recomendado: en <strong>Account → Security</strong> restringe el dominio a <code>velas-vanesa-lt.web.app</code>).</li>
+                <li>Pega los 3 datos aquí arriba, haz clic en <strong>Enviar correo de prueba</strong> y luego en <strong>Guardar Configuración</strong>.</li>
+              </ol>
+            </details>
           </div>
         )}
 

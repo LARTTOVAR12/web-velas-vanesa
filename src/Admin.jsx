@@ -14,6 +14,12 @@ import CouponsAdmin from './CouponsAdmin';
 import ReviewsAdmin from './ReviewsAdmin';
 import './index.css';
 import CustomStatusDropdown from './CustomStatusDropdown';
+import {
+  isEmailJsConfigured,
+  isValidRecipientEmail,
+  sendOrderStatusEmail,
+  sendRestockAlertEmail
+} from './utils/emailService';
 
 // SVG Icons
 const ChartIcon = () => (
@@ -155,6 +161,7 @@ function Admin() {
     contactEmail: 'velitasvans@gmail.com'
   });
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [settingsInitialCard, setSettingsInitialCard] = useState('general');
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState(null);
 
@@ -173,6 +180,8 @@ function Admin() {
     return digits.length === 10 && digits.startsWith('3') ? `57${digits}` : (digits || '573228575725');
   })();
   const [savingShippingInfo, setSavingShippingInfo] = useState(false);
+  const [sendingOrderEmail, setSendingOrderEmail] = useState(false);
+  const [sendingAlertEmailId, setSendingAlertEmailId] = useState(null);
 
   useEffect(() => {
     const meta = document.createElement('meta');
@@ -481,63 +490,176 @@ function Admin() {
       }
 
       // Enviar correo de notificación de envío solo en transición a 'Enviado' (evita duplicados)
-      if (newStatus === 'Enviado' && prevEstado !== 'Enviado' && latestOrderData.clienteEmail && latestOrderData.clienteEmail !== 'sin-email@velitas.com') {
-        try {
-          const isLocal = isLocalBogotaOrder(latestOrderData);
-
-          let mensajeEntrega = '';
-          if (isLocal) {
-            mensajeEntrega = '<p style="font-size: 15px;">Nosotros mismos nos encargaremos de entregártelo para asegurarnos de que llegue impecable.</p>';
-          } else {
-            const transTxt = latestOrderData.transportadora ? ` por <strong>${escapeHtml(latestOrderData.transportadora)}</strong>` : '';
-            const guiaVal = latestOrderData.guiaEnvio || latestOrderData.guia;
-            const guiaTxt = guiaVal ? `<br/>Guía de rastreo: <strong>${escapeHtml(guiaVal)}</strong>` : '';
-            mensajeEntrega = `<p style="font-size: 15px;">Tu paquete ya está en manos de la transportadora${transTxt} y va asegurado hasta tu puerta.${guiaTxt}</p>`;
-          }
-
-          const hasValidTrackingLink = isSafeHttpUrl(latestOrderData.linkRastreo);
-          const textoBoton = isLocal ? 'Contactar por WhatsApp' : (hasValidTrackingLink ? 'Rastrear envío' : 'Consultar por WhatsApp');
-          const linkBoton = isLocal || !hasValidTrackingLink
-            ? `https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quisiera saber novedades del envío de mi pedido ${pedidoId}`)}`
-            : latestOrderData.linkRastreo;
-
-          await addDoc(collection(db, "mail"), {
-            to: latestOrderData.clienteEmail,
-            from: 'velitasvans@gmail.com',
-            message: {
-              subject: `Tu pedido #${pedidoId.slice(0, 6)} está en camino 🚚`,
-              html: `
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
-                  <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${escapeHtml(latestOrderData.clienteNombre || 'Cliente')}! 🚚💨</h2>
-                  <p style="font-size: 15px;">Tu pedido (código <code>${escapeHtml(pedidoId)}</code>) ha sido despachado y está en camino a la dirección:</p>
-                  <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
-                    <p style="margin: 5px 0;">📍 <strong>${escapeHtml(latestOrderData.clienteDireccion || 'Dirección registrada')}</strong></p>
-                  </div>
-                  ${mensajeEntrega}
-                  <div style="text-align: center; margin: 30px 0;">
-                    <a href="${escapeHtml(linkBoton)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${textoBoton}</a>
-                  </div>
-                  <p style="font-size: 14px; color: #666; text-align: center;">¡Pronto podrás disfrutar de tus velas! 🕯️✨</p>
-                </div>
-              `
-            }
+      let emailToastSuffix = '';
+      if (newStatus === 'Enviado' && prevEstado !== 'Enviado' && isValidRecipientEmail(latestOrderData.clienteEmail)) {
+        const isLocal = isLocalBogotaOrder(latestOrderData);
+        if (isEmailJsConfigured(storeConfig)) {
+          const emailRes = await sendOrderStatusEmail({
+            config: storeConfig,
+            orderId: pedidoId,
+            orderData: latestOrderData,
+            whatsappClean,
+            isLocalBogota: isLocal
           });
-        } catch (mailError) {
-          console.error("Error al programar el correo:", mailError);
+          if (emailRes.ok) {
+            emailToastSuffix = ' · Correo enviado';
+          } else if (!emailRes.skipped) {
+            console.warn("No se pudo enviar correo de envío (EmailJS):", emailRes.error);
+            emailToastSuffix = ' (correo falló)';
+          }
+        } else {
+          try {
+            let mensajeEntrega = '';
+            if (isLocal) {
+              mensajeEntrega = '<p style="font-size: 15px;">Nosotros mismos nos encargaremos de entregártelo para asegurarnos de que llegue impecable.</p>';
+            } else {
+              const transTxt = latestOrderData.transportadora ? ` por <strong>${escapeHtml(latestOrderData.transportadora)}</strong>` : '';
+              const guiaVal = latestOrderData.guiaEnvio || latestOrderData.guia;
+              const guiaTxt = guiaVal ? `<br/>Guía de rastreo: <strong>${escapeHtml(guiaVal)}</strong>` : '';
+              mensajeEntrega = `<p style="font-size: 15px;">Tu paquete ya está en manos de la transportadora${transTxt} y va asegurado hasta tu puerta.${guiaTxt}</p>`;
+            }
+
+            const hasValidTrackingLink = isSafeHttpUrl(latestOrderData.linkRastreo);
+            const textoBoton = isLocal ? 'Contactar por WhatsApp' : (hasValidTrackingLink ? 'Rastrear envío' : 'Consultar por WhatsApp');
+            const linkBoton = isLocal || !hasValidTrackingLink
+              ? `https://wa.me/${whatsappClean}?text=${encodeURIComponent(`Hola, quisiera saber novedades del envío de mi pedido ${pedidoId}`)}`
+              : latestOrderData.linkRastreo;
+
+            await addDoc(collection(db, "mail"), {
+              to: latestOrderData.clienteEmail,
+              from: 'velitasvans@gmail.com',
+              message: {
+                subject: `Tu pedido #${pedidoId.slice(0, 6)} está en camino 🚚`,
+                html: `
+                  <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; background-color: #fcfcfc; padding: 20px; border-radius: 8px; border: 1px solid #eaeaea;">
+                    <h2 style="color: #f97316; margin-bottom: 5px;">¡Buenas noticias, ${escapeHtml(latestOrderData.clienteNombre || 'Cliente')}! 🚚💨</h2>
+                    <p style="font-size: 15px;">Tu pedido (código <code>${escapeHtml(pedidoId)}</code>) ha sido despachado y está en camino a la dirección:</p>
+                    <div style="background-color: #fff; padding: 15px; border-radius: 6px; border-left: 4px solid #f97316; margin: 20px 0;">
+                      <p style="margin: 5px 0;">📍 <strong>${escapeHtml(latestOrderData.clienteDireccion || 'Dirección registrada')}</strong></p>
+                    </div>
+                    ${mensajeEntrega}
+                    <div style="text-align: center; margin: 30px 0;">
+                      <a href="${escapeHtml(linkBoton)}" style="background-color: #f97316; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">${textoBoton}</a>
+                    </div>
+                    <p style="font-size: 14px; color: #666; text-align: center;">¡Pronto podrás disfrutar de tus velas! 🕯️✨</p>
+                  </div>
+                `
+              }
+            });
+          } catch (mailError) {
+            console.error("Error al programar el correo:", mailError);
+          }
         }
       }
 
       Swal.fire({
         icon: 'success',
-        title: 'Estado actualizado',
+        title: `Estado actualizado${emailToastSuffix}`,
         toast: true,
         position: 'top-end',
         showConfirmButton: false,
-        timer: 2500
+        timer: 2800
       });
     } catch (error) {
       console.error("Error al actualizar pedido:", error);
       Swal.fire('Error', 'No se pudo actualizar el estado del pedido.', 'error');
+    }
+  };
+
+  const handleSendManualOrderEmail = async (order) => {
+    if (!order || !isValidRecipientEmail(order.clienteEmail)) {
+      Swal.fire('Sin correo', 'Este pedido no tiene un correo electrónico válido del cliente.', 'info');
+      return;
+    }
+
+    if (!isEmailJsConfigured(storeConfig)) {
+      const res = await Swal.fire({
+        title: 'Configura EmailJS primero',
+        text: 'Para enviar correos automáticos desde la tienda en plan Spark, activa EmailJS en Ajustes → Correos Automáticos.',
+        icon: 'info',
+        showCancelButton: true,
+        confirmButtonText: 'Ir a Ajustes',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#9a6234'
+      });
+      if (res.isConfirmed) {
+        setSelectedOrder(null);
+        setSettingsInitialCard('emails');
+        setActiveTab('settings');
+      }
+      return;
+    }
+
+    setSendingOrderEmail(true);
+    try {
+      const result = await sendOrderStatusEmail({
+        config: storeConfig,
+        orderId: order.id,
+        orderData: order,
+        whatsappClean,
+        isLocalBogota: isLocalBogotaOrder(order)
+      });
+
+      if (result.ok) {
+        Swal.fire({
+          icon: 'success',
+          title: `Correo enviado a ${order.clienteEmail}`,
+          toast: true,
+          position: 'top-end',
+          showConfirmButton: false,
+          timer: 2800
+        });
+      } else {
+        Swal.fire('No se pudo enviar', result.error || 'Verifica tu configuración de EmailJS en Ajustes.', 'error');
+      }
+    } finally {
+      setSendingOrderEmail(false);
+    }
+  };
+
+  const handleSendRestockEmail = async (alerta) => {
+    if (!isValidRecipientEmail(alerta?.contacto)) return;
+
+    if (!isEmailJsConfigured(storeConfig)) {
+      const res = await Swal.fire({
+        title: 'EmailJS no configurado',
+        text: 'Activa EmailJS en Ajustes → Correos Automáticos para avisar con un clic, o abre tu app de correo.',
+        icon: 'info',
+        showCancelButton: true,
+        confirmButtonText: 'Ir a Ajustes',
+        cancelButtonText: 'Cancelar',
+        confirmButtonColor: '#9a6234'
+      });
+      if (res.isConfirmed) {
+        setSettingsInitialCard('emails');
+        setActiveTab('settings');
+      }
+      return;
+    }
+
+    setSendingAlertEmailId(alerta.id);
+    try {
+      const result = await sendRestockAlertEmail({ config: storeConfig, alerta });
+      if (result.ok) {
+        if (!alerta.atendido) {
+          await updateDoc(doc(db, 'alertas_stock', alerta.id), { atendido: true });
+        }
+        Swal.fire({
+          icon: 'success',
+          title: `Aviso enviado a ${alerta.contacto}`,
+          toast: true,
+          position: 'top-end',
+          showConfirmButton: false,
+          timer: 2800
+        });
+      } else {
+        Swal.fire('No se pudo enviar', result.error || 'Verifica tu configuración de EmailJS.', 'error');
+      }
+    } catch (error) {
+      console.error('Error enviando aviso de stock:', error);
+      Swal.fire('Error', 'No se pudo completar el aviso.', 'error');
+    } finally {
+      setSendingAlertEmailId(null);
     }
   };
 
@@ -1522,6 +1644,16 @@ function Admin() {
                               WhatsApp
                             </a>
                           )}
+                          {isValidRecipientEmail(alerta.contacto) && (
+                            <button
+                              type="button"
+                              onClick={() => handleSendRestockEmail(alerta)}
+                              disabled={sendingAlertEmailId === alerta.id}
+                              style={{ fontSize: '0.76rem', fontWeight: 600, padding: '0.3rem 0.6rem', borderRadius: '6px', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', cursor: 'pointer' }}
+                            >
+                              {sendingAlertEmailId === alerta.id ? 'Enviando...' : 'Correo'}
+                            </button>
+                          )}
                           <button type="button" onClick={() => handleToggleStockAlert(alerta)} className="btn-secondary" style={{ fontSize: '0.76rem', padding: '0.3rem 0.6rem' }}>
                             {alerta.atendido ? 'Reabrir' : 'Atendida'}
                           </button>
@@ -1874,7 +2006,7 @@ function Admin() {
         {activeTab === 'banners' && <BannersAdmin />}
         {activeTab === 'resenas' && <ReviewsAdmin productos={productos} />}
         {activeTab === 'cotizaciones' && <CotizacionesAdmin />}
-        {activeTab === 'settings' && <SettingsAdmin />}
+        {activeTab === 'settings' && <SettingsAdmin initialCard={settingsInitialCard} />}
       </main>
 
       {/* Modal para Crear/Editar */}
@@ -2308,29 +2440,42 @@ function Admin() {
                   direction="up"
                 />
               </div>
-              {(() => {
-                const guia = selectedOrder.guiaEnvio || selectedOrder.guia;
-                const msgParts = [
-                  `¡Hola ${selectedOrder.clienteNombre || ''}! 🕯️ Te escribimos de Velitas Vanesa sobre tu pedido #${selectedOrder.id.slice(0, 6)}.`,
-                  `Estado actual: ${selectedOrder.estado || 'Pendiente'}.`,
-                  selectedOrder.transportadora ? `Transportadora: ${selectedOrder.transportadora}.` : '',
-                  guia ? `Número de guía: ${guia}.` : '',
-                  selectedOrder.linkRastreo ? `Rastreo: ${selectedOrder.linkRastreo}` : ''
-                ].filter(Boolean).join(' ');
-                const waUrl = getCustomerWhatsAppLink(selectedOrder.clienteTelefono, msgParts);
-                if (!waUrl) return null;
-                return (
-                  <a
-                    href={waUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                {isValidRecipientEmail(selectedOrder.clienteEmail) && (
+                  <button
+                    type="button"
+                    disabled={sendingOrderEmail}
+                    onClick={() => handleSendManualOrderEmail(selectedOrder)}
                     className="btn-secondary"
-                    style={{ backgroundColor: '#dcfce7', color: '#166534', borderColor: '#86efac', fontWeight: 600, fontSize: '0.85rem', textDecoration: 'none' }}
+                    style={{ backgroundColor: '#eff6ff', color: '#1d4ed8', borderColor: '#bfdbfe', fontWeight: 600, fontSize: '0.85rem' }}
                   >
-                    Notificar por WhatsApp
-                  </a>
-                );
-              })()}
+                    {sendingOrderEmail ? 'Enviando correo...' : '📧 Notificar por Correo'}
+                  </button>
+                )}
+                {(() => {
+                  const guia = selectedOrder.guiaEnvio || selectedOrder.guia;
+                  const msgParts = [
+                    `¡Hola ${selectedOrder.clienteNombre || ''}! 🕯️ Te escribimos de Velitas Vanesa sobre tu pedido #${selectedOrder.id.slice(0, 6)}.`,
+                    `Estado actual: ${selectedOrder.estado || 'Pendiente'}.`,
+                    selectedOrder.transportadora ? `Transportadora: ${selectedOrder.transportadora}.` : '',
+                    guia ? `Número de guía: ${guia}.` : '',
+                    selectedOrder.linkRastreo ? `Rastreo: ${selectedOrder.linkRastreo}` : ''
+                  ].filter(Boolean).join(' ');
+                  const waUrl = getCustomerWhatsAppLink(selectedOrder.clienteTelefono, msgParts);
+                  if (!waUrl) return null;
+                  return (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-secondary"
+                      style={{ backgroundColor: '#dcfce7', color: '#166534', borderColor: '#86efac', fontWeight: 600, fontSize: '0.85rem', textDecoration: 'none' }}
+                    >
+                      Notificar por WhatsApp
+                    </a>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         </div>
