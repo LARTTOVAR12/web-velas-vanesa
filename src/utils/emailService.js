@@ -409,3 +409,45 @@ export const sendTestEmail = async ({ config, targetEmail }) => {
     }
   });
 };
+
+export const sendClubWelcomeEmail = async ({ config, subscriberEmail, subscriberName, couponCode }) => {
+  if (!isEmailJsConfigured(config)) return { ok: false, skipped: true };
+  if (!isValidRecipientEmail(subscriberEmail)) return { ok: false, skipped: true };
+
+  const storeEmail = String(config.contactEmail || 'velitasvans@gmail.com').trim();
+  const storeWhatsapp = String(config.whatsappNumber || '+573228575725').trim();
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://velas-vanesa-lt.web.app';
+  const cleanName = String(subscriberName || '').trim();
+  const cleanCoupon = String(couponCode || '').trim().toUpperCase();
+
+  return sendEmailJs({
+    serviceId: config.emailjsServiceId,
+    templateId: config.emailjsOrderTemplateId,
+    publicKey: config.emailjsPublicKey,
+    templateParams: {
+      to_email: subscriberEmail.trim(),
+      to_name: cleanName || 'Bienvenida/o al Club',
+      from_name: 'Velitas Vanesa',
+      reply_to: storeEmail,
+      subject: cleanCoupon
+        ? `¡Bienvenido al Club Velitas Vanesa! Tu cupón: ${cleanCoupon}`
+        : '¡Bienvenido al Club Velitas Vanesa!',
+      title: `¡Gracias por unirte${cleanName ? `, ${cleanName}` : ''}!`,
+      intro: 'Ya haces parte del Club Velitas Vanesa. Recibirás lanzamientos exclusivos, fechas especiales y beneficios para tus pedidos.',
+      order_id: 'Club de Clientes',
+      order_short_id: cleanCoupon || 'Miembro VIP',
+      status: 'Suscripción activa',
+      payment_method: 'Beneficio exclusivo',
+      items_text: cleanCoupon
+        ? `• Cupón de bienvenida: ${cleanCoupon}\n• Úsalo en el carrito al realizar tu compra.`
+        : '• Acceso anticipado a colecciones de temporada y descuentos especiales.',
+      totals_text: cleanCoupon ? `Código listo para usar: ${cleanCoupon}` : '¡Gracias por apoyar el trabajo artesanal!',
+      shipping_info: 'Envíos a Bogotá, Sabana y toda Colombia.',
+      extra_note: 'Si deseas darte de baja en cualquier momento, solo respóndenos a este correo o por WhatsApp.',
+      cta_text: 'Explorar la tienda',
+      cta_url: origin,
+      store_whatsapp: storeWhatsapp,
+      store_email: storeEmail
+    }
+  });
+};

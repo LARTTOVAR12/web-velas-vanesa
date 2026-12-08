@@ -56,6 +56,10 @@ rules_version = '2';
 //   - emailjsOrderTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
 //   - emailjsShippingTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
 //   - emailjsNotifyAdmin: bool (optional)
+//   - clubEnabled: bool (optional)
+//   - clubTitle: string (optional, 0..120 chars)
+//   - clubSubtitle: string (optional, 0..300 chars)
+//   - clubWelcomeCoupon: string (optional, '' or ^[A-Za-z0-9_-]{2,50}$)
 //
 // Collection: coupons/{couponId}
 //   - code: string (required, 1..50 chars)
@@ -121,6 +125,14 @@ rules_version = '2';
 //   - contacto: string (required, 5..254 chars)
 //   - fecha: timestamp (required, must equal request.time via serverTimestamp(), immutable)
 //   - atendido: bool (required, must be false on create; only mutable field on admin update)
+//
+// Collection: suscriptores/{suscriptorId} (contains PII: customer name and email/WhatsApp; admin-only read/update/delete)
+//   - nombre: string (optional, 0..150 chars)
+//   - contacto: string (required, 5..254 chars; valid email if tipoContacto == 'email', else ^[+0-9 ()-]{7,30}$)
+//   - tipoContacto: string (required, 'email' | 'whatsapp')
+//   - fecha: timestamp (required, must equal request.time via serverTimestamp(), immutable)
+//   - activo: bool (required, must be true on create; only mutable field on admin update)
+//   - origen: string (optional, 0..50 chars)
 //
 // Collection: mail/{mailId} (Firebase Trigger Email Extension)
 //   - to: string (required, valid email; non-admins locked to admin email or own verified email)
@@ -326,7 +338,11 @@ service cloud.firestore {
           'emailjsPublicKey',
           'emailjsOrderTemplateId',
           'emailjsShippingTemplateId',
-          'emailjsNotifyAdmin'
+          'emailjsNotifyAdmin',
+          'clubEnabled',
+          'clubTitle',
+          'clubSubtitle',
+          'clubWelcomeCoupon'
         ]) &&
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
@@ -359,7 +375,12 @@ service cloud.firestore {
           (data.emailjsOrderTemplateId == '' || data.emailjsOrderTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
         (!('emailjsShippingTemplateId' in data) || (data.emailjsShippingTemplateId is string && data.emailjsShippingTemplateId.size() <= 100 &&
           (data.emailjsShippingTemplateId == '' || data.emailjsShippingTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
-        (!('emailjsNotifyAdmin' in data) || data.emailjsNotifyAdmin is bool);
+        (!('emailjsNotifyAdmin' in data) || data.emailjsNotifyAdmin is bool) &&
+        (!('clubEnabled' in data) || data.clubEnabled is bool) &&
+        isValidOptionalString(data, 'clubTitle', 0, 120) &&
+        isValidOptionalString(data, 'clubSubtitle', 0, 300) &&
+        (!('clubWelcomeCoupon' in data) || (data.clubWelcomeCoupon is string && data.clubWelcomeCoupon.size() <= 50 &&
+          (data.clubWelcomeCoupon == '' || data.clubWelcomeCoupon.matches('^[A-Za-z0-9_-]{2,50}$'))));
     }
 
     function isValidCoupon(data) {
@@ -581,6 +602,18 @@ service cloud.firestore {
         data.atendido is bool;
     }
 
+    function isValidSubscriber(data) {
+      return hasOnlyAllowedFields(['nombre', 'contacto', 'tipoContacto', 'fecha', 'activo', 'origen']) &&
+        hasRequiredFields(['contacto', 'tipoContacto', 'fecha', 'activo']) &&
+        isValidOptionalString(data, 'nombre', 0, 150) &&
+        data.contacto is string && data.contacto.size() >= 5 && data.contacto.size() <= 254 &&
+        data.tipoContacto in ['email', 'whatsapp'] &&
+        (data.tipoContacto == 'email' ? isValidEmail(data.contacto) : data.contacto.matches('^[+0-9 ()-]{7,30}$')) &&
+        data.fecha is timestamp && data.fecha == request.time &&
+        data.activo is bool &&
+        isValidOptionalString(data, 'origen', 0, 50);
+    }
+
     function isValidPublicMail(data) {
       return hasOnlyAllowedFields(['to', 'from', 'message']) &&
         hasRequiredFields(['to', 'from', 'message']) &&
@@ -723,6 +756,18 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['atendido']) &&
         'atendido' in request.resource.data &&
         request.resource.data.atendido is bool;
+    }
+
+    // Club de Clientes subscribers (contains PII: customer name and email/WhatsApp; admin-only read/update/delete)
+    match /suscriptores/{suscriptorId} {
+      allow read: if isAdmin();
+      allow create: if isValidSubscriber(request.resource.data) &&
+        request.resource.data.activo == true;
+      allow update: if isAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activo']) &&
+        'activo' in request.resource.data &&
+        request.resource.data.activo is bool;
+      allow delete: if isAdmin();
     }
 
     // Firebase Trigger Email queue (locked down to prevent open-relay spam abuse)

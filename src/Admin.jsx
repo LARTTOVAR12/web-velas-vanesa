@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, runTransaction, deleteField } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, runTransaction, deleteField, writeBatch } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
@@ -12,6 +12,7 @@ import SettingsAdmin from './SettingsAdmin';
 import CotizacionesAdmin from './CotizacionesAdmin';
 import CouponsAdmin from './CouponsAdmin';
 import ReviewsAdmin from './ReviewsAdmin';
+import SubscribersAdmin from './SubscribersAdmin';
 import './index.css';
 import CustomStatusDropdown from './CustomStatusDropdown';
 import {
@@ -80,6 +81,10 @@ const ClipboardListIcon = () => (
 
 const StarNavIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+);
+
+const MailNavIcon = () => (
+  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg>
 );
 
 const downloadCsv = (filename, headers, rows) => {
@@ -182,6 +187,9 @@ function Admin() {
   const [savingShippingInfo, setSavingShippingInfo] = useState(false);
   const [sendingOrderEmail, setSendingOrderEmail] = useState(false);
   const [sendingAlertEmailId, setSendingAlertEmailId] = useState(null);
+  const [quickEditMode, setQuickEditMode] = useState(false);
+  const [quickEdits, setQuickEdits] = useState({});
+  const [savingQuickEdits, setSavingQuickEdits] = useState(false);
 
   useEffect(() => {
     const meta = document.createElement('meta');
@@ -660,6 +668,114 @@ function Admin() {
       Swal.fire('Error', 'No se pudo completar el aviso.', 'error');
     } finally {
       setSendingAlertEmailId(null);
+    }
+  };
+
+  const getQuickEditRow = (prod) => {
+    const draft = quickEdits[prod.id];
+    if (draft) return draft;
+    return {
+      precio: prod.precio ?? '',
+      stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
+      promocion: prod.promocion ?? prod.discount ?? '',
+      publicado: prod.publicado !== false
+    };
+  };
+
+  const handleQuickEditField = (prod, field, value) => {
+    setQuickEdits((prev) => {
+      const current = prev[prod.id] || {
+        precio: prod.precio ?? '',
+        stock: typeof prod.stock === 'number' ? String(prod.stock) : '',
+        promocion: prod.promocion ?? prod.discount ?? '',
+        publicado: prod.publicado !== false
+      };
+      return {
+        ...prev,
+        [prod.id]: {
+          ...current,
+          [field]: value
+        }
+      };
+    });
+  };
+
+  const quickEditModifiedIds = useMemo(() => {
+    return Object.keys(quickEdits).filter((id) => {
+      const prod = productos.find((p) => p.id === id);
+      if (!prod) return false;
+      const draft = quickEdits[id];
+      const origPrice = String(prod.precio ?? '');
+      const origStock = typeof prod.stock === 'number' ? String(prod.stock) : '';
+      const origPromo = String(prod.promocion ?? prod.discount ?? '');
+      const origPub = prod.publicado !== false;
+      return (
+        String(draft.precio) !== origPrice ||
+        String(draft.stock) !== origStock ||
+        String(draft.promocion) !== origPromo ||
+        Boolean(draft.publicado) !== origPub
+      );
+    });
+  }, [quickEdits, productos]);
+
+  const handleSaveQuickEdits = async () => {
+    if (!isAdminUser || quickEditModifiedIds.length === 0) return;
+
+    const updatesToApply = [];
+    for (const id of quickEditModifiedIds) {
+      const prod = productos.find((p) => p.id === id);
+      if (!prod) continue;
+      const draft = quickEdits[id];
+      const parsedPrice = Number(draft.precio);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0 || parsedPrice > 1000000000) {
+        Swal.fire('Precio inválido', `Revisa el precio de "${prod.nombre}".`, 'warning');
+        return;
+      }
+
+      const updateFields = {
+        precio: Math.round(parsedPrice),
+        promocion: String(draft.promocion || '').trim().slice(0, 100),
+        publicado: Boolean(draft.publicado)
+      };
+
+      if (prod.tipoEntrega !== 'bajo_pedido') {
+        const rawStock = String(draft.stock ?? '').trim();
+        if (rawStock === '') {
+          updateFields.stock = null;
+        } else {
+          const parsedStock = parseInt(rawStock, 10);
+          if (Number.isNaN(parsedStock) || parsedStock < 0 || parsedStock > 100000) {
+            Swal.fire('Stock inválido', `El stock de "${prod.nombre}" debe ser un número entero entre 0 y 100.000.`, 'warning');
+            return;
+          }
+          updateFields.stock = parsedStock;
+        }
+      }
+
+      updatesToApply.push({ id, updateFields });
+    }
+
+    setSavingQuickEdits(true);
+    try {
+      const batch = writeBatch(db);
+      for (const { id, updateFields } of updatesToApply) {
+        batch.update(doc(db, 'productos', id), updateFields);
+      }
+      await batch.commit();
+      setQuickEdits({});
+      Swal.fire({
+        icon: 'success',
+        title: `${updatesToApply.length} ${updatesToApply.length === 1 ? 'producto actualizado' : 'productos actualizados'}`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2600
+      });
+    } catch (error) {
+      console.error('Error guardando edición rápida:', error);
+      Swal.fire('Error', 'No se pudieron guardar los cambios en lote.', 'error');
+    } finally {
+      setSavingQuickEdits(false);
     }
   };
 
@@ -1449,6 +1565,7 @@ function Admin() {
           <button type="button" className={`nav-item ${activeTab === 'productos' ? 'active' : ''}`} onClick={() => setActiveTab('productos')}><PackageIcon /><span>Productos</span></button>
           <button type="button" className={`nav-item ${activeTab === 'pedidos' ? 'active' : ''}`} onClick={() => setActiveTab('pedidos')}><ShoppingBagIcon /><span>Pedidos</span></button>
           <button type="button" className={`nav-item ${activeTab === 'clientes' ? 'active' : ''}`} onClick={() => setActiveTab('clientes')}><UsersIcon /><span>Clientes</span></button>
+          <button type="button" className={`nav-item ${activeTab === 'club' ? 'active' : ''}`} onClick={() => setActiveTab('club')}><MailNavIcon /><span>Club</span></button>
           <button type="button" className={`nav-item ${activeTab === 'cupones' ? 'active' : ''}`} onClick={() => setActiveTab('cupones')}><TagIcon /><span>Cupones</span></button>
           <button type="button" className={`nav-item ${activeTab === 'banners' ? 'active' : ''}`} onClick={() => setActiveTab('banners')}><ImageIcon /><span>Banners</span></button>
           <button type="button" className={`nav-item ${activeTab === 'resenas' ? 'active' : ''}`} onClick={() => setActiveTab('resenas')}><StarNavIcon /><span>Reseñas</span></button>
@@ -1608,12 +1725,62 @@ function Admin() {
 
         {activeTab === 'productos' && (
           <>
-            <div className="main-header">
+            <div className="main-header" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
               <h1>Gestión de Catálogo</h1>
-              <button className="btn-primary" onClick={() => handleOpenModal()}>
-                <PlusIcon /> Nuevo Producto
-              </button>
+              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    if (quickEditMode && quickEditModifiedIds.length > 0) {
+                      setQuickEdits({});
+                    }
+                    setQuickEditMode((prev) => !prev);
+                  }}
+                  style={quickEditMode ? { backgroundColor: '#fffbeb', borderColor: '#f59e0b', color: '#92400e', fontWeight: 700 } : undefined}
+                >
+                  {quickEditMode ? '✕ Salir edición rápida' : '⚡ Edición rápida'}
+                </button>
+                <button className="btn-primary" onClick={() => handleOpenModal()}>
+                  <PlusIcon /> Nuevo Producto
+                </button>
+              </div>
             </div>
+
+            {quickEditMode && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', backgroundColor: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '12px', padding: '0.85rem 1.1rem', marginBottom: '1.1rem' }}>
+                <div style={{ fontSize: '0.86rem', color: '#92400e' }}>
+                  <strong>⚡ Edición rápida activa:</strong> cambia precios, stock, promociones o estado directo en la tabla y guarda todo en un clic.
+                  {quickEditModifiedIds.length > 0 && (
+                    <span style={{ marginLeft: '0.5rem', fontWeight: 700, backgroundColor: '#fef3c7', padding: '0.15rem 0.55rem', borderRadius: '999px' }}>
+                      {quickEditModifiedIds.length} {quickEditModifiedIds.length === 1 ? 'cambio pendiente' : 'cambios pendientes'}
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {quickEditModifiedIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={savingQuickEdits}
+                      onClick={() => setQuickEdits({})}
+                      style={{ fontSize: '0.82rem', padding: '0.45rem 0.8rem' }}
+                    >
+                      Descartar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={savingQuickEdits || quickEditModifiedIds.length === 0}
+                    onClick={handleSaveQuickEdits}
+                    style={{ fontSize: '0.84rem', padding: '0.48rem 1rem', opacity: (savingQuickEdits || quickEditModifiedIds.length === 0) ? 0.55 : 1 }}
+                  >
+                    {savingQuickEdits ? 'Guardando...' : `Guardar cambios (${quickEditModifiedIds.length})`}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {stockAlerts.length > 0 && (
               <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '12px', padding: '1rem 1.15rem', marginBottom: '1.25rem' }}>
@@ -1713,8 +1880,12 @@ function Admin() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredProducts.map(prod => (
-                      <tr key={prod.id} style={prod.publicado === false ? { backgroundColor: '#fffbeb' } : undefined}>
+                    {filteredProducts.map(prod => {
+                      const draftRow = quickEditMode ? getQuickEditRow(prod) : null;
+                      const isRowModified = quickEditMode && quickEditModifiedIds.includes(prod.id);
+                      const isDraftState = quickEditMode ? !draftRow.publicado : prod.publicado === false;
+                      return (
+                      <tr key={prod.id} style={isRowModified ? { backgroundColor: '#fef9c3' } : (isDraftState ? { backgroundColor: '#fffbeb' } : undefined)}>
                         <td>
                           {prod.image || prod.imageUrl ? (
                             <img src={prod.image || prod.imageUrl} alt={prod.nombre} className="table-img" />
@@ -1725,7 +1896,7 @@ function Admin() {
                         <td>
                           <div className="prod-name" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                             <span>{prod.nombre}</span>
-                            {prod.publicado === false && (
+                            {isDraftState && (
                               <span style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', padding: '0.1rem 0.45rem', borderRadius: '999px', fontSize: '0.7rem', fontWeight: 700 }}>
                                 📝 Borrador (Oculto)
                               </span>
@@ -1738,12 +1909,37 @@ function Admin() {
                             {prod.categoria || 'Sin categoría'}
                           </span>
                         </td>
-                        <td style={{ fontWeight: 'bold' }}>${Number(prod.precio || 0).toLocaleString('es-CO')}</td>
+                        <td style={{ fontWeight: 'bold' }}>
+                          {quickEditMode ? (
+                            <input
+                              type="number"
+                              min="0"
+                              step="500"
+                              aria-label={`Precio de ${prod.nombre}`}
+                              value={draftRow.precio}
+                              onChange={(e) => handleQuickEditField(prod, 'precio', e.target.value)}
+                              style={{ width: '98px', padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.86rem', fontWeight: 700 }}
+                            />
+                          ) : (
+                            `$${Number(prod.precio || 0).toLocaleString('es-CO')}`
+                          )}
+                        </td>
                         <td>
                           {prod.tipoEntrega === 'bajo_pedido' ? (
                             <span style={{ backgroundColor: '#ede9fe', color: '#6d28d9', padding: '0.25rem 0.6rem', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>
                               Bajo pedido
                             </span>
+                          ) : quickEditMode ? (
+                            <input
+                              type="number"
+                              min="0"
+                              max="100000"
+                              aria-label={`Stock de ${prod.nombre}`}
+                              value={draftRow.stock}
+                              onChange={(e) => handleQuickEditField(prod, 'stock', e.target.value)}
+                              placeholder="Sin límite"
+                              style={{ width: '86px', padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+                            />
                           ) : typeof prod.stock !== 'number' ? (
                             <span style={{ backgroundColor: '#f3f4f6', color: '#6b7280', padding: '0.25rem 0.6rem', borderRadius: '999px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
                               Sin límite
@@ -1785,7 +1981,17 @@ function Admin() {
                           )}
                         </td>
                         <td>
-                          {prod.promocion || prod.discount ? (
+                          {quickEditMode ? (
+                            <input
+                              type="text"
+                              maxLength={100}
+                              aria-label={`Promoción de ${prod.nombre}`}
+                              value={draftRow.promocion}
+                              onChange={(e) => handleQuickEditField(prod, 'promocion', e.target.value)}
+                              placeholder="Ej: 15% OFF"
+                              style={{ width: '112px', padding: '0.35rem 0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.82rem' }}
+                            />
+                          ) : prod.promocion || prod.discount ? (
                             <span className="badge-promo">{prod.promocion || prod.discount}</span>
                           ) : (
                             <span className="text-muted">-</span>
@@ -1794,14 +2000,16 @@ function Admin() {
                         <td className="text-right actions-cell">
                           <button
                             type="button"
-                            onClick={() => handleTogglePublicado(prod)}
-                            title={prod.publicado === false ? 'Publicar en la tienda' : 'Ocultar como borrador'}
+                            onClick={() => quickEditMode
+                              ? handleQuickEditField(prod, 'publicado', !draftRow.publicado)
+                              : handleTogglePublicado(prod)}
+                            title={isDraftState ? 'Publicar en la tienda' : 'Ocultar como borrador'}
                             style={{
                               padding: '0.3rem 0.6rem',
                               borderRadius: '6px',
-                              border: prod.publicado === false ? '1px solid #16a34a' : '1px solid #d1d5db',
-                              backgroundColor: prod.publicado === false ? '#dcfce7' : '#f9fafb',
-                              color: prod.publicado === false ? '#15803d' : '#4b5563',
+                              border: isDraftState ? '1px solid #16a34a' : '1px solid #d1d5db',
+                              backgroundColor: isDraftState ? '#dcfce7' : '#f9fafb',
+                              color: isDraftState ? '#15803d' : '#4b5563',
                               fontSize: '0.75rem',
                               fontWeight: 700,
                               cursor: 'pointer',
@@ -1809,7 +2017,7 @@ function Admin() {
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {prod.publicado === false ? 'Publicar' : 'Ocultar'}
+                            {isDraftState ? 'Publicar' : 'Ocultar'}
                           </button>
                           <button className="btn-icon edit" onClick={() => handleOpenModal(prod)} title="Editar">
                             <EditIcon />
@@ -1819,7 +2027,8 @@ function Admin() {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     {filteredProducts.length === 0 && (
                       <tr>
                         <td colSpan="7" className="text-center empty-state">
@@ -2002,6 +2211,7 @@ function Admin() {
           </>
         )}
 
+        {activeTab === 'club' && <SubscribersAdmin />}
         {activeTab === 'cupones' && <CouponsAdmin />}
         {activeTab === 'banners' && <BannersAdmin />}
         {activeTab === 'resenas' && <ReviewsAdmin productos={productos} />}

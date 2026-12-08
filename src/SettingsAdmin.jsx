@@ -41,7 +41,11 @@ const DEFAULT_CONFIG = {
   emailjsPublicKey: '',
   emailjsOrderTemplateId: '',
   emailjsShippingTemplateId: '',
-  emailjsNotifyAdmin: true
+  emailjsNotifyAdmin: true,
+  clubEnabled: true,
+  clubTitle: 'Únete al Club Velitas Vanesa',
+  clubSubtitle: 'Recibe lanzamientos exclusivos, fechas especiales y beneficios en tus próximas compras.',
+  clubWelcomeCoupon: ''
 };
 
 export default function SettingsAdmin({ initialCard = 'general' }) {
@@ -119,6 +123,13 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
     const cleanEmailjsKey = String(config.emailjsPublicKey || '').trim();
     const cleanEmailjsOrderTpl = String(config.emailjsOrderTemplateId || '').trim();
     const cleanEmailjsShipTpl = String(config.emailjsShippingTemplateId || '').trim();
+    const cleanClubCoupon = String(config.clubWelcomeCoupon || '').trim().toUpperCase();
+
+    if (cleanClubCoupon && !/^[A-Za-z0-9_-]{2,50}$/.test(cleanClubCoupon)) {
+      setActiveCard('club');
+      Swal.fire('Código de cupón inválido', 'Usa solo letras, números, guión o guión bajo (ej: BIENVENIDA10).', 'warning');
+      return;
+    }
 
     if (cleanGa && !isValidGa4Id(cleanGa)) {
       setActiveCard('analytics');
@@ -185,7 +196,11 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         emailjsPublicKey: cleanEmailjsKey,
         emailjsOrderTemplateId: cleanEmailjsOrderTpl,
         emailjsShippingTemplateId: cleanEmailjsShipTpl,
-        emailjsNotifyAdmin: Boolean(config.emailjsNotifyAdmin)
+        emailjsNotifyAdmin: Boolean(config.emailjsNotifyAdmin),
+        clubEnabled: config.clubEnabled !== false,
+        clubTitle: String(config.clubTitle || '').trim().slice(0, 120),
+        clubSubtitle: String(config.clubSubtitle || '').trim().slice(0, 300),
+        clubWelcomeCoupon: cleanClubCoupon
       };
       await setDoc(doc(db, "storeConfig", "general"), normalizedConfig);
       setConfig(normalizedConfig);
@@ -330,6 +345,15 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
       badge: emailReady ? 'Activo' : (config.emailjsEnabled ? 'Incompleto' : 'Inactivo'),
       badgeBg: emailReady ? '#dcfce7' : (config.emailjsEnabled ? '#fef3c7' : '#f3f4f6'),
       badgeColor: emailReady ? '#166534' : (config.emailjsEnabled ? '#92400e' : '#6b7280')
+    },
+    {
+      id: 'club',
+      icon: '💌',
+      title: 'Club y Cupón',
+      summary: config.clubEnabled === false ? 'Oculto en tienda' : (config.clubWelcomeCoupon ? `Cupón: ${config.clubWelcomeCoupon}` : 'Sin cupón asignado'),
+      badge: config.clubEnabled === false ? 'Inactivo' : 'Activo',
+      badgeBg: config.clubEnabled === false ? '#f3f4f6' : '#dcfce7',
+      badgeColor: config.clubEnabled === false ? '#6b7280' : '#166534'
     },
     {
       id: 'analytics',
@@ -777,6 +801,69 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                 <li>Pega los 3 datos aquí arriba, haz clic en <strong>Enviar correo de prueba</strong> y luego en <strong>Guardar Configuración</strong>.</li>
               </ol>
             </details>
+          </div>
+        )}
+
+        {activeCard === 'club' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+            <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
+              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>💌 Club de Suscriptores y Cupón de Bienvenida</h2>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', fontWeight: 600, color: '#374151', fontSize: '0.92rem', backgroundColor: config.clubEnabled !== false ? '#ecfdf5' : '#f9fafb', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${config.clubEnabled !== false ? '#a7f3d0' : '#e5e7eb'}` }}>
+              <input
+                type="checkbox"
+                name="clubEnabled"
+                checked={config.clubEnabled !== false}
+                onChange={handleChange}
+                style={{ width: '1.15rem', height: '1.15rem', accentColor: '#9a6234', cursor: 'pointer' }}
+              />
+              Mostrar tarjeta de suscripción al Club en la tienda
+            </label>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Título de la sección</label>
+                <input
+                  type="text"
+                  name="clubTitle"
+                  maxLength={120}
+                  value={config.clubTitle || ''}
+                  onChange={handleChange}
+                  placeholder="Ej: Únete al Club Velitas Vanesa"
+                />
+              </div>
+              <div className="form-group">
+                <label>Cupón de bienvenida (opcional)</label>
+                <input
+                  type="text"
+                  name="clubWelcomeCoupon"
+                  maxLength={50}
+                  value={config.clubWelcomeCoupon || ''}
+                  onChange={(e) => {
+                    setHasChanges(true);
+                    setConfig((prev) => ({ ...prev, clubWelcomeCoupon: e.target.value.toUpperCase() }));
+                  }}
+                  placeholder="Ej: BIENVENIDA10"
+                  style={{ textTransform: 'uppercase' }}
+                />
+                <p style={{ fontSize: '0.76rem', color: '#6b7280', margin: 0 }}>
+                  Crea ese mismo código en la pestaña <strong>Cupones</strong> para que aplique automáticamente.
+                </p>
+              </div>
+            </div>
+
+            <div className="form-group">
+              <label>Texto descriptivo</label>
+              <textarea
+                name="clubSubtitle"
+                rows={2}
+                maxLength={300}
+                value={config.clubSubtitle || ''}
+                onChange={handleChange}
+                placeholder="Ej: Recibe lanzamientos exclusivos, fechas especiales y un 10% de descuento en tu primera compra."
+              />
+            </div>
           </div>
         )}
 

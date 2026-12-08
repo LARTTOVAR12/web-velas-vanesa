@@ -25,6 +25,14 @@ import OrdersModal from './components/OrdersModal';
 import TrackOrderModal from './components/TrackOrderModal';
 import LegalModal from './components/LegalModal';
 import GiftKitModal from './components/GiftKitModal';
+import CandleCareSection from './components/CandleCareSection';
+import ClubSignupSection from './components/ClubSignupSection';
+import {
+  AROMA_FAMILIES,
+  extractUniqueAromas,
+  normalizeSearchText,
+  productMatchesAromaFamily
+} from './utils/aromaFamilies';
 import {
   escapeHtml,
   parseFiniteNumber,
@@ -256,6 +264,8 @@ function Store() {
   const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [onlyOffers, setOnlyOffers] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [selectedAromaFamily, setSelectedAromaFamily] = useState('todas');
+  const [selectedAromaFilter, setSelectedAromaFilter] = useState('todos');
   
   const [productReviews, setProductReviews] = useState([]);
   const [reviewsSummary, setReviewsSummary] = useState({});
@@ -295,7 +305,11 @@ function Store() {
     emailjsPublicKey: '',
     emailjsOrderTemplateId: '',
     emailjsShippingTemplateId: '',
-    emailjsNotifyAdmin: true
+    emailjsNotifyAdmin: true,
+    clubEnabled: true,
+    clubTitle: 'Únete al Club Velitas Vanesa',
+    clubSubtitle: 'Recibe lanzamientos exclusivos, fechas especiales y beneficios en tus próximas compras.',
+    clubWelcomeCoupon: ''
   });
 
   const [legalModalSection, setLegalModalSection] = useState(null);
@@ -1807,13 +1821,35 @@ function Store() {
     return ['Todas', ...Array.from(uniqueCats)];
   }, [baseItems]);
 
+  const availableAromas = useMemo(() => extractUniqueAromas(baseItems), [baseItems]);
+
+  const availableAromaFamilies = useMemo(() => {
+    return AROMA_FAMILIES.filter((family) =>
+      baseItems.some((item) => productMatchesAromaFamily(item, family.id))
+    );
+  }, [baseItems]);
+
+  const activeAromaFamilyMeta = useMemo(
+    () => AROMA_FAMILIES.find((f) => f.id === selectedAromaFamily) || null,
+    [selectedAromaFamily]
+  );
+
   const itemsToDisplay = useMemo(() => {
-    const normalizeText = (text) => String(text || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const searchTerms = normalizeText(searchQuery).split(' ').filter(t => t.trim());
+    const searchTerms = normalizeSearchText(searchQuery).split(' ').filter(t => t.trim());
+    const normalizedSelectedAroma = selectedAromaFilter === 'todos' ? '' : normalizeSearchText(selectedAromaFilter);
     const filtered = baseItems.filter(item => {
       const itemCat = item.categoria || 'Sin Categoría';
       if (selectedCategory !== 'Todas' && itemCat !== selectedCategory) {
         return false;
+      }
+      if (selectedAromaFamily !== 'todas' && !productMatchesAromaFamily(item, selectedAromaFamily)) {
+        return false;
+      }
+      if (normalizedSelectedAroma) {
+        const itemAromas = Array.isArray(item.aromas) ? item.aromas.map(normalizeSearchText) : [];
+        if (!itemAromas.includes(normalizedSelectedAroma)) {
+          return false;
+        }
       }
       if (onlyAvailable && isOutOfStock(item)) {
         return false;
@@ -1824,7 +1860,8 @@ function Store() {
       if (onlyFavorites && !favorites.includes(String(item.id))) {
         return false;
       }
-      const textToSearch = normalizeText(item.nombre) + ' ' + normalizeText(item.descripcion);
+      const aromasText = Array.isArray(item.aromas) ? item.aromas.join(' ') : '';
+      const textToSearch = normalizeSearchText(`${item.nombre || ''} ${item.descripcion || ''} ${aromasText}`);
       if (searchTerms.length === 0) return true;
       return searchTerms.every(term => textToSearch.includes(term));
     });
@@ -1836,7 +1873,7 @@ function Store() {
       return [...filtered].sort((a, b) => getProductPriceBounds(b).minPrice - getProductPriceBounds(a).minPrice);
     }
     return filtered;
-  }, [baseItems, searchQuery, selectedCategory, onlyAvailable, onlyOffers, onlyFavorites, favorites, sortBy]);
+  }, [baseItems, searchQuery, selectedCategory, selectedAromaFamily, selectedAromaFilter, onlyAvailable, onlyOffers, onlyFavorites, favorites, sortBy]);
 
   return (
     <div className="store-layout">
@@ -2924,7 +2961,7 @@ function Store() {
             ))}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '2rem', padding: '0 1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap', marginBottom: availableAromaFamilies.length > 0 ? '0.9rem' : '2rem', padding: '0 1rem' }}>
             <select
               aria-label="Ordenar productos"
               value={sortBy}
@@ -2935,6 +2972,28 @@ function Store() {
               <option value="price_asc">Precio: Menor a mayor</option>
               <option value="price_desc">Precio: Mayor a menor</option>
             </select>
+            {availableAromas.length > 0 && (
+              <select
+                aria-label="Filtrar por aroma específico"
+                value={selectedAromaFilter}
+                onChange={(e) => setSelectedAromaFilter(e.target.value)}
+                style={{
+                  padding: '0.45rem 0.9rem',
+                  borderRadius: '99px',
+                  border: `1px solid ${selectedAromaFilter !== 'todos' ? 'var(--primary-color)' : 'var(--border-color)'}`,
+                  backgroundColor: selectedAromaFilter !== 'todos' ? '#fffaf5' : 'white',
+                  color: selectedAromaFilter !== 'todos' ? '#7c4a21' : 'var(--text-main)',
+                  fontSize: '0.85rem',
+                  fontWeight: selectedAromaFilter !== 'todos' ? 600 : 400,
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="todos">Aroma: Todos</option>
+                {availableAromas.map((aroma) => (
+                  <option key={aroma} value={aroma}>{aroma}</option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               aria-pressed={onlyAvailable}
@@ -2989,6 +3048,41 @@ function Store() {
               </button>
             )}
           </div>
+
+          {availableAromaFamilies.length > 0 && (
+            <div style={{ maxWidth: '920px', margin: '0 auto 1.85rem auto', padding: '0 1rem', textAlign: 'center' }}>
+              <div className="aroma-families-row" role="group" aria-label="Filtrar por familia olfativa">
+                <button
+                  type="button"
+                  aria-pressed={selectedAromaFamily === 'todas'}
+                  onClick={() => setSelectedAromaFamily('todas')}
+                  className={`aroma-family-pill ${selectedAromaFamily === 'todas' ? 'active' : ''}`}
+                >
+                  Todos los aromas
+                </button>
+                {availableAromaFamilies.map((family) => {
+                  const active = selectedAromaFamily === family.id;
+                  return (
+                    <button
+                      key={family.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedAromaFamily(active ? 'todas' : family.id)}
+                      className={`aroma-family-pill ${active ? 'active' : ''}`}
+                    >
+                      <span aria-hidden="true">{family.icon}</span>
+                      <span>{family.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {activeAromaFamilyMeta && (
+                <p style={{ margin: '0.6rem auto 0', fontSize: '0.83rem', color: '#7c4a21', backgroundColor: '#fffaf5', border: '1px solid #ead9c7', display: 'inline-block', padding: '0.35rem 0.85rem', borderRadius: '999px' }}>
+                  {activeAromaFamilyMeta.icon} {activeAromaFamilyMeta.hint}
+                </p>
+              )}
+            </div>
+          )}
           
           {loading ? (
             <div style={{textAlign: 'center', padding: '2rem'}}>Cargando...</div>
@@ -3000,6 +3094,8 @@ function Store() {
                 className="btn-secondary"
                 onClick={() => {
                   setSelectedCategory('Todas');
+                  setSelectedAromaFamily('todas');
+                  setSelectedAromaFilter('todos');
                   setOnlyAvailable(false);
                   setOnlyOffers(false);
                   setOnlyFavorites(false);
@@ -3250,14 +3346,23 @@ function Store() {
           </section>
         )}
 
-        <section id="faq-section" style={{ maxWidth: '820px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
+        <section id="faq-section" style={{ maxWidth: '960px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
           <h2 style={{ fontSize: '2.1rem', fontFamily: 'serif', color: '#1f2937', textAlign: 'center', marginBottom: '0.5rem' }}>
-            Cuidado de tus Velas y Preguntas Frecuentes
+            Guía de Cuidados y Preguntas Frecuentes
           </h2>
-          <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: '2rem', fontSize: '0.95rem' }}>
-            Consejos para aprovechar al máximo cada vela y respuestas rápidas sobre envíos y pagos.
+          <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: '1.75rem', fontSize: '0.95rem' }}>
+            Sigue estos 4 pasos para que tus velas de soja duren más y mantengan su aroma intacto.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <CandleCareSection
+            availableFamilyIds={availableAromaFamilies.map((f) => f.id)}
+            onSelectAromaFamily={(familyId) => {
+              setSelectedCategory('Todas');
+              setSelectedAromaFilter('todos');
+              setSelectedAromaFamily(familyId);
+              document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          />
+          <div style={{ maxWidth: '820px', margin: '2rem auto 0 auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {faqItems.map((item, idx) => (
               <details key={idx} className="faq-details" style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
                 <summary style={{ fontWeight: 600, color: '#1f2937', cursor: 'pointer', listStyle: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -3271,6 +3376,24 @@ function Store() {
             ))}
           </div>
         </section>
+
+        <ClubSignupSection
+          storeConfig={storeConfig}
+          onOpenPrivacy={() => setLegalModalSection('privacidad')}
+          onApplyWelcomeCoupon={(code) => {
+            setCouponInput(code);
+            setIsCartOpen(true);
+            Swal.fire({
+              icon: 'info',
+              title: `Cupón ${code} listo`,
+              text: 'Haz clic en "Aplicar" dentro de tu carrito cuando tengas tus velas listas.',
+              toast: true,
+              position: 'top-end',
+              showConfirmButton: false,
+              timer: 2600
+            });
+          }}
+        />
 
         <section id="nosotros-section" style={{ padding: '4rem 2rem', backgroundColor: '#f9fafb', textAlign: 'center', marginTop: '4rem' }}>
           <div style={{ maxWidth: '800px', margin: '0 auto' }}>

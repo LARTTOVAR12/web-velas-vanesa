@@ -541,6 +541,207 @@ a {
   }
 }
 
+/* Aroma Families Filter & Visual Candle Care Guide */
+.aroma-families-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.aroma-family-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid #e5d8ca;
+  background: #ffffff;
+  color: #4b5563;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.18s ease;
+}
+
+.aroma-family-pill:hover {
+  border-color: var(--primary-color);
+  color: #7c4a21;
+  background: #fffaf5;
+}
+
+.aroma-family-pill.active {
+  background: #7c4a21;
+  border-color: #7c4a21;
+  color: #ffffff;
+  box-shadow: 0 4px 10px rgba(124, 74, 33, 0.22);
+}
+
+.care-guide-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.care-tips-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.care-tip-card {
+  background: #ffffff;
+  border: 1px solid #ece3da;
+  border-radius: 14px;
+  padding: 1.05rem 1.1rem;
+  box-shadow: 0 4px 14px rgba(154, 98, 52, 0.05);
+}
+
+.aroma-moment-box {
+  background: linear-gradient(135deg, #fffaf5 0%, #f8f1ea 100%);
+  border: 1px solid #ead9c7;
+  border-radius: 14px;
+  padding: 1.15rem 1.25rem;
+  text-align: center;
+}
+
+.aroma-moment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #e5d8ca;
+  background: #ffffff;
+  color: #374151;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.18s ease;
+}
+
+.aroma-moment-btn:hover {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+@media (max-width: 900px) {
+  .care-tips-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .care-tips-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Club de Suscriptores */
+.club-section {
+  max-width: 960px;
+  margin: 3.25rem auto 0 auto;
+  padding: 0 1.5rem;
+}
+
+.club-card {
+  background: linear-gradient(135deg, #fffaf5 0%, #f5ebe0 100%);
+  border: 1px solid #e7d5c3;
+  border-radius: 18px;
+  padding: 2rem 1.75rem;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(154, 98, 52, 0.08);
+}
+
+.club-pill {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #9a6234;
+  background: #ffffff;
+  border: 1px solid #ead9c7;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+}
+
+.club-form {
+  display: flex;
+  justify-content: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.club-input {
+  flex: 1 1 200px;
+  padding: 0.72rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid #d6c5b3;
+  background: #ffffff;
+  font-size: 0.92rem;
+  font-family: inherit;
+  color: #1f2937;
+  outline: none;
+}
+
+.club-input:focus {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(154, 98, 52, 0.14);
+}
+
+.club-submit-btn {
+  padding: 0.72rem 1.4rem;
+  border-radius: 10px;
+  border: none;
+  background: var(--primary-color);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.club-submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.club-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.club-joined-box {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+@media (max-width: 600px) {
+  .club-section {
+    padding: 0 1rem;
+  }
+
+  .club-card {
+    padding: 1.4rem 1.1rem;
+  }
+
+  .club-submit-btn {
+    width: 100%;
+  }
+}
+
 .main-header {
   display: flex;
   justify-content: space-between;
