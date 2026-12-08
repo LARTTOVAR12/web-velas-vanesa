@@ -2,7 +2,31 @@ import { Component, lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Store from './Store';
 
-const Admin = lazy(() => import('./Admin'));
+const lazyWithRetry = (importer) =>
+  lazy(() =>
+    importer().catch((err) => {
+      const reloadedKey = 'velas_chunk_reloaded';
+      const hasReloaded = (() => {
+        try {
+          return sessionStorage.getItem(reloadedKey) === '1';
+        } catch {
+          return false;
+        }
+      })();
+      if (!hasReloaded && typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(reloadedKey, '1');
+        } catch {
+          // ignore
+        }
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    })
+  );
+
+const Admin = lazyWithRetry(() => import('./Admin'));
 
 class AppErrorBoundary extends Component {
   constructor(props) {

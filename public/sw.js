@@ -1,4 +1,4 @@
-const CACHE_NAME = 'velitas-vanesa-v3';
+const CACHE_NAME = 'velitas-vanesa-v4';
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
@@ -45,11 +45,11 @@ self.addEventListener('fetch', (event) => {
   // Never intercept Firebase Hosting reserved auth/init routes
   if (url.pathname.startsWith('/__/')) return;
 
-  // Navigation requests: network-first so deployments always appear immediately,
-  // falling back cleanly to /offline.html when offline.
+  // Navigation requests: always revalidate HTML from network so deployments appear
+  // immediately (bypassing browser HTTP cache), falling back to /offline.html offline.
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request, { cache: 'no-cache' }).catch(async () => {
         const offlinePage = await caches.match('/offline.html');
         return offlinePage || new Response('Sin conexión', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       })
