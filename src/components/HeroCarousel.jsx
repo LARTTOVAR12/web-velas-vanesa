@@ -1,47 +1,91 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { ArrowRightIcon } from './StoreIcons';
 import { getResponsiveCloudinaryUrl } from '../cloudinary';
 
-export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick }) {
+export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick, seasonTheme }) {
   const [currentHeroImage, setCurrentHeroImage] = useState(0);
 
-  useEffect(() => {
-    if (!heroImages || heroImages.length === 0) return;
-    setCurrentHeroImage((prev) => (prev >= heroImages.length ? 0 : prev));
-  }, [heroImages]);
+  const seasonalHero = seasonTheme?.hero || null;
+
+  const effectiveImages = useMemo(() => {
+    const base = Array.isArray(heroImages) ? heroImages.filter(Boolean) : [];
+    if (seasonalHero?.image) {
+      return [seasonalHero.image, ...base];
+    }
+    return base;
+  }, [heroImages, seasonalHero]);
 
   useEffect(() => {
-    if (!heroImages || heroImages.length <= 1) return;
+    setCurrentHeroImage(0);
+  }, [seasonTheme?.id]);
+
+  useEffect(() => {
+    if (effectiveImages.length === 0) return;
+    setCurrentHeroImage((prev) => (prev >= effectiveImages.length ? 0 : prev));
+  }, [effectiveImages]);
+
+  useEffect(() => {
+    if (effectiveImages.length <= 1) return;
     const interval = setInterval(() => {
-      setCurrentHeroImage((prev) => (prev + 1) % heroImages.length);
-    }, 5000);
+      setCurrentHeroImage((prev) => (prev + 1) % effectiveImages.length);
+    }, 5500);
     return () => clearInterval(interval);
-  }, [heroImages]);
+  }, [effectiveImages]);
 
-  const rawImage = heroImages[currentHeroImage] || heroImages[0] || (bannersLoaded ? '/logo.jpg' : '');
-  const activeImage = rawImage ? getResponsiveCloudinaryUrl(rawImage, 900) : '';
+  const rawImage = effectiveImages[currentHeroImage] || effectiveImages[0] || (bannersLoaded ? '/logo.jpg' : '');
+  const activeImage = rawImage
+    ? (rawImage.startsWith('/') ? rawImage : getResponsiveCloudinaryUrl(rawImage, 900))
+    : '';
+
+  const titleLines = seasonalHero?.titleLines || [
+    'Ambientes Cálidos,',
+    'Naturalmente',
+    'Radiantes.'
+  ];
+  const subtitle = seasonalHero?.subtitle ||
+    'Velas aromáticas formuladas cuidadosamente con ingredientes limpios y cera de soja para nutrir, iluminar y restaurar tu espacio, todos los días.';
+  const ctaText = seasonalHero?.ctaText || 'Explorar Productos';
+  const imageAlt = seasonalHero?.alt || 'Velas aromáticas artesanales de cera de soja Velitas Vanesa';
 
   return (
-    <div className="hero-wrapper">
+    <div
+      className={`hero-wrapper ${seasonalHero ? `hero-wrapper-seasonal hero-season-${seasonTheme.id}` : ''}`}
+      style={seasonalHero?.image ? { '--season-hero-bg': `url("${seasonalHero.image}")` } : undefined}
+    >
+      {seasonTheme?.garland && (
+        <div className="season-garland-strip" aria-hidden="true">
+          <span className="season-garland-icons">{seasonTheme.garland.icons.join('  ')}</span>
+          <span className="season-garland-label">{seasonTheme.garland.label}</span>
+          <span className="season-garland-icons">{seasonTheme.garland.icons.join('  ')}</span>
+        </div>
+      )}
       <section className="hero" aria-label="Colección destacada">
         <div className="hero-content">
-          <h1>Ambientes Cálidos,<br />Naturalmente<br />Radiantes.</h1>
-          <p>
-            Velas aromáticas formuladas cuidadosamente con ingredientes limpios y cera de soja para nutrir, iluminar y restaurar tu espacio, todos los días.
-          </p>
+          {seasonalHero?.badge && (
+            <span className="hero-season-badge">{seasonalHero.badge}</span>
+          )}
+          <h1>
+            {titleLines.map((line, i) => (
+              <span key={i}>
+                {line}
+                {i < titleLines.length - 1 && <br />}
+              </span>
+            ))}
+          </h1>
+          <p>{subtitle}</p>
           <button
             type="button"
             className="hero-btn"
             onClick={onExploreClick}
           >
-            Explorar Productos <ArrowRightIcon />
+            {ctaText} <ArrowRightIcon />
           </button>
         </div>
         <div className="hero-image-container">
           {activeImage ? (
             <img
               src={activeImage}
-              alt="Velas aromáticas artesanales de cera de soja Velitas Vanesa"
+              alt={imageAlt}
               className="hero-image"
               width={450}
               height={550}
@@ -58,15 +102,15 @@ export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick
             <div className="hero-image hero-image-skeleton" aria-hidden="true" />
           )}
         </div>
-        {heroImages.length > 1 && (
+        {effectiveImages.length > 1 && (
           <div className="carousel-indicators" role="tablist" aria-label="Imágenes destacadas">
-            {heroImages.map((_, index) => (
+            {effectiveImages.map((_, index) => (
               <button
                 key={index}
                 type="button"
                 role="tab"
                 className={`indicator-btn ${currentHeroImage === index ? 'active' : ''}`}
-                aria-label={`Ver imagen destacada ${index + 1} de ${heroImages.length}`}
+                aria-label={`Ver imagen destacada ${index + 1} de ${effectiveImages.length}`}
                 aria-selected={currentHeroImage === index}
                 onClick={() => setCurrentHeroImage(index)}
               >

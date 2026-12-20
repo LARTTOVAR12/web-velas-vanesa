@@ -2386,6 +2386,8 @@ a {
   --border-color: #e6d3a7;
   --season-banner-bg: #16203a;
   --season-banner-text: #fde68a;
+  background-image: radial-gradient(circle at 12% 18%, rgba(251, 191, 36, 0.1) 0%, transparent 40%),
+    radial-gradient(circle at 88% 25%, rgba(30, 58, 138, 0.06) 0%, transparent 45%);
 }
 
 .store-layout.season-navidad {
@@ -2398,6 +2400,8 @@ a {
   --border-color: #e4c7c7;
   --season-banner-bg: #14452f;
   --season-banner-text: #fef3c7;
+  background-image: radial-gradient(circle at 10% 15%, rgba(20, 69, 47, 0.07) 0%, transparent 42%),
+    radial-gradient(circle at 90% 22%, rgba(155, 28, 28, 0.07) 0%, transparent 42%);
 }
 
 .store-layout.season-madre {
@@ -2410,6 +2414,8 @@ a {
   --border-color: #eccad8;
   --season-banner-bg: #7a284b;
   --season-banner-text: #fff5f7;
+  background-image: radial-gradient(circle at 15% 15%, rgba(244, 114, 182, 0.09) 0%, transparent 45%),
+    radial-gradient(circle at 85% 20%, rgba(168, 59, 100, 0.06) 0%, transparent 45%);
 }
 
 .store-layout.season-amor {
@@ -2422,6 +2428,8 @@ a {
   --border-color: #f0c2d0;
   --season-banner-bg: #6b1839;
   --season-banner-text: #ffe4e6;
+  background-image: radial-gradient(circle at 14% 16%, rgba(225, 29, 72, 0.08) 0%, transparent 42%),
+    radial-gradient(circle at 88% 24%, rgba(190, 24, 93, 0.07) 0%, transparent 42%);
 }
 
 .store-layout.season-halloween {
@@ -2434,6 +2442,8 @@ a {
   --border-color: #e6cbb5;
   --season-banner-bg: #271c19;
   --season-banner-text: #fdba74;
+  background-image: radial-gradient(circle at 12% 16%, rgba(194, 65, 12, 0.08) 0%, transparent 42%),
+    radial-gradient(circle at 88% 22%, rgba(39, 28, 25, 0.07) 0%, transparent 45%);
 }
 
 .store-layout.season-blackfriday {
@@ -2446,6 +2456,208 @@ a {
   --border-color: #dfd3b0;
   --season-banner-bg: #0f0f10;
   --season-banner-text: #f5d061;
+  background-image: radial-gradient(circle at 15% 15%, rgba(234, 179, 8, 0.1) 0%, transparent 42%),
+    radial-gradient(circle at 85% 22%, rgba(15, 15, 16, 0.07) 0%, transparent 45%);
+}
+
+/* Seasonal Hero ambient backdrop + garland + badge */
+.hero-wrapper-seasonal {
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-wrapper-seasonal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--season-hero-bg);
+  background-size: cover;
+  background-position: center;
+  opacity: 0.13;
+  filter: blur(18px) saturate(1.15);
+  transform: scale(1.08);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero-wrapper-seasonal > * {
+  position: relative;
+  z-index: 1;
+}
+
+.season-garland-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0.45rem 1rem;
+  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.045), transparent);
+  border-bottom: 1px dashed var(--border-color);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary-color);
+  letter-spacing: 0.4px;
+}
+
+.season-garland-icons {
+  letter-spacing: 2px;
+  font-size: 0.9rem;
+}
+
+.hero-season-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background-color: var(--sage-green);
+  color: var(--primary-color);
+  border: 1px solid var(--border-color);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  margin-bottom: 0.9rem;
+}
+
+/* Seasonal Gifts & Kits Showcase Section */
+.seasonal-gifts-section {
+  padding: 2.5rem 1.5rem 1rem;
+  position: relative;
+  z-index: 2;
+}
+
+.seasonal-gifts-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  background: linear-gradient(145deg, #ffffff 0%, var(--sage-green) 100%);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 2.2rem 2rem;
+  box-shadow: 0 12px 32px rgba(28, 27, 27, 0.05);
+}
+
+.seasonal-gifts-header {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 1.8rem;
+}
+
+.seasonal-gifts-eyebrow {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--primary-color);
+  background-color: rgba(255, 255, 255, 0.85);
+  border: 1px solid var(--border-color);
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  margin-bottom: 0.65rem;
+}
+
+.seasonal-gifts-header h2 {
+  font-size: clamp(1.45rem, 2.5vw, 2rem);
+  color: var(--brand-black);
+  margin: 0 0 0.5rem;
+}
+
+.seasonal-gifts-header p {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.seasonal-gifts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
+}
+
+.seasonal-gift-card {
+  background-color: rgba(255, 255, 255, 0.95);
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 1.35rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.seasonal-gift-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary-color);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.08);
+}
+
+.seasonal-gift-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.seasonal-gift-icon {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.seasonal-gift-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background-color: var(--sage-green);
+  color: var(--primary-color);
+}
+
+.seasonal-gift-card h3 {
+  font-size: 1.08rem;
+  color: var(--brand-black);
+  margin: 0.25rem 0 0;
+}
+
+.seasonal-gift-card p {
+  font-size: 0.87rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0 0 0.75rem;
+  flex: 1;
+}
+
+.seasonal-gift-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  border: none;
+  background-color: var(--primary-color);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.seasonal-gift-cta:hover {
+  background-color: var(--primary-hover);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 900px) {
+  .seasonal-gifts-grid {
+    grid-template-columns: 1fr;
+  }
+  .seasonal-gifts-container {
+    padding: 1.5rem 1.2rem;
+  }
+  .season-garland-icons {
+    display: none;
+  }
 }
 
 /* Lightweight seasonal ambient effects layer */

@@ -1054,7 +1054,28 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                       </span>
                     </div>
 
-                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1f2937', textAlign: 'left', marginTop: '0.45rem' }}>
+                    {/* Mini portada temática si aplica */}
+                    {theme.hero?.image && (
+                      <div style={{
+                        width: '100%',
+                        height: '86px',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                        marginTop: '0.5rem',
+                        marginBottom: '0.35rem',
+                        backgroundColor: theme.preview.accentSoft,
+                        border: '1px solid rgba(0,0,0,0.06)'
+                      }}>
+                        <img
+                          src={theme.hero.image}
+                          alt={theme.name}
+                          loading="lazy"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      </div>
+                    )}
+
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1f2937', textAlign: 'left', marginTop: theme.hero?.image ? '0.15rem' : '0.45rem' }}>
                       {theme.name}
                     </div>
                     <p style={{ margin: '0.2rem 0 0.6rem', fontSize: '0.77rem', color: '#6b7280', textAlign: 'left', lineHeight: 1.4 }}>

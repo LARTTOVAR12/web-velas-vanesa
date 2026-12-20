@@ -24,6 +24,7 @@ import CandleCareSection from './components/CandleCareSection';
 import ClubSignupSection from './components/ClubSignupSection';
 import FeaturedReviewsSection from './components/FeaturedReviewsSection';
 import SeasonalEffects from './components/SeasonalEffects';
+import SeasonalGiftsSection from './components/SeasonalGiftsSection';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const QuoteModal = lazy(() => import('./components/QuoteModal'));
@@ -3078,7 +3079,17 @@ function Store() {
         <HeroCarousel
           heroImages={heroImages}
           bannersLoaded={bannersLoaded}
+          seasonTheme={activeSeasonTheme}
           onExploreClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
+        />
+        <SeasonalGiftsSection
+          seasonTheme={activeSeasonTheme}
+          onOpenKit={(size) => openKitBuilder(size)}
+          onOpenQuote={() => setShowQuoteModal(true)}
+          onShowOffers={() => {
+            setOnlyOffers(true);
+            document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
+          }}
         />
 
         <section id="products-section" className="products-section">
