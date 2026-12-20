@@ -3405,3 +3405,95 @@ body.store-dark-body {
 .store-layout.store-dark #products-section button[aria-pressed="true"] {
   color: #14110f !important;
 }
+
+/* Dark mode for Cart Drawer, GiftKitModal, and all Store modals */
+body.store-dark-body .modal-content,
+body.store-dark-body .cart-modal,
+body.store-dark-body .kit-modal-content {
+  background-color: #1b1816 !important;
+  color: #f5efe9 !important;
+  border: 1px solid #3a322d;
+}
+
+body.store-dark-body .modal-header,
+body.store-dark-body .kit-modal-header,
+body.store-dark-body .kit-modal-footer {
+  background-color: #181513 !important;
+  border-color: #3a322d !important;
+  color: #f5efe9 !important;
+}
+
+body.store-dark-body .kit-modal-header h2,
+body.store-dark-body .modal-header h2,
+body.store-dark-body .kit-slots-strip span,
+body.store-dark-body .kit-product-card h3,
+body.store-dark-body .kit-product-card h4,
+body.store-dark-body .cart-modal h2,
+body.store-dark-body .cart-modal h3,
+body.store-dark-body .cart-modal h4,
+body.store-dark-body .cart-modal label {
+  color: #f7f1ea !important;
+}
+
+body.store-dark-body .kit-modal-header p,
+body.store-dark-body .kit-product-card p,
+body.store-dark-body .cart-modal small {
+  color: #c2b4a8 !important;
+}
+
+body.store-dark-body .kit-preset-btn:not(.active),
+body.store-dark-body .kit-slots-strip,
+body.store-dark-body .kit-slot,
+body.store-dark-body .kit-product-card,
+body.store-dark-body .cart-upsell-suggestions,
+body.store-dark-body .gift-card-editor-box {
+  background-color: #24201d !important;
+  border-color: #3a322d !important;
+  color: #f5efe9 !important;
+}
+
+body.store-dark-body .kit-slot.filled > div > div:first-child,
+body.store-dark-body .cart-upsell-suggestions > div > div > div > div:first-child {
+  color: #f7f1ea !important;
+}
+
+body.store-dark-body .kit-preset-btn.active {
+  background-color: var(--primary-color) !important;
+  color: #14110f !important;
+  border-color: var(--primary-color) !important;
+}
+
+body.store-dark-body .cart-upsell-card.pending {
+  background-color: #2b2216 !important;
+  border-color: #6b4e23 !important;
+}
+
+body.store-dark-body .cart-upsell-card.pending > div:first-child {
+  color: #fcd34d !important;
+}
+
+body.store-dark-body .cart-upsell-card.achieved,
+body.store-dark-body .cart-upsell-volume {
+  background-color: #162922 !important;
+  border-color: #1f5c45 !important;
+  color: #6ee7b7 !important;
+}
+
+body.store-dark-body .cart-upsell-card.achieved > div:first-child {
+  color: #6ee7b7 !important;
+}
+
+body.store-dark-body .modal-content input,
+body.store-dark-body .modal-content select,
+body.store-dark-body .modal-content textarea,
+body.store-dark-body .kit-modal-content input,
+body.store-dark-body .kit-modal-content select,
+body.store-dark-body .kit-modal-content textarea {
+  background-color: #262220 !important;
+  color: #f5efe9 !important;
+  border-color: #463c35 !important;
+}
+
+body.store-dark-body .btn-close {
+  color: #f5efe9 !important;
+}

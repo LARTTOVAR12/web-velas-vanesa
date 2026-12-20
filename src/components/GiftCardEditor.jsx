@@ -67,11 +67,11 @@ export default function GiftCardEditor({ enabled, value, onToggle, onChange }) {
   const activeStyle = GIFT_CARD_STYLES[safeValue.estilo];
 
   return (
-    <div style={{
-      border: `1px solid ${enabled ? 'var(--primary-color)' : '#e5e7eb'}`,
+    <div className="gift-card-editor-box" style={{
+      border: `1px solid ${enabled ? 'var(--primary-color)' : 'var(--border-color)'}`,
       borderRadius: '12px',
       padding: '0.85rem',
-      backgroundColor: enabled ? '#fffdf9' : '#f9fafb',
+      backgroundColor: enabled ? 'var(--card-bg)' : 'var(--sage-green)',
       marginBottom: '0.9rem'
     }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: 'var(--brand-black)' }}>

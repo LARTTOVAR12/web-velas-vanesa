@@ -9,6 +9,7 @@ export default function CartUpsellBar({
   cartTotalUnits = 0,
   ubicacion = 'bogota',
   storeConfig = {},
+  volumeDiscountInfo = null,
   onQuickAdd
 }) {
   const freeThreshold = Number(storeConfig.shippingFreeThreshold) || 0;
@@ -39,12 +40,12 @@ export default function CartUpsellBar({
     return candidates.slice(0, 2);
   }, [cart, products, showFreeShipping, missingForFree, nextVolumeTier]);
 
-  if (!showFreeShipping && !nextVolumeTier) return null;
+  if (!showFreeShipping && !nextVolumeTier && !volumeDiscountInfo?.activeTier) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '0.85rem' }}>
+    <div className="cart-upsell-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '0.95rem' }}>
       {showFreeShipping && (
-        <div style={{
+        <div className={`cart-upsell-card ${missingForFree === 0 ? 'achieved' : 'pending'}`} style={{
           padding: '0.65rem 0.85rem',
           borderRadius: '10px',
           backgroundColor: missingForFree === 0 ? '#ecfdf5' : '#fffbeb',
@@ -66,22 +67,35 @@ export default function CartUpsellBar({
         </div>
       )}
 
-      {nextVolumeTier && (
-        <div style={{
+      {(volumeDiscountInfo?.activeTier || nextVolumeTier) && (
+        <div className="cart-upsell-volume" style={{
           padding: '0.55rem 0.85rem',
           borderRadius: '10px',
-          backgroundColor: '#eff6ff',
-          border: '1px solid #bfdbfe',
+          backgroundColor: volumeDiscountInfo?.activeTier ? '#ecfdf5' : '#eff6ff',
+          border: `1px solid ${volumeDiscountInfo?.activeTier ? '#a7f3d0' : '#bfdbfe'}`,
           fontSize: '0.8rem',
           fontWeight: 600,
-          color: '#1e40af'
+          color: volumeDiscountInfo?.activeTier ? '#065f46' : '#1e40af'
         }}>
-          🏷️ Agrega <strong>{nextVolumeTier.minQty - cartTotalUnits}</strong> {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} y activa <strong>{nextVolumeTier.percent}% OFF</strong> por volumen.
+          {volumeDiscountInfo?.activeTier ? (
+            <>
+              🏷️ ¡Descuento por volumen aplicado ({volumeDiscountInfo.percent}% OFF)!
+              {nextVolumeTier && (
+                <span style={{ display: 'block', fontWeight: 500, marginTop: '0.2rem' }}>
+                  Agrega <strong>{nextVolumeTier.minQty - cartTotalUnits}</strong> {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} para subir a <strong>{nextVolumeTier.percent}% OFF</strong>.
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              🏷️ Agrega <strong>{nextVolumeTier.minQty - cartTotalUnits}</strong> {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} y activa <strong>{nextVolumeTier.percent}% OFF</strong> por volumen.
+            </>
+          )}
         </div>
       )}
 
       {suggestions.length > 0 && (
-        <div style={{
+        <div className="cart-upsell-suggestions" style={{
           backgroundColor: '#faf8f6',
           border: '1px solid #ebe3dc',
           borderRadius: '10px',

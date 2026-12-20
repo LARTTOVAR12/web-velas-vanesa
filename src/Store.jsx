@@ -2332,33 +2332,9 @@ function Store() {
                     cartTotalUnits={cartTotalUnits}
                     ubicacion={checkoutData.ubicacion}
                     storeConfig={storeConfig}
+                    volumeDiscountInfo={volumeDiscountInfo}
                     onQuickAdd={(prod) => addToCart(prod)}
                   />
-                  {volumeDiscountInfo.enabled && (
-                    <div style={{
-                      backgroundColor: volumeDiscountInfo.activeTier ? '#ecfdf5' : '#faf5ff',
-                      border: `1px solid ${volumeDiscountInfo.activeTier ? '#a7f3d0' : '#e9d5ff'}`,
-                      borderRadius: '10px',
-                      padding: '0.7rem 0.95rem',
-                      marginBottom: '1rem',
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      color: volumeDiscountInfo.activeTier ? '#047857' : '#6b21a8'
-                    }}>
-                      {volumeDiscountInfo.activeTier ? (
-                        <>
-                          🏷️ ¡Descuento por volumen aplicado ({volumeDiscountInfo.percent}% dto.)!
-                          {volumeDiscountInfo.nextTier && (
-                            <span style={{ display: 'block', fontWeight: 500, marginTop: '0.2rem', color: '#065f46' }}>
-                              Agrega {volumeDiscountInfo.unitsForNext} {volumeDiscountInfo.unitsForNext === 1 ? 'vela' : 'velas'} más para subir a {volumeDiscountInfo.nextTier.percent}% dto.
-                            </span>
-                          )}
-                        </>
-                      ) : volumeDiscountInfo.nextTier ? (
-                        <>🏷️ Agrega {volumeDiscountInfo.unitsForNext} {volumeDiscountInfo.unitsForNext === 1 ? 'vela' : 'velas'} más para obtener {volumeDiscountInfo.nextTier.percent}% de descuento por volumen.</>
-                      ) : null}
-                    </div>
-                  )}
                   <div style={{ flex: 1 }}>
                     {cart.map(item => {
                       const itemKey = getCartItemKey(item);
@@ -2394,7 +2370,7 @@ function Store() {
                               </small>
                             )}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#faf8f6', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
+                          <div className="cart-qty-control" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--sage-green)', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
                             <button type="button" aria-label={`Disminuir cantidad de ${item.nombre}`} onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
                             <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
                             <button
