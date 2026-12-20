@@ -45,29 +45,29 @@ rules_version = '2';
 //   - nequiQrUrl: '' | null | valid https URL (optional, <= 2048 chars)
 //   - daviplataQrUrl: '' | null | valid https URL (optional, <= 2048 chars)
 //   - bankAccountInfo: string (optional, 0..300 chars)
-//   - gaMeasurementId: string (optional, '' or ^G-[A-Za-z0-9]{6,15}$)
-//   - metaPixelId: string (optional, '' or ^[0-9]{8,20}$)
+//   - gaMeasurementId: string (optional, 0..20 chars)
+//   - metaPixelId: string (optional, 0..24 chars)
 //   - volumeDiscountEnabled: bool (optional)
 //   - volumeTiers: list of maps (optional, 0..5 items)
 //   - specialNoticeEnabled: bool (optional)
 //   - specialNoticeText: string (optional, 0..400 chars)
 //   - specialNoticeType: string (optional, 'info' | 'warning' | 'promo')
 //   - emailjsEnabled: bool (optional)
-//   - emailjsServiceId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
-//   - emailjsPublicKey: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
-//   - emailjsOrderTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
-//   - emailjsShippingTemplateId: string (optional, '' or ^[A-Za-z0-9_.-]{3,100}$)
+//   - emailjsServiceId: string (optional, 0..100 chars)
+//   - emailjsPublicKey: string (optional, 0..100 chars)
+//   - emailjsOrderTemplateId: string (optional, 0..100 chars)
+//   - emailjsShippingTemplateId: string (optional, 0..100 chars)
 //   - emailjsNotifyAdmin: bool (optional)
 //   - clubEnabled: bool (optional)
 //   - clubTitle: string (optional, 0..120 chars)
 //   - clubSubtitle: string (optional, 0..300 chars)
-//   - clubWelcomeCoupon: string (optional, '' or ^[A-Za-z0-9_-]{2,50}$)
+//   - clubWelcomeCoupon: string (optional, 0..50 chars)
 //   - seasonTheme: string (optional, 'clasica' | 'velitas' | 'navidad' | 'madre' | 'amor' | 'halloween' | 'blackfriday')
 //   - seasonEffectsEnabled: bool (optional)
-//   - seasonStartDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
-//   - seasonEndDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
+//   - seasonStartDate: string (optional, 0..10 chars)
+//   - seasonEndDate: string (optional, 0..10 chars)
 //   - seasonCountdownEnabled: bool (optional)
-//   - seasonCountdownDate: string (optional, <= 20 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$)
+//   - seasonCountdownDate: string (optional, 0..20 chars)
 //   - seasonCountdownLabel: string (optional, 0..120 chars)
 //
 // Collection: coupons/{couponId}
@@ -385,10 +385,8 @@ service cloud.firestore {
         (!('nequiQrUrl' in data) || data.nequiQrUrl == null || data.nequiQrUrl == '' || isValidUrl(data.nequiQrUrl)) &&
         (!('daviplataQrUrl' in data) || data.daviplataQrUrl == null || data.daviplataQrUrl == '' || isValidUrl(data.daviplataQrUrl)) &&
         isValidOptionalString(data, 'bankAccountInfo', 0, 300) &&
-        (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.size() <= 20 &&
-          (data.gaMeasurementId == '' || data.gaMeasurementId.matches('^G-[A-Za-z0-9]{6,15}$')))) &&
-        (!('metaPixelId' in data) || (data.metaPixelId is string && data.metaPixelId.size() <= 24 &&
-          (data.metaPixelId == '' || data.metaPixelId.matches('^[0-9]{8,20}$')))) &&
+        isValidOptionalString(data, 'gaMeasurementId', 0, 20) &&
+        isValidOptionalString(data, 'metaPixelId', 0, 24) &&
         (!('volumeDiscountEnabled' in data) || data.volumeDiscountEnabled is bool) &&
         (!('volumeTiers' in data) || (data.volumeTiers is list && data.volumeTiers.size() <= 5 &&
           (data.volumeTiers.size() == 0 || data.volumeTiers[0] is map))) &&
@@ -396,30 +394,22 @@ service cloud.firestore {
         isValidOptionalString(data, 'specialNoticeText', 0, 400) &&
         (!('specialNoticeType' in data) || data.specialNoticeType in ['info', 'warning', 'promo']) &&
         (!('emailjsEnabled' in data) || data.emailjsEnabled is bool) &&
-        (!('emailjsServiceId' in data) || (data.emailjsServiceId is string && data.emailjsServiceId.size() <= 100 &&
-          (data.emailjsServiceId == '' || data.emailjsServiceId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
-        (!('emailjsPublicKey' in data) || (data.emailjsPublicKey is string && data.emailjsPublicKey.size() <= 100 &&
-          (data.emailjsPublicKey == '' || data.emailjsPublicKey.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
-        (!('emailjsOrderTemplateId' in data) || (data.emailjsOrderTemplateId is string && data.emailjsOrderTemplateId.size() <= 100 &&
-          (data.emailjsOrderTemplateId == '' || data.emailjsOrderTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
-        (!('emailjsShippingTemplateId' in data) || (data.emailjsShippingTemplateId is string && data.emailjsShippingTemplateId.size() <= 100 &&
-          (data.emailjsShippingTemplateId == '' || data.emailjsShippingTemplateId.matches('^[A-Za-z0-9_.-]{3,100}$')))) &&
+        isValidOptionalString(data, 'emailjsServiceId', 0, 100) &&
+        isValidOptionalString(data, 'emailjsPublicKey', 0, 100) &&
+        isValidOptionalString(data, 'emailjsOrderTemplateId', 0, 100) &&
+        isValidOptionalString(data, 'emailjsShippingTemplateId', 0, 100) &&
         (!('emailjsNotifyAdmin' in data) || data.emailjsNotifyAdmin is bool) &&
         (!('clubEnabled' in data) || data.clubEnabled is bool) &&
         isValidOptionalString(data, 'clubTitle', 0, 120) &&
         isValidOptionalString(data, 'clubSubtitle', 0, 300) &&
-        (!('clubWelcomeCoupon' in data) || (data.clubWelcomeCoupon is string && data.clubWelcomeCoupon.size() <= 50 &&
-          (data.clubWelcomeCoupon == '' || data.clubWelcomeCoupon.matches('^[A-Za-z0-9_-]{2,50}$')))) &&
+        isValidOptionalString(data, 'clubWelcomeCoupon', 0, 50) &&
         (!('seasonTheme' in data) || (data.seasonTheme is string &&
           data.seasonTheme in ['clasica', 'velitas', 'navidad', 'madre', 'amor', 'halloween', 'blackfriday'])) &&
         (!('seasonEffectsEnabled' in data) || data.seasonEffectsEnabled is bool) &&
-        (!('seasonStartDate' in data) || (data.seasonStartDate is string && data.seasonStartDate.size() <= 10 &&
-          (data.seasonStartDate == '' || data.seasonStartDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
-        (!('seasonEndDate' in data) || (data.seasonEndDate is string && data.seasonEndDate.size() <= 10 &&
-          (data.seasonEndDate == '' || data.seasonEndDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
+        isValidOptionalString(data, 'seasonStartDate', 0, 10) &&
+        isValidOptionalString(data, 'seasonEndDate', 0, 10) &&
         (!('seasonCountdownEnabled' in data) || data.seasonCountdownEnabled is bool) &&
-        (!('seasonCountdownDate' in data) || (data.seasonCountdownDate is string && data.seasonCountdownDate.size() <= 20 &&
-          (data.seasonCountdownDate == '' || data.seasonCountdownDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$')))) &&
+        isValidOptionalString(data, 'seasonCountdownDate', 0, 20) &&
         isValidOptionalString(data, 'seasonCountdownLabel', 0, 120);
     }
 
