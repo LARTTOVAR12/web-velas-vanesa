@@ -10,6 +10,13 @@ import {
   RECOMMENDED_EMAILJS_HTML,
   sendTestEmail
 } from './utils/emailService';
+import {
+  SEASON_THEMES,
+  SEASON_THEMES_LIST,
+  isValidSeasonThemeId,
+  isValidIsoDate,
+  resolveActiveSeasonTheme
+} from './utils/seasonThemes';
 
 const SaveIcon = () => (
   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
@@ -45,7 +52,11 @@ const DEFAULT_CONFIG = {
   clubEnabled: true,
   clubTitle: 'Únete al Club Velitas Vanesa',
   clubSubtitle: 'Recibe lanzamientos exclusivos, fechas especiales y beneficios en tus próximas compras.',
-  clubWelcomeCoupon: ''
+  clubWelcomeCoupon: '',
+  seasonTheme: 'clasica',
+  seasonEffectsEnabled: true,
+  seasonStartDate: '',
+  seasonEndDate: ''
 };
 
 export default function SettingsAdmin({ initialCard = 'general' }) {
@@ -184,6 +195,25 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         ? syncFreeShippingInBanner(config.topBannerText, safeShippingFreeThreshold)
         : String(config.topBannerText || '');
 
+      const cleanSeasonTheme = isValidSeasonThemeId(config.seasonTheme) ? config.seasonTheme : 'clasica';
+      const cleanSeasonStart = isValidIsoDate(String(config.seasonStartDate || '').trim())
+        ? String(config.seasonStartDate).trim()
+        : '';
+      const cleanSeasonEnd = isValidIsoDate(String(config.seasonEndDate || '').trim())
+        ? String(config.seasonEndDate).trim()
+        : '';
+
+      if (cleanSeasonStart && cleanSeasonEnd && cleanSeasonStart > cleanSeasonEnd) {
+        setActiveCard('seasons');
+        setSaving(false);
+        Swal.fire(
+          'Fechas de temporada inválidas',
+          'La fecha de inicio no puede ser posterior a la fecha de fin.',
+          'warning'
+        );
+        return;
+      }
+
       const normalizedConfig = {
         topBannerText: syncedBannerText.trim().slice(0, 300),
         whatsappNumber: String(config.whatsappNumber || '').trim().slice(0, 40),
@@ -211,7 +241,11 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         clubEnabled: config.clubEnabled !== false,
         clubTitle: String(config.clubTitle || '').trim().slice(0, 120),
         clubSubtitle: String(config.clubSubtitle || '').trim().slice(0, 300),
-        clubWelcomeCoupon: cleanClubCoupon
+        clubWelcomeCoupon: cleanClubCoupon,
+        seasonTheme: cleanSeasonTheme,
+        seasonEffectsEnabled: config.seasonEffectsEnabled !== false,
+        seasonStartDate: cleanSeasonStart,
+        seasonEndDate: cleanSeasonEnd
       };
       await setDoc(doc(db, "storeConfig", "general"), normalizedConfig);
       setConfig(normalizedConfig);
@@ -310,6 +344,44 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
   const activeTiersCount = normalizeVolumeTiers(config.volumeTiers).length;
   const analyticsCount = (config.gaMeasurementId ? 1 : 0) + (config.metaPixelId ? 1 : 0);
   const emailReady = isEmailJsConfigured(config);
+  const seasonResolution = resolveActiveSeasonTheme(config);
+  const selectedSeason = SEASON_THEMES[isValidSeasonThemeId(config.seasonTheme) ? config.seasonTheme : 'clasica'];
+
+  const handleSelectSeason = (themeId) => {
+    setHasChanges(true);
+    setConfig((prev) => ({
+      ...prev,
+      seasonTheme: themeId,
+      ...(themeId === 'clasica' ? { seasonStartDate: '', seasonEndDate: '' } : {})
+    }));
+  };
+
+  const handleApplySeasonTexts = (theme) => {
+    if (!theme) return;
+    setHasChanges(true);
+    setConfig((prev) => {
+      const freeThreshold = Math.max(0, Number(prev.shippingFreeThreshold) || 0);
+      const nextBanner = freeThreshold > 0
+        ? syncFreeShippingInBanner(theme.suggestedBannerText, freeThreshold)
+        : theme.suggestedBannerText;
+      return {
+        ...prev,
+        topBannerText: nextBanner,
+        specialNoticeEnabled: Boolean(theme.suggestedNoticeText),
+        specialNoticeText: theme.suggestedNoticeText || '',
+        specialNoticeType: theme.suggestedNoticeType || 'info'
+      };
+    });
+    Swal.fire({
+      icon: 'success',
+      title: `Textos de "${theme.shortName}" aplicados`,
+      text: 'Recuerda pulsar "Guardar Configuración" para publicarlos en la tienda.',
+      toast: true,
+      position: 'top-end',
+      showConfirmButton: false,
+      timer: 3000
+    });
+  };
 
   const cards = [
     {
@@ -320,6 +392,21 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
       badge: 'Activo',
       badgeBg: '#f3f4f6',
       badgeColor: '#374151'
+    },
+    {
+      id: 'seasons',
+      icon: selectedSeason.icon,
+      title: 'Temporadas',
+      summary: selectedSeason.name,
+      badge: selectedSeason.id === 'clasica'
+        ? 'Clásica'
+        : (seasonResolution.isScheduledOutsideRange ? 'Programada' : 'Activa'),
+      badgeBg: selectedSeason.id === 'clasica'
+        ? '#f3f4f6'
+        : (seasonResolution.isScheduledOutsideRange ? '#fef3c7' : '#dcfce7'),
+      badgeColor: selectedSeason.id === 'clasica'
+        ? '#374151'
+        : (seasonResolution.isScheduledOutsideRange ? '#92400e' : '#166534')
     },
     {
       id: 'shipping',
@@ -917,6 +1004,236 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
             <p style={{ fontSize: '0.84rem', color: '#6b7280', margin: 0, lineHeight: 1.5 }}>
               Déjalos vacíos si aún no los utilizas. Cuando pegues tu ID y guardes, la tienda enviará automáticamente vistas de producto, productos añadidos al carrito, inicios de compra, pedidos y solicitudes de cotización/stock.
             </p>
+          </div>
+        )}
+
+        {activeCard === 'seasons' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+            <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>🎨 Plantillas de Temporada</h2>
+                <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: '#6b7280' }}>
+                  Cambia la ambientación, paleta y decoración de toda la tienda con un clic (ideal para 7 de Diciembre, Navidad, Día de la Madre y más).
+                </p>
+              </div>
+              {selectedSeason.id !== 'clasica' && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => handleApplySeasonTexts(selectedSeason)}
+                  style={{ fontSize: '0.82rem', padding: '0.5rem 0.9rem', fontWeight: 600 }}
+                >
+                  ✨ Aplicar textos sugeridos de {selectedSeason.shortName}
+                </button>
+              )}
+            </div>
+
+            {/* Grid de 7 plantillas */}
+            <div className="season-templates-grid">
+              {SEASON_THEMES_LIST.map((theme) => {
+                const isSelected = selectedSeason.id === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => handleSelectSeason(theme.id)}
+                    className={`season-template-card ${isSelected ? 'selected' : ''}`}
+                    aria-pressed={isSelected}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.4rem' }}>
+                      <span style={{ fontSize: '1.35rem', lineHeight: 1 }} aria-hidden="true">{theme.icon}</span>
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        padding: '0.16rem 0.5rem',
+                        borderRadius: '999px',
+                        backgroundColor: isSelected ? '#dcfce7' : '#f3f4f6',
+                        color: isSelected ? '#166534' : '#6b7280'
+                      }}>
+                        {isSelected ? 'Seleccionada' : theme.seasonLabel}
+                      </span>
+                    </div>
+
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#1f2937', textAlign: 'left', marginTop: '0.45rem' }}>
+                      {theme.name}
+                    </div>
+                    <p style={{ margin: '0.2rem 0 0.6rem', fontSize: '0.77rem', color: '#6b7280', textAlign: 'left', lineHeight: 1.4 }}>
+                      {theme.description}
+                    </p>
+
+                    {/* Mini paleta visual */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', width: '100%', marginTop: 'auto' }}>
+                      {[theme.preview.bannerBg, theme.preview.primary, theme.preview.accentSoft, theme.preview.surface].map((hex, idx) => (
+                        <span
+                          key={idx}
+                          title={hex}
+                          style={{
+                            width: '20px',
+                            height: '20px',
+                            borderRadius: '6px',
+                            backgroundColor: hex,
+                            border: '1px solid rgba(0,0,0,0.12)',
+                            display: 'inline-block'
+                          }}
+                        />
+                      ))}
+                      <span style={{ fontSize: '0.72rem', color: '#6b7280', marginLeft: 'auto' }}>
+                        {theme.effectLabel}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Vista previa en vivo del banner y botón */}
+            <div style={{
+              border: '1px solid #e5e7eb',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              backgroundColor: selectedSeason.preview.surface
+            }}>
+              <div style={{
+                backgroundColor: selectedSeason.preview.bannerBg,
+                color: selectedSeason.preview.bannerText,
+                textAlign: 'center',
+                padding: '0.55rem 0.9rem',
+                fontSize: '0.78rem',
+                letterSpacing: '0.6px',
+                textTransform: 'uppercase',
+                fontWeight: 600
+              }}>
+                {config.topBannerText || selectedSeason.suggestedBannerText}
+              </div>
+              <div style={{
+                padding: '0.95rem 1.1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.75rem'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.8px', color: '#6b7280', fontWeight: 700 }}>
+                    Vista previa en tienda
+                  </div>
+                  <div style={{ fontFamily: 'Playfair Display, serif', fontSize: '1.05rem', fontWeight: 700, color: '#1f2937' }}>
+                    {selectedSeason.icon} Velitas Vanesa — {selectedSeason.name}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{
+                    backgroundColor: selectedSeason.preview.accentSoft,
+                    color: selectedSeason.preview.primary,
+                    padding: '0.32rem 0.7rem',
+                    borderRadius: '999px',
+                    fontSize: '0.78rem',
+                    fontWeight: 700
+                  }}>
+                    Edición {selectedSeason.shortName}
+                  </span>
+                  <span style={{
+                    backgroundColor: selectedSeason.preview.primary,
+                    color: '#ffffff',
+                    padding: '0.45rem 0.95rem',
+                    borderRadius: '8px',
+                    fontSize: '0.82rem',
+                    fontWeight: 600
+                  }}>
+                    Agregar al carrito
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Efecto visual + programación por fechas */}
+            {selectedSeason.id !== 'clasica' && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem' }}>
+                <label style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.65rem',
+                  cursor: 'pointer',
+                  fontWeight: 600,
+                  color: '#374151',
+                  fontSize: '0.88rem',
+                  backgroundColor: config.seasonEffectsEnabled !== false ? '#ecfdf5' : '#f9fafb',
+                  padding: '0.9rem 1rem',
+                  borderRadius: '10px',
+                  border: `1px solid ${config.seasonEffectsEnabled !== false ? '#a7f3d0' : '#e5e7eb'}`
+                }}>
+                  <input
+                    type="checkbox"
+                    name="seasonEffectsEnabled"
+                    checked={config.seasonEffectsEnabled !== false}
+                    onChange={handleChange}
+                    style={{ width: '1.15rem', height: '1.15rem', accentColor: '#059669', cursor: 'pointer' }}
+                  />
+                  <div>
+                    <div>Efecto ambiental sutil ({selectedSeason.effectLabel})</div>
+                    <div style={{ fontSize: '0.76rem', color: '#6b7280', fontWeight: 400, marginTop: '0.15rem' }}>
+                      100% CSS ligero y desactivado automáticamente si el cliente prefiere menos movimiento.
+                    </div>
+                  </div>
+                </label>
+
+                <div style={{
+                  backgroundColor: '#f9fafb',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: '10px',
+                  padding: '0.9rem 1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: '#1f2937' }}>
+                      📅 Programación automática (opcional)
+                    </span>
+                    {(config.seasonStartDate || config.seasonEndDate) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasChanges(true);
+                          setConfig((prev) => ({ ...prev, seasonStartDate: '', seasonEndDate: '' }));
+                        }}
+                        style={{ background: 'none', border: 'none', color: '#b91c1c', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Limpiar fechas
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', color: '#6b7280', display: 'block', marginBottom: '0.2rem' }}>Desde</label>
+                      <input
+                        type="date"
+                        name="seasonStartDate"
+                        value={config.seasonStartDate || ''}
+                        onChange={handleChange}
+                        style={{ width: '100%', padding: '0.4rem 0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.82rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ fontSize: '0.74rem', color: '#6b7280', display: 'block', marginBottom: '0.2rem' }}>Hasta</label>
+                      <input
+                        type="date"
+                        name="seasonEndDate"
+                        value={config.seasonEndDate || ''}
+                        onChange={handleChange}
+                        style={{ width: '100%', padding: '0.4rem 0.5rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.82rem' }}
+                      />
+                    </div>
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.74rem', color: seasonResolution.isScheduledOutsideRange ? '#92400e' : '#6b7280' }}>
+                    {seasonResolution.scheduleStatus === 'upcoming' && `⏳ Programada: se activará automáticamente el ${config.seasonStartDate}.`}
+                    {seasonResolution.scheduleStatus === 'ended' && `ℹ️ Finalizada el ${config.seasonEndDate}: la tienda muestra la plantilla Clásica.`}
+                    {seasonResolution.scheduleStatus === 'in-range' && '✅ Dentro del rango activo: visible ahora mismo en la tienda.'}
+                    {seasonResolution.scheduleStatus === 'always' && 'Si dejas las fechas vacías, la plantilla queda activa de inmediato hasta que la cambies.'}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

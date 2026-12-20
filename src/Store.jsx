@@ -23,6 +23,8 @@ import FavoritesDrawer from './components/FavoritesDrawer';
 import CandleCareSection from './components/CandleCareSection';
 import ClubSignupSection from './components/ClubSignupSection';
 import FeaturedReviewsSection from './components/FeaturedReviewsSection';
+import SeasonalEffects from './components/SeasonalEffects';
+import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const QuoteModal = lazy(() => import('./components/QuoteModal'));
 const OrdersModal = lazy(() => import('./components/OrdersModal'));
@@ -333,7 +335,11 @@ function Store() {
     clubEnabled: true,
     clubTitle: 'Únete al Club Velitas Vanesa',
     clubSubtitle: 'Recibe lanzamientos exclusivos, fechas especiales y beneficios en tus próximas compras.',
-    clubWelcomeCoupon: ''
+    clubWelcomeCoupon: '',
+    seasonTheme: 'clasica',
+    seasonEffectsEnabled: true,
+    seasonStartDate: '',
+    seasonEndDate: ''
   });
 
   const [legalModalSection, setLegalModalSection] = useState(null);
@@ -1961,8 +1967,17 @@ function Store() {
     return filtered;
   }, [baseItems, searchQuery, selectedCategory, selectedAromaFamily, selectedAromaFilter, onlyAvailable, onlyOffers, onlyFavorites, favorites, sortBy]);
 
+  const { theme: activeSeasonTheme } = useMemo(
+    () => resolveActiveSeasonTheme(storeConfig),
+    [storeConfig]
+  );
+
   return (
-    <div className="store-layout">
+    <div className={`store-layout season-${activeSeasonTheme.id}`}>
+      <SeasonalEffects
+        themeId={activeSeasonTheme.id}
+        enabled={storeConfig.seasonEffectsEnabled !== false}
+      />
       <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
       {storeConfig.topBannerText && (
         <div className="top-banner">

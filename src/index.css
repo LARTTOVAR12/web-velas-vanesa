@@ -1305,13 +1305,14 @@ a {
 }
 
 .top-banner {
-  background-color: var(--brand-black);
-  color: white;
+  background-color: var(--season-banner-bg, var(--brand-black));
+  color: var(--season-banner-text, white);
   text-align: center;
   padding: 8px;
   font-size: 12px;
   letter-spacing: 1px;
   text-transform: uppercase;
+  transition: background-color 0.3s ease, color 0.3s ease;
 }
 
 .header {
@@ -2338,5 +2339,198 @@ a {
   .top-banner {
     font-size: 10px;
     padding: 6px;
+  }
+}
+
+/* =========================================
+   SEASONAL TEMPLATES (ADMIN + STOREFRONT)
+   ========================================= */
+.season-templates-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+  gap: 0.85rem;
+}
+
+.season-template-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1.5px solid #e5e7eb;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+
+.season-template-card:hover {
+  border-color: var(--primary-color);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.06);
+}
+
+.season-template-card.selected {
+  border-color: var(--primary-color);
+  background-color: #fffbf7;
+  box-shadow: 0 0 0 2px rgba(154, 98, 52, 0.18);
+}
+
+/* Storefront seasonal palettes (scoped strictly to .store-layout) */
+.store-layout.season-velitas {
+  --store-bg: #fdfbf7;
+  --sage-green: #fef3c7;
+  --primary-color: #b45309;
+  --primary-hover: #92400e;
+  --sage-dark: #b45309;
+  --brand-black: #16203a;
+  --border-color: #e6d3a7;
+  --season-banner-bg: #16203a;
+  --season-banner-text: #fde68a;
+}
+
+.store-layout.season-navidad {
+  --store-bg: #fdfaf8;
+  --sage-green: #fef2f2;
+  --primary-color: #9b1c1c;
+  --primary-hover: #7f1d1d;
+  --sage-dark: #14452f;
+  --brand-black: #14452f;
+  --border-color: #e4c7c7;
+  --season-banner-bg: #14452f;
+  --season-banner-text: #fef3c7;
+}
+
+.store-layout.season-madre {
+  --store-bg: #fffafc;
+  --sage-green: #fdf2f8;
+  --primary-color: #a83b64;
+  --primary-hover: #881337;
+  --sage-dark: #a83b64;
+  --brand-black: #5b1d38;
+  --border-color: #eccad8;
+  --season-banner-bg: #7a284b;
+  --season-banner-text: #fff5f7;
+}
+
+.store-layout.season-amor {
+  --store-bg: #fff9fa;
+  --sage-green: #fff1f2;
+  --primary-color: #be185d;
+  --primary-hover: #9d174d;
+  --sage-dark: #be185d;
+  --brand-black: #581230;
+  --border-color: #f0c2d0;
+  --season-banner-bg: #6b1839;
+  --season-banner-text: #ffe4e6;
+}
+
+.store-layout.season-halloween {
+  --store-bg: #fcf9f5;
+  --sage-green: #fff7ed;
+  --primary-color: #c2410c;
+  --primary-hover: #9a3412;
+  --sage-dark: #c2410c;
+  --brand-black: #271c19;
+  --border-color: #e6cbb5;
+  --season-banner-bg: #271c19;
+  --season-banner-text: #fdba74;
+}
+
+.store-layout.season-blackfriday {
+  --store-bg: #faf8f5;
+  --sage-green: #fefce8;
+  --primary-color: #a16207;
+  --primary-hover: #854d0e;
+  --sage-dark: #a16207;
+  --brand-black: #0f0f10;
+  --border-color: #dfd3b0;
+  --season-banner-bg: #0f0f10;
+  --season-banner-text: #f5d061;
+}
+
+/* Lightweight seasonal ambient effects layer */
+.season-effects-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.season-particle {
+  position: absolute;
+  top: -8%;
+  opacity: 0;
+  will-change: transform, opacity;
+  user-select: none;
+}
+
+.season-effects-navidad .season-particle {
+  color: #cbd5e1;
+  text-shadow: 0 0 6px rgba(148, 163, 184, 0.45);
+}
+
+.season-effects-velitas .season-particle,
+.season-effects-blackfriday .season-particle {
+  color: #eab308;
+  text-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+}
+
+.season-effects-amor .season-particle {
+  color: #e11d48;
+}
+
+.season-particle-fall {
+  animation-name: seasonFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.season-particle-float {
+  top: auto;
+  bottom: -8%;
+  animation-name: seasonFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+@keyframes seasonFall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--particle-opacity, 0.38);
+  }
+  85% {
+    opacity: var(--particle-opacity, 0.38);
+  }
+  100% {
+    transform: translate3d(24px, 112vh, 0) rotate(220deg);
+    opacity: 0;
+  }
+}
+
+@keyframes seasonFloat {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--particle-opacity, 0.4);
+  }
+  82% {
+    opacity: var(--particle-opacity, 0.32);
+  }
+  100% {
+    transform: translate3d(-18px, -112vh, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-effects-layer {
+    display: none !important;
   }
 }

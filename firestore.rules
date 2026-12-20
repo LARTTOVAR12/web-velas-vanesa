@@ -60,6 +60,10 @@ rules_version = '2';
 //   - clubTitle: string (optional, 0..120 chars)
 //   - clubSubtitle: string (optional, 0..300 chars)
 //   - clubWelcomeCoupon: string (optional, '' or ^[A-Za-z0-9_-]{2,50}$)
+//   - seasonTheme: string (optional, 'clasica' | 'velitas' | 'navidad' | 'madre' | 'amor' | 'halloween' | 'blackfriday')
+//   - seasonEffectsEnabled: bool (optional)
+//   - seasonStartDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
+//   - seasonEndDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
 //
 // Collection: coupons/{couponId}
 //   - code: string (required, 1..50 chars)
@@ -346,7 +350,11 @@ service cloud.firestore {
           'clubEnabled',
           'clubTitle',
           'clubSubtitle',
-          'clubWelcomeCoupon'
+          'clubWelcomeCoupon',
+          'seasonTheme',
+          'seasonEffectsEnabled',
+          'seasonStartDate',
+          'seasonEndDate'
         ]) &&
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
@@ -384,7 +392,14 @@ service cloud.firestore {
         isValidOptionalString(data, 'clubTitle', 0, 120) &&
         isValidOptionalString(data, 'clubSubtitle', 0, 300) &&
         (!('clubWelcomeCoupon' in data) || (data.clubWelcomeCoupon is string && data.clubWelcomeCoupon.size() <= 50 &&
-          (data.clubWelcomeCoupon == '' || data.clubWelcomeCoupon.matches('^[A-Za-z0-9_-]{2,50}$'))));
+          (data.clubWelcomeCoupon == '' || data.clubWelcomeCoupon.matches('^[A-Za-z0-9_-]{2,50}$')))) &&
+        (!('seasonTheme' in data) || (data.seasonTheme is string &&
+          data.seasonTheme in ['clasica', 'velitas', 'navidad', 'madre', 'amor', 'halloween', 'blackfriday'])) &&
+        (!('seasonEffectsEnabled' in data) || data.seasonEffectsEnabled is bool) &&
+        (!('seasonStartDate' in data) || (data.seasonStartDate is string && data.seasonStartDate.size() <= 10 &&
+          (data.seasonStartDate == '' || data.seasonStartDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
+        (!('seasonEndDate' in data) || (data.seasonEndDate is string && data.seasonEndDate.size() <= 10 &&
+          (data.seasonEndDate == '' || data.seasonEndDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))));
     }
 
     function isValidCoupon(data) {
