@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    chunkSizeWarningLimit: 600,
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -32,6 +35,11 @@ export default defineConfig({
             {
               name: 'vendor-charts',
               test: /node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-pdf',
+              test: /node_modules[\\/](jspdf|jspdf-autotable|html2canvas|canvg|dompurify)[\\/]/,
               priority: 20,
             },
             {

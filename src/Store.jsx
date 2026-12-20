@@ -18,11 +18,6 @@ import {
 } from './components/StoreIcons';
 import AccessibleModal from './components/AccessibleModal';
 import HeroCarousel from './components/HeroCarousel';
-import LoginModal from './components/LoginModal';
-import FavoritesDrawer from './components/FavoritesDrawer';
-import CandleCareSection from './components/CandleCareSection';
-import ClubSignupSection from './components/ClubSignupSection';
-import FeaturedReviewsSection from './components/FeaturedReviewsSection';
 import SeasonalEffects from './components/SeasonalEffects';
 import SeasonalGiftsSection from './components/SeasonalGiftsSection';
 import GiftCardEditor from './components/GiftCardEditor';
@@ -31,6 +26,11 @@ import WhatsAppWidget from './components/WhatsAppWidget';
 import AbandonedCartBanner from './components/AbandonedCartBanner';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
+const LoginModal = lazy(() => import('./components/LoginModal'));
+const FavoritesDrawer = lazy(() => import('./components/FavoritesDrawer'));
+const CandleCareSection = lazy(() => import('./components/CandleCareSection'));
+const ClubSignupSection = lazy(() => import('./components/ClubSignupSection'));
+const FeaturedReviewsSection = lazy(() => import('./components/FeaturedReviewsSection'));
 const QuoteModal = lazy(() => import('./components/QuoteModal'));
 const OrdersModal = lazy(() => import('./components/OrdersModal'));
 const TrackOrderModal = lazy(() => import('./components/TrackOrderModal'));
@@ -314,6 +314,25 @@ function Store() {
   const [showKitModal, setShowKitModal] = useState(false);
   const [kitInitialSize, setKitInitialSize] = useState(3);
   const [showQuizModal, setShowQuizModal] = useState(false);
+  const [darkMode, setDarkMode] = useState(() => {
+    try {
+      return localStorage.getItem('velas_dark_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('velas_dark_mode', darkMode ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+    document.body.classList.toggle('store-dark-body', darkMode);
+    return () => {
+      document.body.classList.remove('store-dark-body');
+    };
+  }, [darkMode]);
   const [giftCardEnabled, setGiftCardEnabled] = useState(false);
   const [giftCardData, setGiftCardData] = useState({
     estilo: 'clasica',
@@ -2005,7 +2024,7 @@ function Store() {
   );
 
   return (
-    <div className={`store-layout season-${activeSeasonTheme.id}`}>
+    <div className={`store-layout season-${activeSeasonTheme.id}${darkMode ? ' store-dark' : ''}`}>
       <SeasonalEffects
         themeId={activeSeasonTheme.id}
         enabled={storeConfig.seasonEffectsEnabled !== false}
@@ -2109,6 +2128,17 @@ function Store() {
           ) : (
             <button className="icon-btn" aria-label="Buscar productos" onClick={() => setShowSearch(true)}><SearchIcon /></button>
           )}
+
+          <button
+            type="button"
+            className="icon-btn theme-toggle-btn"
+            aria-label={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+            aria-pressed={darkMode}
+            title={darkMode ? 'Modo claro' : 'Modo oscuro'}
+            onClick={() => setDarkMode((prev) => !prev)}
+          >
+            {darkMode ? '☀️' : '🌙'}
+          </button>
           
           {/* USER ICON / LOGIN LOGIC */}
           <div ref={userMenuRef} style={{ position: 'relative' }}>
@@ -2247,23 +2277,31 @@ function Store() {
         </Suspense>
       )}
 
-      <LoginModal
-        isOpen={showLoginModal}
-        onClose={() => setShowLoginModal(false)}
-        onSignInWithGoogle={signInWithGoogle}
-      />
+      {showLoginModal && (
+        <Suspense fallback={null}>
+          <LoginModal
+            isOpen={showLoginModal}
+            onClose={() => setShowLoginModal(false)}
+            onSignInWithGoogle={signInWithGoogle}
+          />
+        </Suspense>
+      )}
 
-      <FavoritesDrawer
-        isOpen={showFavorites}
-        onClose={() => setShowFavorites(false)}
-        user={user}
-        onOpenLogin={() => setShowLoginModal(true)}
-        favoriteProducts={favoriteProducts}
-        vacationMode={storeConfig.vacationMode}
-        onOpenProduct={openProductModal}
-        onAddToCart={addToCart}
-        onToggleFavorite={toggleFavorite}
-      />
+      {showFavorites && (
+        <Suspense fallback={null}>
+          <FavoritesDrawer
+            isOpen={showFavorites}
+            onClose={() => setShowFavorites(false)}
+            user={user}
+            onOpenLogin={() => setShowLoginModal(true)}
+            favoriteProducts={favoriteProducts}
+            vacationMode={storeConfig.vacationMode}
+            onOpenProduct={openProductModal}
+            onAddToCart={addToCart}
+            onToggleFavorite={toggleFavorite}
+          />
+        </Suspense>
+      )}
 
       {/* CART DRAWER */}
       <AccessibleModal
@@ -3642,13 +3680,15 @@ function Store() {
           </section>
         )}
 
-        <FeaturedReviewsSection
-          reviews={featuredReviewsData.items}
-          totalReviewsCount={featuredReviewsData.totalCount}
-          overallAverage={featuredReviewsData.overallAverage}
-          productsById={productsById}
-          onSelectProduct={openProductModal}
-        />
+        <Suspense fallback={null}>
+          <FeaturedReviewsSection
+            reviews={featuredReviewsData.items}
+            totalReviewsCount={featuredReviewsData.totalCount}
+            overallAverage={featuredReviewsData.overallAverage}
+            productsById={productsById}
+            onSelectProduct={openProductModal}
+          />
+        </Suspense>
 
         <section id="faq-section" style={{ maxWidth: '960px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
           <h2 style={{ fontSize: '2.1rem', fontFamily: 'serif', color: '#1f2937', textAlign: 'center', marginBottom: '0.5rem' }}>
@@ -3657,15 +3697,17 @@ function Store() {
           <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: '1.75rem', fontSize: '0.95rem' }}>
             Sigue estos 4 pasos para que tus velas de soja duren más y mantengan su aroma intacto.
           </p>
-          <CandleCareSection
-            availableFamilyIds={availableAromaFamilies.map((f) => f.id)}
-            onSelectAromaFamily={(familyId) => {
-              setSelectedCategory('Todas');
-              setSelectedAromaFilter('todos');
-              setSelectedAromaFamily(familyId);
-              document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
+          <Suspense fallback={null}>
+            <CandleCareSection
+              availableFamilyIds={availableAromaFamilies.map((f) => f.id)}
+              onSelectAromaFamily={(familyId) => {
+                setSelectedCategory('Todas');
+                setSelectedAromaFilter('todos');
+                setSelectedAromaFamily(familyId);
+                document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' });
+              }}
+            />
+          </Suspense>
           <div style={{ maxWidth: '820px', margin: '2rem auto 0 auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
             {faqItems.map((item, idx) => (
               <details key={idx} className="faq-details" style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
@@ -3681,23 +3723,25 @@ function Store() {
           </div>
         </section>
 
-        <ClubSignupSection
-          storeConfig={storeConfig}
-          onOpenPrivacy={() => setLegalModalSection('privacidad')}
-          onApplyWelcomeCoupon={(code) => {
-            setCouponInput(code);
-            setShowCart(true);
-            Swal.fire({
-              icon: 'info',
-              title: `Cupón ${code} listo`,
-              text: 'Haz clic en "Aplicar" dentro de tu carrito cuando tengas tus velas listas.',
-              toast: true,
-              position: 'top-end',
-              showConfirmButton: false,
-              timer: 2600
-            });
-          }}
-        />
+        <Suspense fallback={null}>
+          <ClubSignupSection
+            storeConfig={storeConfig}
+            onOpenPrivacy={() => setLegalModalSection('privacidad')}
+            onApplyWelcomeCoupon={(code) => {
+              setCouponInput(code);
+              setShowCart(true);
+              Swal.fire({
+                icon: 'info',
+                title: `Cupón ${code} listo`,
+                text: 'Haz clic en "Aplicar" dentro de tu carrito cuando tengas tus velas listas.',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 2600
+              });
+            }}
+          />
+        </Suspense>
 
         <section id="nosotros-section" style={{ padding: '4rem 2rem', backgroundColor: '#f9fafb', textAlign: 'center', marginTop: '4rem' }}>
           <div style={{ maxWidth: '800px', margin: '0 auto' }}>

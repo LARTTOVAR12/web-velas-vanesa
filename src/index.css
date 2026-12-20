@@ -3071,3 +3071,171 @@ a {
     max-width: calc(100vw - 5rem);
   }
 }
+
+/* =========================================
+   MOBILE RENDERING PERFORMANCE
+   ========================================= */
+.products-section,
+.seasonal-gifts-section,
+.footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
+}
+
+.theme-toggle-btn {
+  font-size: 1.05rem;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.theme-toggle-btn:hover {
+  transform: rotate(-12deg) scale(1.08);
+}
+
+/* =========================================
+   STOREFRONT WARM DARK MODE (.store-dark)
+   ========================================= */
+body.store-dark-body {
+  background-color: #131110;
+  color: #f5efe9;
+}
+
+.store-layout.store-dark {
+  --bg-color: #131110;
+  --store-bg: #131110;
+  --card-bg: #1d1a18;
+  --text-main: #f5efe9;
+  --store-text: #f5efe9;
+  --text-muted: #c2b4a8;
+  --sage-green: #24201d;
+  --border-color: #3a322d;
+  --brand-black: #f5efe9;
+  --primary-color: #e09f5a;
+  --primary-hover: #f0b26d;
+  --sage-dark: #e09f5a;
+  background-color: #131110;
+  color: #f5efe9;
+}
+
+.store-layout.store-dark .header {
+  background-color: rgba(21, 18, 17, 0.94);
+  border-bottom-color: #2f2824;
+}
+
+.store-layout.store-dark .logo-container,
+.store-layout.store-dark .nav-links a,
+.store-layout.store-dark .icon-btn {
+  color: #f5efe9;
+}
+
+.store-layout.store-dark .nav-links.mobile-open {
+  background-color: #1d1a18;
+  border-color: #3a322d;
+}
+
+.store-layout.store-dark .hero-wrapper {
+  background-color: #181513;
+}
+
+.store-layout.store-dark .hero h1,
+.store-layout.store-dark .section-header h2,
+.store-layout.store-dark #faq-section h2,
+.store-layout.store-dark .seasonal-gifts-header h2,
+.store-layout.store-dark .seasonal-gift-card h3 {
+  color: #f7f1ea !important;
+}
+
+.store-layout.store-dark .hero p,
+.store-layout.store-dark #faq-section p,
+.store-layout.store-dark .seasonal-gifts-header p,
+.store-layout.store-dark .seasonal-gift-card p {
+  color: #c2b4a8 !important;
+}
+
+.store-layout.store-dark .hero-btn {
+  background-color: var(--primary-color);
+  color: #14110f;
+}
+
+.store-layout.store-dark .hero-quiz-btn {
+  background-color: rgba(29, 26, 24, 0.9);
+  color: var(--primary-color);
+  border-color: var(--primary-color);
+}
+
+.store-layout.store-dark .season-countdown-box {
+  background: rgba(29, 26, 24, 0.92);
+  border-color: #3a322d;
+}
+
+.store-layout.store-dark .countdown-unit {
+  background-color: #2c2623;
+  color: #fde68a;
+}
+
+.store-layout.store-dark .seasonal-gifts-container {
+  background: linear-gradient(145deg, #1d1a18 0%, #26201c 100%);
+  border-color: #3a322d;
+}
+
+.store-layout.store-dark .seasonal-gifts-eyebrow {
+  background-color: #2c2623;
+  color: var(--primary-color);
+}
+
+.store-layout.store-dark .seasonal-gift-card,
+.store-layout.store-dark .product-card,
+.store-layout.store-dark .faq-details,
+.store-layout.store-dark .user-dropdown,
+.store-layout.store-dark .wa-widget-menu,
+.store-layout.store-dark .quiz-option-btn,
+.store-layout.store-dark .quiz-result-card {
+  background-color: #1d1a18 !important;
+  border-color: #3a322d !important;
+  color: #f5efe9;
+}
+
+.store-layout.store-dark .faq-details summary,
+.store-layout.store-dark .wa-quick-btn strong {
+  color: #f5efe9 !important;
+}
+
+.store-layout.store-dark .wa-quick-btn {
+  background-color: #262220;
+  border-color: #3a322d;
+}
+
+.store-layout.store-dark .wa-quick-btn small {
+  color: #c2b4a8;
+}
+
+.store-layout.store-dark .product-card .product-title,
+.store-layout.store-dark .product-card h3 {
+  color: #f5efe9;
+}
+
+.store-layout.store-dark .modal-content,
+.store-layout.store-dark .cart-drawer {
+  background-color: #1b1816;
+  color: #f5efe9;
+  border-color: #3a322d;
+}
+
+.store-layout.store-dark input,
+.store-layout.store-dark select,
+.store-layout.store-dark textarea {
+  background-color: #25211e !important;
+  color: #f5efe9 !important;
+  border-color: #463c35 !important;
+}
+
+.store-layout.store-dark .btn-secondary {
+  background-color: #262220;
+  color: #f5efe9;
+  border-color: #463c35;
+}
+
+.store-layout.store-dark .footer {
+  background-color: #0d0c0b;
+  border-top: 1px solid #2a2420;
+}
