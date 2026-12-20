@@ -416,7 +416,7 @@ export default function GiftKitModal({
         </div>
 
         {/* Paso 3: Presentación y dedicatoria */}
-        <div style={{ marginTop: '1.15rem', backgroundColor: '#faf8f6', border: '1px solid #ece3da', borderRadius: '10px', padding: '0.9rem' }}>
+        <div className="kit-packaging-box" style={{ marginTop: '1.15rem', backgroundColor: '#faf8f6', border: '1px solid #ece3da', borderRadius: '10px', padding: '0.9rem' }}>
           <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#9a6234', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '0.55rem' }}>
             3. Presentación y dedicatoria (opcional)
           </div>
@@ -428,6 +428,7 @@ export default function GiftKitModal({
                   key={opt.id}
                   type="button"
                   onClick={() => setPackaging(opt.id)}
+                  className={`kit-packaging-btn ${active ? 'active' : ''}`}
                   style={{
                     padding: '0.38rem 0.72rem',
                     borderRadius: '999px',
@@ -459,7 +460,7 @@ export default function GiftKitModal({
       <div className="kit-modal-footer">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1f2937' }}>
+            <span className="kit-total-price" style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1f2937' }}>
               ${formatCOP(kitFinalEstimate)}
             </span>
             {kitVolumeInfo.discountAmount > 0 && (

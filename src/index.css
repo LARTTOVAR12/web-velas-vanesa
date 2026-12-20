@@ -3497,3 +3497,24 @@ body.store-dark-body .kit-modal-content textarea {
 body.store-dark-body .btn-close {
   color: #f5efe9 !important;
 }
+
+body.store-dark-body .kit-packaging-box {
+  background-color: #24201d !important;
+  border-color: #3a322d !important;
+}
+
+body.store-dark-body .kit-packaging-btn {
+  background-color: #1d1a18 !important;
+  color: #e5dcd3 !important;
+  border-color: #463c35 !important;
+}
+
+body.store-dark-body .kit-packaging-btn.active {
+  background-color: #2e251e !important;
+  color: var(--primary-color) !important;
+  border-color: var(--primary-color) !important;
+}
+
+body.store-dark-body .kit-total-price {
+  color: #f7f1ea !important;
+}
