@@ -4,9 +4,17 @@ import { formatCOP, getProductPriceBounds, toDateSafe } from './storeHelpers';
 const loadImageAsDataUrl = (url) =>
   new Promise((resolve) => {
     if (!url) return resolve(null);
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), 4000);
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      clearTimeout(timer);
       try {
         const canvas = document.createElement('canvas');
         const maxDim = 420;
@@ -17,12 +25,15 @@ const loadImageAsDataUrl = (url) =>
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        finish(canvas.toDataURL('image/jpeg', 0.82));
       } catch {
-        resolve(null);
+        finish(null);
       }
     };
-    img.onerror = () => resolve(null);
+    img.onerror = () => {
+      clearTimeout(timer);
+      finish(null);
+    };
     img.src = url;
   });
 

@@ -2474,7 +2474,7 @@ function Admin() {
                   className="btn-secondary"
                   onClick={async () => {
                     try {
-                      await downloadCatalogPdf({ products, storeConfig });
+                      await downloadCatalogPdf({ products: productos, storeConfig });
                       Swal.fire({
                         icon: 'success',
                         title: 'Catálogo PDF descargado',
