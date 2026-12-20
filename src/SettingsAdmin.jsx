@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { auth, db } from './firebase';
 import Swal from 'sweetalert2';
 import { formatCOP, normalizeVolumeTiers, syncFreeShippingInBanner } from './utils/storeHelpers';
 import { isValidGa4Id, isValidMetaPixelId } from './utils/analytics';
@@ -330,7 +330,20 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         timer: 2600
       });
     } catch (error) {
-      console.error("Error saving config:", error);
+      console.error("Error saving config:", error, {
+        userEmail: auth.currentUser?.email,
+        emailVerified: auth.currentUser?.emailVerified,
+        keysCount: Object.keys(config || {}).length,
+        instagramUrl: config.instagramUrl,
+        contactEmail: config.contactEmail,
+        seasonTheme: config.seasonTheme,
+        clubWelcomeCoupon: config.clubWelcomeCoupon,
+        nequiQrUrl: config.nequiQrUrl,
+        daviplataQrUrl: config.daviplataQrUrl,
+        seasonStartDate: config.seasonStartDate,
+        seasonEndDate: config.seasonEndDate,
+        seasonCountdownDate: config.seasonCountdownDate
+      });
       const detail = error?.code ? ` (${error.code})` : (error?.message ? `: ${error.message}` : '');
       Swal.fire(
         'Error al guardar',

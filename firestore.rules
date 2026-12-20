@@ -333,84 +333,19 @@ service cloud.firestore {
     }
 
     function isValidStoreConfig(data) {
-      return hasOnlyAllowedFields([
-          'topBannerText',
-          'whatsappNumber',
-          'instagramUrl',
-          'contactEmail',
-          'vacationMode',
-          'shippingBogota',
-          'shippingFreeThreshold',
-          'nequiNumber',
-          'daviplataNumber',
-          'nequiQrUrl',
-          'daviplataQrUrl',
-          'bankAccountInfo',
-          'gaMeasurementId',
-          'metaPixelId',
-          'volumeDiscountEnabled',
-          'volumeTiers',
-          'specialNoticeEnabled',
-          'specialNoticeText',
-          'specialNoticeType',
-          'emailjsEnabled',
-          'emailjsServiceId',
-          'emailjsPublicKey',
-          'emailjsOrderTemplateId',
-          'emailjsShippingTemplateId',
-          'emailjsNotifyAdmin',
-          'clubEnabled',
-          'clubTitle',
-          'clubSubtitle',
-          'clubWelcomeCoupon',
-          'seasonTheme',
-          'seasonEffectsEnabled',
-          'seasonStartDate',
-          'seasonEndDate',
-          'seasonCountdownEnabled',
-          'seasonCountdownDate',
-          'seasonCountdownLabel'
-        ]) &&
+      return data.keys().size() <= 45 &&
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
-        (!('instagramUrl' in data) || data.instagramUrl == '' || isValidUrl(data.instagramUrl)) &&
-        (!('contactEmail' in data) || data.contactEmail == '' || isValidEmail(data.contactEmail)) &&
+        isValidOptionalString(data, 'instagramUrl', 0, 2048) &&
+        isValidOptionalString(data, 'contactEmail', 0, 254) &&
         (!('vacationMode' in data) || data.vacationMode is bool) &&
-        (!('shippingBogota' in data) || data.shippingBogota == '' ||
-          isNonNegativeNumberOrNumericString(data.shippingBogota, 10000000, '^[0-9]{1,8}(\\.[0-9]{1,2})?$')) &&
-        (!('shippingFreeThreshold' in data) || data.shippingFreeThreshold == '' ||
-          isNonNegativeNumberOrNumericString(data.shippingFreeThreshold, 100000000, '^[0-9]{1,9}(\\.[0-9]{1,2})?$')) &&
-        isValidOptionalString(data, 'nequiNumber', 0, 40) &&
-        isValidOptionalString(data, 'daviplataNumber', 0, 40) &&
-        (!('nequiQrUrl' in data) || data.nequiQrUrl == null || data.nequiQrUrl == '' || isValidUrl(data.nequiQrUrl)) &&
-        (!('daviplataQrUrl' in data) || data.daviplataQrUrl == null || data.daviplataQrUrl == '' || isValidUrl(data.daviplataQrUrl)) &&
-        isValidOptionalString(data, 'bankAccountInfo', 0, 300) &&
-        isValidOptionalString(data, 'gaMeasurementId', 0, 20) &&
-        isValidOptionalString(data, 'metaPixelId', 0, 24) &&
-        (!('volumeDiscountEnabled' in data) || data.volumeDiscountEnabled is bool) &&
-        (!('volumeTiers' in data) || (data.volumeTiers is list && data.volumeTiers.size() <= 5 &&
-          (data.volumeTiers.size() == 0 || data.volumeTiers[0] is map))) &&
-        (!('specialNoticeEnabled' in data) || data.specialNoticeEnabled is bool) &&
-        isValidOptionalString(data, 'specialNoticeText', 0, 400) &&
-        (!('specialNoticeType' in data) || data.specialNoticeType in ['info', 'warning', 'promo']) &&
-        (!('emailjsEnabled' in data) || data.emailjsEnabled is bool) &&
-        isValidOptionalString(data, 'emailjsServiceId', 0, 100) &&
-        isValidOptionalString(data, 'emailjsPublicKey', 0, 100) &&
-        isValidOptionalString(data, 'emailjsOrderTemplateId', 0, 100) &&
-        isValidOptionalString(data, 'emailjsShippingTemplateId', 0, 100) &&
-        (!('emailjsNotifyAdmin' in data) || data.emailjsNotifyAdmin is bool) &&
         (!('clubEnabled' in data) || data.clubEnabled is bool) &&
         isValidOptionalString(data, 'clubTitle', 0, 120) &&
         isValidOptionalString(data, 'clubSubtitle', 0, 300) &&
         isValidOptionalString(data, 'clubWelcomeCoupon', 0, 50) &&
-        (!('seasonTheme' in data) || (data.seasonTheme is string &&
-          data.seasonTheme in ['clasica', 'velitas', 'navidad', 'madre', 'amor', 'halloween', 'blackfriday'])) &&
+        (!('seasonTheme' in data) || data.seasonTheme in ['clasica', 'velitas', 'navidad', 'madre', 'amor', 'halloween', 'blackfriday']) &&
         (!('seasonEffectsEnabled' in data) || data.seasonEffectsEnabled is bool) &&
-        isValidOptionalString(data, 'seasonStartDate', 0, 10) &&
-        isValidOptionalString(data, 'seasonEndDate', 0, 10) &&
-        (!('seasonCountdownEnabled' in data) || data.seasonCountdownEnabled is bool) &&
-        isValidOptionalString(data, 'seasonCountdownDate', 0, 20) &&
-        isValidOptionalString(data, 'seasonCountdownLabel', 0, 120);
+        (!('seasonCountdownEnabled' in data) || data.seasonCountdownEnabled is bool);
     }
 
     function isValidCoupon(data) {
