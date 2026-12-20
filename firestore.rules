@@ -110,7 +110,7 @@ rules_version = '2';
 //   - metodoPago: string (optional, 'Nequi' | 'Daviplata' | 'Transferencia' | 'Contra Entrega')
 //   - notaPedido: string (optional, gift/order note, 0..500 chars)
 //   - comprobanteUrl: string (optional, '' or Cloudinary/Firebase Storage https URL <= 2048 chars)
-//   - politicasAceptadas: bool (optional)
+//   - politicasAceptadas: bool (required == true on customer create)
 //   - dedicatoria: map | null (optional, strictly ['estilo', 'para', 'de', 'mensaje'])
 //       - estilo: string (optional, 0..30 chars)
 //       - para: string (optional, 0..80 chars)
@@ -534,7 +534,8 @@ service cloud.firestore {
           'descuento',
           'total',
           'fecha',
-          'estado'
+          'estado',
+          'politicasAceptadas'
         ]) &&
         data.clienteNombre is string && data.clienteNombre.size() >= 1 && data.clienteNombre.size() <= 150 &&
         isValidEmail(data.clienteEmail) &&
@@ -561,7 +562,7 @@ service cloud.firestore {
         (!('metodoPago' in data) || data.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']) &&
         isValidOptionalString(data, 'notaPedido', 0, 500) &&
         (!('comprobanteUrl' in data) || data.comprobanteUrl == '' || isValidProofUrl(data.comprobanteUrl)) &&
-        (!('politicasAceptadas' in data) || data.politicasAceptadas is bool) &&
+        data.politicasAceptadas is bool && data.politicasAceptadas == true &&
         (!('dedicatoria' in data) || isValidDedicatoria(data.dedicatoria));
     }
 
