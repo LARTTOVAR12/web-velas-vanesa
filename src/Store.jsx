@@ -25,6 +25,8 @@ import ClubSignupSection from './components/ClubSignupSection';
 import FeaturedReviewsSection from './components/FeaturedReviewsSection';
 import SeasonalEffects from './components/SeasonalEffects';
 import SeasonalGiftsSection from './components/SeasonalGiftsSection';
+import GiftCardEditor from './components/GiftCardEditor';
+import CartUpsellBar from './components/CartUpsellBar';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const QuoteModal = lazy(() => import('./components/QuoteModal'));
@@ -32,6 +34,7 @@ const OrdersModal = lazy(() => import('./components/OrdersModal'));
 const TrackOrderModal = lazy(() => import('./components/TrackOrderModal'));
 const LegalModal = lazy(() => import('./components/LegalModal'));
 const GiftKitModal = lazy(() => import('./components/GiftKitModal'));
+const CandleQuizModal = lazy(() => import('./components/CandleQuizModal'));
 import {
   AROMA_FAMILIES,
   extractUniqueAromas,
@@ -308,6 +311,14 @@ function Store() {
   // Gift Kit Builder State
   const [showKitModal, setShowKitModal] = useState(false);
   const [kitInitialSize, setKitInitialSize] = useState(3);
+  const [showQuizModal, setShowQuizModal] = useState(false);
+  const [giftCardEnabled, setGiftCardEnabled] = useState(false);
+  const [giftCardData, setGiftCardData] = useState({
+    estilo: 'clasica',
+    para: '',
+    de: '',
+    mensaje: ''
+  });
   
   const [storeConfig, setStoreConfig] = useState({
     topBannerText: 'Envío gratis en pedidos superiores a $50.000',
@@ -319,6 +330,8 @@ function Store() {
     shippingFreeThreshold: 50000,
     nequiNumber: '',
     daviplataNumber: '',
+    nequiQrUrl: '',
+    daviplataQrUrl: '',
     bankAccountInfo: '',
     specialNoticeEnabled: false,
     specialNoticeText: '',
@@ -340,7 +353,10 @@ function Store() {
     seasonTheme: 'clasica',
     seasonEffectsEnabled: true,
     seasonStartDate: '',
-    seasonEndDate: ''
+    seasonEndDate: '',
+    seasonCountdownEnabled: false,
+    seasonCountdownDate: '',
+    seasonCountdownLabel: ''
   });
 
   const [legalModalSection, setLegalModalSection] = useState(null);
@@ -1404,6 +1420,19 @@ function Store() {
         if (checkoutData.notaPedido && checkoutData.notaPedido.trim()) {
           pedidoData.notaPedido = checkoutData.notaPedido.trim().slice(0, 500);
         }
+        if (giftCardEnabled) {
+          const cleanPara = String(giftCardData.para || '').trim().slice(0, 80);
+          const cleanDe = String(giftCardData.de || '').trim().slice(0, 80);
+          const cleanMsg = String(giftCardData.mensaje || '').trim().slice(0, 300);
+          if (cleanPara || cleanDe || cleanMsg) {
+            pedidoData.dedicatoria = {
+              estilo: String(giftCardData.estilo || 'clasica').trim().slice(0, 30),
+              para: cleanPara,
+              de: cleanDe,
+              mensaje: cleanMsg
+            };
+          }
+        }
         if (comprobanteUrl) {
           pedidoData.comprobanteUrl = comprobanteUrl;
         }
@@ -2256,30 +2285,15 @@ function Store() {
                 </div>
               ) : (
                 <div className="cart-items" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  {checkoutData.ubicacion === 'bogota' && Number(storeConfig.shippingFreeThreshold) > 0 && (() => {
-                    const threshold = Number(storeConfig.shippingFreeThreshold) || 50000;
-                    const remaining = Math.max(0, threshold - cartSubtotal);
-                    const progress = Math.min(100, Math.round((cartSubtotal / threshold) * 100));
-                    return (
-                      <div style={{ backgroundColor: remaining === 0 ? '#ecfdf5' : '#fff7ed', border: `1px solid ${remaining === 0 ? '#a7f3d0' : '#fed7aa'}`, borderRadius: '10px', padding: '0.75rem 1rem', marginBottom: '1.25rem' }}>
-                        <p style={{ margin: '0 0 0.45rem 0', fontSize: '0.82rem', fontWeight: 600, color: remaining === 0 ? '#047857' : '#9a3412' }}>
-                          {remaining === 0
-                            ? '🎉 ¡Felicidades! Desbloqueaste envío gratis en Bogotá y Sabana.'
-                            : `🚚 Te faltan $${remaining.toLocaleString('es-CO')} para envío gratis en Bogotá.`}
-                        </p>
-                        <div
-                          role="progressbar"
-                          aria-valuenow={progress}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          aria-label="Progreso para envío gratis"
-                          style={{ width: '100%', height: '6px', backgroundColor: '#e5e7eb', borderRadius: '99px', overflow: 'hidden' }}
-                        >
-                          <div style={{ width: `${progress}%`, height: '100%', backgroundColor: remaining === 0 ? '#10b981' : '#f97316', transition: 'width 0.3s ease' }} />
-                        </div>
-                      </div>
-                    );
-                  })()}
+                  <CartUpsellBar
+                    cart={cart}
+                    products={baseItems}
+                    cartSubtotal={cartSubtotal}
+                    cartTotalUnits={cartTotalUnits}
+                    ubicacion={checkoutData.ubicacion}
+                    storeConfig={storeConfig}
+                    onQuickAdd={(prod) => handleAddToCart(prod)}
+                  />
                   {volumeDiscountInfo.enabled && (
                     <div style={{
                       backgroundColor: volumeDiscountInfo.activeTier ? '#ecfdf5' : '#faf5ff',
@@ -2435,16 +2449,80 @@ function Store() {
                           <option value="Transferencia">Transferencia Bancaria / Bre-B</option>
                           <option value="Contra Entrega">Contra Entrega {checkoutData.ubicacion === 'nacional' ? '(solo flete / consultar)' : '(Bogotá y Sabana)'}</option>
                         </select>
-                        {checkoutData.metodoPago === 'Nequi' && storeConfig.nequiNumber && (
-                          <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '8px', fontSize: '0.8rem', color: '#6b21a8' }}>
-                            <strong>Nequi:</strong> {storeConfig.nequiNumber} — Envía el comprobante por WhatsApp al finalizar.
+                        {checkoutData.metodoPago === 'Nequi' && (storeConfig.nequiNumber || storeConfig.nequiQrUrl) && (
+                          <div style={{ marginTop: '0.5rem', padding: '0.7rem 0.85rem', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '10px', fontSize: '0.8rem', color: '#6b21a8' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <span>
+                                <strong>Nequi:</strong> {storeConfig.nequiNumber || 'Escanea el código QR'}
+                              </span>
+                              {storeConfig.nequiNumber && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(String(storeConfig.nequiNumber).replace(/\s+/g, ''));
+                                    Swal.fire({ icon: 'success', title: 'Número Nequi copiado', toast: true, position: 'top-end', showConfirmButton: false, timer: 1800 });
+                                  }}
+                                  style={{ padding: '0.2rem 0.55rem', borderRadius: '6px', border: '1px solid #d8b4fe', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                  📋 Copiar
+                                </button>
+                              )}
+                            </div>
+                            {storeConfig.nequiQrUrl && (
+                              <div style={{ marginTop: '0.55rem', textAlign: 'center' }}>
+                                <img
+                                  src={storeConfig.nequiQrUrl}
+                                  alt="Código QR Nequi"
+                                  style={{ maxWidth: '165px', width: '100%', borderRadius: '8px', border: '1px solid #e9d5ff', backgroundColor: '#fff', padding: '4px' }}
+                                />
+                              </div>
+                            )}
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', opacity: 0.9 }}>
+                              Escanea o transfiere y adjunta tu comprobante abajo o por WhatsApp.
+                            </div>
                           </div>
                         )}
-                        {checkoutData.metodoPago === 'Daviplata' && storeConfig.daviplataNumber && (
-                          <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', fontSize: '0.8rem', color: '#991b1b' }}>
-                            <strong>Daviplata:</strong> {storeConfig.daviplataNumber} — Envía el comprobante por WhatsApp al finalizar.
+                        {checkoutData.metodoPago === 'Daviplata' && (storeConfig.daviplataNumber || storeConfig.daviplataQrUrl) && (
+                          <div style={{ marginTop: '0.5rem', padding: '0.7rem 0.85rem', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '0.8rem', color: '#991b1b' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <span>
+                                <strong>Daviplata:</strong> {storeConfig.daviplataNumber || 'Escanea el código QR'}
+                              </span>
+                              {storeConfig.daviplataNumber && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(String(storeConfig.daviplataNumber).replace(/\s+/g, ''));
+                                    Swal.fire({ icon: 'success', title: 'Número Daviplata copiado', toast: true, position: 'top-end', showConfirmButton: false, timer: 1800 });
+                                  }}
+                                  style={{ padding: '0.2rem 0.55rem', borderRadius: '6px', border: '1px solid #fca5a5', backgroundColor: '#ffffff', color: '#991b1b', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                                >
+                                  📋 Copiar
+                                </button>
+                              )}
+                            </div>
+                            {storeConfig.daviplataQrUrl && (
+                              <div style={{ marginTop: '0.55rem', textAlign: 'center' }}>
+                                <img
+                                  src={storeConfig.daviplataQrUrl}
+                                  alt="Código QR Daviplata"
+                                  style={{ maxWidth: '165px', width: '100%', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fff', padding: '4px' }}
+                                />
+                              </div>
+                            )}
+                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', opacity: 0.9 }}>
+                              Escanea o transfiere y adjunta tu comprobante abajo o por WhatsApp.
+                            </div>
                           </div>
                         )}
+                        <div style={{ marginTop: '0.75rem' }}>
+                          <GiftCardEditor
+                            enabled={giftCardEnabled}
+                            value={giftCardData}
+                            onToggle={setGiftCardEnabled}
+                            onChange={setGiftCardData}
+                          />
+                        </div>
                         {checkoutData.metodoPago === 'Transferencia' && storeConfig.bankAccountInfo && (
                           <div style={{ marginTop: '0.5rem', padding: '0.6rem 0.75rem', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', fontSize: '0.8rem', color: '#1e40af' }}>
                             <strong>Datos bancarios:</strong> {storeConfig.bankAccountInfo}
@@ -3075,11 +3153,29 @@ function Store() {
         </Suspense>
       )}
 
+      {showQuizModal && (
+        <Suspense fallback={null}>
+          <CandleQuizModal
+            isOpen={showQuizModal}
+            onClose={() => setShowQuizModal(false)}
+            products={baseItems}
+            onSelectProduct={(prod) => openProductModal(prod)}
+            onQuickAdd={(prod) => handleAddToCart(prod)}
+          />
+        </Suspense>
+      )}
+
       <main id="main-content">
         <HeroCarousel
           heroImages={heroImages}
           bannersLoaded={bannersLoaded}
           seasonTheme={activeSeasonTheme}
+          countdown={{
+            enabled: Boolean(storeConfig.seasonCountdownEnabled),
+            date: storeConfig.seasonCountdownDate || '',
+            label: storeConfig.seasonCountdownLabel || ''
+          }}
+          onOpenQuiz={() => setShowQuizModal(true)}
           onExploreClick={() => document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' })}
         />
         <SeasonalGiftsSection

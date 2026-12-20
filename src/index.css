@@ -2766,3 +2766,112 @@ a {
     display: none !important;
   }
 }
+
+/* =========================================
+   HERO QUIZ BUTTON, COUNTDOWN & QUIZ MODAL
+   ========================================= */
+.hero-quiz-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.85rem 1.35rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--primary-color);
+  background-color: rgba(255, 255, 255, 0.9);
+  color: var(--primary-color);
+  font-weight: 700;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.hero-quiz-btn:hover {
+  background-color: var(--primary-color);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.season-countdown-box {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.25rem 0 1.25rem;
+  padding: 0.7rem 1rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+  max-width: 100%;
+}
+
+.season-countdown-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary-color);
+  letter-spacing: 0.3px;
+}
+
+.season-countdown-digits {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.countdown-unit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 44px;
+  padding: 0.3rem 0.45rem;
+  border-radius: 8px;
+  background-color: var(--brand-black);
+  color: #ffffff;
+}
+
+.countdown-unit strong {
+  font-size: 1.05rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-unit small {
+  font-size: 0.62rem;
+  text-transform: uppercase;
+  opacity: 0.85;
+  letter-spacing: 0.4px;
+}
+
+.countdown-sep {
+  font-weight: 700;
+  color: var(--primary-color);
+  font-size: 1rem;
+}
+
+.quiz-option-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  border: 1.5px solid #e5e7eb;
+  background-color: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+
+.quiz-option-btn:hover,
+.quiz-option-btn.selected {
+  border-color: var(--primary-color);
+  background-color: var(--sage-green);
+  transform: translateY(-1px);
+}
+
+.quiz-result-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.8rem;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  background-color: #ffffff;
+}

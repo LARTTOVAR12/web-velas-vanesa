@@ -1,8 +1,16 @@
 import { useState, useEffect, useMemo } from 'react';
 import { ArrowRightIcon } from './StoreIcons';
 import { getResponsiveCloudinaryUrl } from '../cloudinary';
+import SeasonCountdown from './SeasonCountdown';
 
-export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick, seasonTheme }) {
+export default function HeroCarousel({
+  heroImages,
+  bannersLoaded,
+  onExploreClick,
+  onOpenQuiz,
+  seasonTheme,
+  countdown
+}) {
   const [currentHeroImage, setCurrentHeroImage] = useState(0);
 
   const seasonalHero = seasonTheme?.hero || null;
@@ -73,13 +81,31 @@ export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick
             ))}
           </h1>
           <p>{subtitle}</p>
-          <button
-            type="button"
-            className="hero-btn"
-            onClick={onExploreClick}
-          >
-            {ctaText} <ArrowRightIcon />
-          </button>
+          {countdown?.enabled && countdown?.date && (
+            <SeasonCountdown
+              enabled={countdown.enabled}
+              targetDate={countdown.date}
+              label={countdown.label}
+            />
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.7rem', alignItems: 'center' }}>
+            <button
+              type="button"
+              className="hero-btn"
+              onClick={onExploreClick}
+            >
+              {ctaText} <ArrowRightIcon />
+            </button>
+            {onOpenQuiz && (
+              <button
+                type="button"
+                className="hero-quiz-btn"
+                onClick={onOpenQuiz}
+              >
+                🧠 Encuentra tu vela
+              </button>
+            )}
+          </div>
         </div>
         <div className="hero-image-container">
           {activeImage ? (

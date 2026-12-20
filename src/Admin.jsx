@@ -5,6 +5,7 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { storage } from './firebaseStorage';
 import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget, getResponsiveCloudinaryUrl } from './cloudinary';
+import { downloadSocialProductCard } from './utils/socialCardGenerator';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
 import Swal from 'sweetalert2';
 import BannersAdmin from './BannersAdmin';
@@ -1240,6 +1241,26 @@ function Admin() {
     const wrappedItems = docPdf.splitTextToSize(itemsPreview || 'Velas artesanales', 89);
     docPdf.text(wrappedItems.slice(0, 5), 8, y);
 
+    // Bloque de Tarjeta Dedicatoria si el cliente incluyó una
+    if (order.dedicatoria && (order.dedicatoria.para || order.dedicatoria.mensaje || order.dedicatoria.de)) {
+      const ded = order.dedicatoria;
+      const dedY = Math.min(102, y + wrappedItems.slice(0, 4).length * 3.6 + 3);
+      docPdf.setFillColor(255, 250, 245);
+      docPdf.setDrawColor(180, 120, 70);
+      docPdf.roundedRect(8, dedY, 89, 21, 1.5, 1.5, 'FD');
+      docPdf.setTextColor(124, 74, 33);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(7.5);
+      docPdf.text(`TARJETA DEDICATORIA (${String(ded.estilo || 'clasica').toUpperCase()})`, 10, dedY + 4.5);
+      docPdf.setTextColor(40, 40, 40);
+      docPdf.setFont('helvetica', 'normal');
+      docPdf.setFontSize(7);
+      const dedLine1 = `Para: ${ded.para || 'Especial'}   |   De: ${ded.de || 'Cliente'}`;
+      docPdf.text(dedLine1.slice(0, 62), 10, dedY + 8.8);
+      const msgLines = docPdf.splitTextToSize(`"${ded.mensaje || ''}"`, 84);
+      docPdf.text(msgLines.slice(0, 3), 10, dedY + 12.6);
+    }
+
     // Sello FRÁGIL inferior
     docPdf.setFillColor(220, 38, 38);
     docPdf.rect(8, 126, 89, 13, 'F');
@@ -1252,6 +1273,45 @@ function Admin() {
     docPdf.text('Mantener en lugar fresco · No exponer al sol ni al calor', 52.5, 136.5, { align: 'center' });
 
     docPdf.save(`Etiqueta_Envio_${order.id.slice(0, 8)}.pdf`);
+  };
+
+  const handleDownloadSocialCard = async (prod) => {
+    const { isConfirmed, isDenied } = await Swal.fire({
+      title: `📸 Imagen para redes: ${prod.nombre}`,
+      text: 'Elige el formato para descargar la tarjeta con el marco de tu temporada activa:',
+      icon: 'question',
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: 'Post Cuadrado (1:1)',
+      denyButtonText: 'Historia Vertical (9:16)',
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: '#9a6234',
+      denyButtonColor: '#1f2937'
+    });
+    if (!isConfirmed && !isDenied) return;
+    const format = isDenied ? 'story' : 'post';
+    const igRaw = String(storeConfig.instagramUrl || '').trim();
+    const igMatch = igRaw.match(/instagram\.com\/([^/?#]+)/i);
+    const instagramHandle = igMatch ? `@${igMatch[1]}` : '@velitas_vans';
+    try {
+      await downloadSocialProductCard({
+        product: prod,
+        format,
+        seasonThemeId: storeConfig.seasonTheme || 'clasica',
+        instagramHandle
+      });
+      Swal.fire({
+        icon: 'success',
+        title: `Imagen ${format === 'story' ? 'Historia 9:16' : 'Post 1:1'} descargada`,
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2600
+      });
+    } catch (err) {
+      console.error('Error generando tarjeta social:', err);
+      Swal.fire('Error', 'No se pudo generar la imagen. Verifica que el producto tenga foto válida.', 'error');
+    }
   };
 
   const handleInputChange = (e) => {
@@ -2685,6 +2745,15 @@ function Admin() {
                             }}
                           >
                             {isDraftState ? 'Publicar' : 'Ocultar'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            onClick={() => handleDownloadSocialCard(prod)}
+                            title="Descargar Post / Historia para Instagram y WhatsApp"
+                            style={{ color: '#9a6234' }}
+                          >
+                            📸
                           </button>
                           <button className="btn-icon edit" onClick={() => handleOpenModal(prod)} title="Editar">
                             <EditIcon />

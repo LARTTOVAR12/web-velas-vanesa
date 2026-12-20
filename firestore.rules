@@ -42,6 +42,8 @@ rules_version = '2';
 //   - shippingFreeThreshold: number (0..100000000) | numeric string | '' (optional)
 //   - nequiNumber: string (optional, 0..40 chars)
 //   - daviplataNumber: string (optional, 0..40 chars)
+//   - nequiQrUrl: '' | null | valid https URL (optional, <= 2048 chars)
+//   - daviplataQrUrl: '' | null | valid https URL (optional, <= 2048 chars)
 //   - bankAccountInfo: string (optional, 0..300 chars)
 //   - gaMeasurementId: string (optional, '' or ^G-[A-Za-z0-9]{6,15}$)
 //   - metaPixelId: string (optional, '' or ^[0-9]{8,20}$)
@@ -64,6 +66,9 @@ rules_version = '2';
 //   - seasonEffectsEnabled: bool (optional)
 //   - seasonStartDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
 //   - seasonEndDate: string (optional, <= 10 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
+//   - seasonCountdownEnabled: bool (optional)
+//   - seasonCountdownDate: string (optional, <= 20 chars, '' or ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$)
+//   - seasonCountdownLabel: string (optional, 0..120 chars)
 //
 // Collection: coupons/{couponId}
 //   - code: string (required, 1..50 chars)
@@ -106,6 +111,11 @@ rules_version = '2';
 //   - notaPedido: string (optional, gift/order note, 0..500 chars)
 //   - comprobanteUrl: string (optional, '' or Cloudinary/Firebase Storage https URL <= 2048 chars)
 //   - politicasAceptadas: bool (optional)
+//   - dedicatoria: map | null (optional, strictly ['estilo', 'para', 'de', 'mensaje'])
+//       - estilo: string (optional, 0..30 chars)
+//       - para: string (optional, 0..80 chars)
+//       - de: string (optional, 0..80 chars)
+//       - mensaje: string (optional, 0..300 chars)
 //   Admin-only fields (create from quote / fulfillment updates / CRM sync):
 //   - estado: 'Pendiente' | 'Procesando' | 'Enviado' | 'Entregado' | 'Cancelado'
 //   - stockRestored: bool (optional)
@@ -333,6 +343,8 @@ service cloud.firestore {
           'shippingFreeThreshold',
           'nequiNumber',
           'daviplataNumber',
+          'nequiQrUrl',
+          'daviplataQrUrl',
           'bankAccountInfo',
           'gaMeasurementId',
           'metaPixelId',
@@ -354,7 +366,10 @@ service cloud.firestore {
           'seasonTheme',
           'seasonEffectsEnabled',
           'seasonStartDate',
-          'seasonEndDate'
+          'seasonEndDate',
+          'seasonCountdownEnabled',
+          'seasonCountdownDate',
+          'seasonCountdownLabel'
         ]) &&
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
@@ -367,6 +382,8 @@ service cloud.firestore {
           isNonNegativeNumberOrNumericString(data.shippingFreeThreshold, 100000000, '^[0-9]{1,9}(\\.[0-9]{1,2})?$')) &&
         isValidOptionalString(data, 'nequiNumber', 0, 40) &&
         isValidOptionalString(data, 'daviplataNumber', 0, 40) &&
+        (!('nequiQrUrl' in data) || data.nequiQrUrl == null || data.nequiQrUrl == '' || isValidUrl(data.nequiQrUrl)) &&
+        (!('daviplataQrUrl' in data) || data.daviplataQrUrl == null || data.daviplataQrUrl == '' || isValidUrl(data.daviplataQrUrl)) &&
         isValidOptionalString(data, 'bankAccountInfo', 0, 300) &&
         (!('gaMeasurementId' in data) || (data.gaMeasurementId is string && data.gaMeasurementId.size() <= 20 &&
           (data.gaMeasurementId == '' || data.gaMeasurementId.matches('^G-[A-Za-z0-9]{6,15}$')))) &&
@@ -399,7 +416,11 @@ service cloud.firestore {
         (!('seasonStartDate' in data) || (data.seasonStartDate is string && data.seasonStartDate.size() <= 10 &&
           (data.seasonStartDate == '' || data.seasonStartDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
         (!('seasonEndDate' in data) || (data.seasonEndDate is string && data.seasonEndDate.size() <= 10 &&
-          (data.seasonEndDate == '' || data.seasonEndDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))));
+          (data.seasonEndDate == '' || data.seasonEndDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))) &&
+        (!('seasonCountdownEnabled' in data) || data.seasonCountdownEnabled is bool) &&
+        (!('seasonCountdownDate' in data) || (data.seasonCountdownDate is string && data.seasonCountdownDate.size() <= 20 &&
+          (data.seasonCountdownDate == '' || data.seasonCountdownDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$')))) &&
+        isValidOptionalString(data, 'seasonCountdownLabel', 0, 120);
     }
 
     function isValidCoupon(data) {
@@ -466,6 +487,16 @@ service cloud.firestore {
         data.fecha is timestamp && data.fecha == request.time;
     }
 
+    function isValidDedicatoria(dedicatoria) {
+      return dedicatoria == null ||
+        (dedicatoria is map &&
+          dedicatoria.keys().hasOnly(['estilo', 'para', 'de', 'mensaje']) &&
+          isValidOptionalString(dedicatoria, 'estilo', 0, 30) &&
+          isValidOptionalString(dedicatoria, 'para', 0, 80) &&
+          isValidOptionalString(dedicatoria, 'de', 0, 80) &&
+          isValidOptionalString(dedicatoria, 'mensaje', 0, 300));
+    }
+
     function isValidCustomerOrder(data) {
       return isStoreOpen() &&
         hasOnlyAllowedFields([
@@ -487,7 +518,8 @@ service cloud.firestore {
           'metodoPago',
           'notaPedido',
           'comprobanteUrl',
-          'politicasAceptadas'
+          'politicasAceptadas',
+          'dedicatoria'
         ]) &&
         hasRequiredFields([
           'clienteNombre',
@@ -529,7 +561,8 @@ service cloud.firestore {
         (!('metodoPago' in data) || data.metodoPago in ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega']) &&
         isValidOptionalString(data, 'notaPedido', 0, 500) &&
         (!('comprobanteUrl' in data) || data.comprobanteUrl == '' || isValidProofUrl(data.comprobanteUrl)) &&
-        (!('politicasAceptadas' in data) || data.politicasAceptadas is bool);
+        (!('politicasAceptadas' in data) || data.politicasAceptadas is bool) &&
+        (!('dedicatoria' in data) || isValidDedicatoria(data.dedicatoria));
     }
 
     function isValidAdminOrder(data) {
@@ -553,7 +586,8 @@ service cloud.firestore {
         isValidOptionalNullableString(data, 'metodoPago', 0, 50) &&
         isValidOptionalNullableString(data, 'notaPedido', 0, 500) &&
         isValidOptionalNullableString(data, 'notas', 0, 500) &&
-        (!('comprobanteUrl' in data) || data.comprobanteUrl == null || data.comprobanteUrl == '' || isValidUrl(data.comprobanteUrl));
+        (!('comprobanteUrl' in data) || data.comprobanteUrl == null || data.comprobanteUrl == '' || isValidUrl(data.comprobanteUrl)) &&
+        (!('dedicatoria' in data) || isValidDedicatoria(data.dedicatoria));
     }
 
     function isValidOwnerOrderCancel() {

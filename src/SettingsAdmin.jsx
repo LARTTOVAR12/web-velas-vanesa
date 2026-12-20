@@ -10,6 +10,7 @@ import {
   RECOMMENDED_EMAILJS_HTML,
   sendTestEmail
 } from './utils/emailService';
+import { uploadImageToCloudinary } from './cloudinary';
 import {
   SEASON_THEMES,
   SEASON_THEMES_LIST,
@@ -32,6 +33,8 @@ const DEFAULT_CONFIG = {
   shippingFreeThreshold: 50000,
   nequiNumber: '',
   daviplataNumber: '',
+  nequiQrUrl: '',
+  daviplataQrUrl: '',
   bankAccountInfo: '',
   specialNoticeEnabled: false,
   specialNoticeText: '',
@@ -56,7 +59,10 @@ const DEFAULT_CONFIG = {
   seasonTheme: 'clasica',
   seasonEffectsEnabled: true,
   seasonStartDate: '',
-  seasonEndDate: ''
+  seasonEndDate: '',
+  seasonCountdownEnabled: false,
+  seasonCountdownDate: '',
+  seasonCountdownLabel: ''
 };
 
 export default function SettingsAdmin({ initialCard = 'general' }) {
@@ -66,6 +72,40 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
+  const [uploadingQr, setUploadingQr] = useState({ nequi: false, daviplata: false });
+
+  const handleUploadQr = async (provider, file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      Swal.fire('Archivo inválido', 'Selecciona una imagen PNG, JPG o WebP de tu código QR.', 'warning');
+      return;
+    }
+    if (file.size >= 5 * 1024 * 1024) {
+      Swal.fire('Imagen muy pesada', 'La imagen del QR debe pesar menos de 5 MB.', 'warning');
+      return;
+    }
+    setUploadingQr((prev) => ({ ...prev, [provider]: true }));
+    try {
+      const url = await uploadImageToCloudinary(file);
+      const fieldName = provider === 'nequi' ? 'nequiQrUrl' : 'daviplataQrUrl';
+      setHasChanges(true);
+      setConfig((prev) => ({ ...prev, [fieldName]: url }));
+      Swal.fire({
+        icon: 'success',
+        title: `QR de ${provider === 'nequi' ? 'Nequi' : 'Daviplata'} cargado`,
+        text: 'Pulsa "Guardar Configuración" para publicarlo en el checkout.',
+        toast: true,
+        position: 'top-end',
+        showConfirmButton: false,
+        timer: 2800
+      });
+    } catch (err) {
+      console.error('Error subiendo QR:', err);
+      Swal.fire('Error', 'No se pudo subir la imagen del QR. Intenta nuevamente.', 'error');
+    } finally {
+      setUploadingQr((prev) => ({ ...prev, [provider]: false }));
+    }
+  };
 
   useEffect(() => {
     if (initialCard) setActiveCard(initialCard);
@@ -214,6 +254,13 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         return;
       }
 
+      const cleanCountdownDate = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(String(config.seasonCountdownDate || '').trim())
+        ? String(config.seasonCountdownDate).trim()
+        : '';
+      const cleanCountdownLabel = String(config.seasonCountdownLabel || '').trim().slice(0, 120);
+      const cleanNequiQr = String(config.nequiQrUrl || '').trim().slice(0, 2048);
+      const cleanDaviplataQr = String(config.daviplataQrUrl || '').trim().slice(0, 2048);
+
       const normalizedConfig = {
         topBannerText: syncedBannerText.trim().slice(0, 300),
         whatsappNumber: String(config.whatsappNumber || '').trim().slice(0, 40),
@@ -224,6 +271,8 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         shippingFreeThreshold: safeShippingFreeThreshold,
         nequiNumber: String(config.nequiNumber || '').trim().slice(0, 40),
         daviplataNumber: String(config.daviplataNumber || '').trim().slice(0, 40),
+        nequiQrUrl: cleanNequiQr,
+        daviplataQrUrl: cleanDaviplataQr,
         bankAccountInfo: String(config.bankAccountInfo || '').trim().slice(0, 300),
         specialNoticeEnabled: Boolean(config.specialNoticeEnabled),
         specialNoticeText: String(config.specialNoticeText || '').trim().slice(0, 400),
@@ -245,7 +294,10 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         seasonTheme: cleanSeasonTheme,
         seasonEffectsEnabled: config.seasonEffectsEnabled !== false,
         seasonStartDate: cleanSeasonStart,
-        seasonEndDate: cleanSeasonEnd
+        seasonEndDate: cleanSeasonEnd,
+        seasonCountdownEnabled: Boolean(config.seasonCountdownEnabled && cleanCountdownDate),
+        seasonCountdownDate: cleanCountdownDate,
+        seasonCountdownLabel: cleanCountdownLabel
       };
       await setDoc(doc(db, "storeConfig", "general"), normalizedConfig);
       setConfig(normalizedConfig);
@@ -649,6 +701,82 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                   onChange={handleChange}
                   placeholder="Ej: 322 857 5725"
                 />
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>QR de Nequi (opcional — se muestra en el checkout)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {config.nequiQrUrl && (
+                    <img
+                      src={config.nequiQrUrl}
+                      alt="QR Nequi"
+                      style={{ width: '72px', height: '72px', objectFit: 'contain', borderRadius: '8px', border: '1px solid #e9d5ff', backgroundColor: '#fff', padding: '3px' }}
+                    />
+                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingQr.nequi}
+                      onChange={(e) => {
+                        handleUploadQr('nequi', e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      style={{ fontSize: '0.8rem' }}
+                    />
+                    {config.nequiQrUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasChanges(true);
+                          setConfig((prev) => ({ ...prev, nequiQrUrl: '' }));
+                        }}
+                        style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#b91c1c', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        Quitar QR Nequi
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label>QR de Daviplata (opcional — se muestra en el checkout)</label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {config.daviplataQrUrl && (
+                    <img
+                      src={config.daviplataQrUrl}
+                      alt="QR Daviplata"
+                      style={{ width: '72px', height: '72px', objectFit: 'contain', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fff', padding: '3px' }}
+                    />
+                  )}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingQr.daviplata}
+                      onChange={(e) => {
+                        handleUploadQr('daviplata', e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                      style={{ fontSize: '0.8rem' }}
+                    />
+                    {config.daviplataQrUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHasChanges(true);
+                          setConfig((prev) => ({ ...prev, daviplataQrUrl: '' }));
+                        }}
+                        style={{ alignSelf: 'flex-start', background: 'none', border: 'none', color: '#b91c1c', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        Quitar QR Daviplata
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1255,6 +1383,53 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                 </div>
               </div>
             )}
+
+            {/* Cuenta regresiva de temporada */}
+            <div style={{
+              backgroundColor: config.seasonCountdownEnabled ? '#fffbeb' : '#f9fafb',
+              border: `1px solid ${config.seasonCountdownEnabled ? '#fcd34d' : '#e5e7eb'}`,
+              borderRadius: '12px',
+              padding: '0.95rem 1.05rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.75rem'
+            }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem', color: '#1f2937' }}>
+                <input
+                  type="checkbox"
+                  name="seasonCountdownEnabled"
+                  checked={Boolean(config.seasonCountdownEnabled)}
+                  onChange={handleChange}
+                  style={{ width: '1.15rem', height: '1.15rem', accentColor: '#b45309', cursor: 'pointer' }}
+                />
+                <span>⏳ Activar cuenta regresiva en el Hero de la tienda</span>
+              </label>
+
+              {config.seasonCountdownEnabled && (
+                <div className="form-row">
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Fecha y hora objetivo</label>
+                    <input
+                      type="datetime-local"
+                      name="seasonCountdownDate"
+                      value={config.seasonCountdownDate || ''}
+                      onChange={handleChange}
+                    />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Mensaje del contador</label>
+                    <input
+                      type="text"
+                      name="seasonCountdownLabel"
+                      maxLength={120}
+                      value={config.seasonCountdownLabel || ''}
+                      onChange={handleChange}
+                      placeholder="Ej: Faltan para el 7 de Diciembre — ¡Pide a tiempo!"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
