@@ -43,9 +43,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '✨ Especial 7 de Diciembre · Packs de velitas artesanales · Envío gratis desde $50.000',
     suggestedNoticeText: '🕯️ Noche de las Velitas: agenda tu pedido con anticipación para asegurar entrega antes del 7 de diciembre.',
     suggestedNoticeType: 'promo',
-    effectLabel: 'Destellos dorados de vela',
+    effectLabel: 'Destellos dorados y velitas',
     effectType: 'float',
-    particles: ['✨', '🕯️', '✦', '⋆'],
+    particles: ['🕯️', '✨', '🏮', '⭐', '✨', '🕯️'],
     garland: {
       label: 'Especial Noche de las Velitas · 7 de Diciembre',
       icons: ['🕯️', '✨', '🏮', '✨', '🕯️']
@@ -107,9 +107,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '🎄 Especial Navidad · Regalos artesanales y kits navideños · Envío gratis desde $50.000',
     suggestedNoticeText: '🎁 Temporada Navideña: tiempos de preparación de 1 a 2 días hábiles. ¡Haz tu pedido con tiempo!',
     suggestedNoticeType: 'promo',
-    effectLabel: 'Nieve suave navideña',
+    effectLabel: 'Nieve, estrellas y regalos navideños',
     effectType: 'fall',
-    particles: ['❄', '✦', '❅', '✧'],
+    particles: ['❄️', '❅', '✨', '⭐', '🎁', '❄️', '🎄'],
     garland: {
       label: 'Colección Navideña · Regalos hechos a mano',
       icons: ['🎄', '✨', '🎁', '⭐', '🎄']
@@ -171,9 +171,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '💐 Especial Día de la Madre · Velas y kits de regalo con tarjeta · Envío gratis desde $50.000',
     suggestedNoticeText: '🌷 Día de la Madre: incluye dedicatoria personalizada gratis en todos los kits de regalo.',
     suggestedNoticeType: 'promo',
-    effectLabel: 'Pétalos suaves cayendo',
+    effectLabel: 'Pétalos y flores cayendo',
     effectType: 'fall',
-    particles: ['🌸', '✿', '❀', '✦'],
+    particles: ['🌸', '🌷', '🌸', '✨', '💐', '✿'],
     garland: {
       label: 'Especial Día de la Madre · Regalos con amor',
       icons: ['💐', '🌸', '🎁', '🌸', '💐']
@@ -235,9 +235,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '💘 Especial Amor y Amistad · Detalles aromáticos para sorprender · Envío gratis desde $50.000',
     suggestedNoticeText: '❤️ Fechas especiales: personaliza el mensaje de tu regalo en las notas del pedido.',
     suggestedNoticeType: 'promo',
-    effectLabel: 'Corazones y brillos suaves',
+    effectLabel: 'Corazones y brillos románticos',
     effectType: 'float',
-    particles: ['♥', '✦', '♡', '✧'],
+    particles: ['❤️', '💘', '✨', '🌹', '♥', '💖'],
     garland: {
       label: 'Especial Amor y Amistad · Detalles inolvidables',
       icons: ['💘', '🌹', '🎁', '🌹', '💘']
@@ -299,9 +299,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '🎃 Edición Otoño & Halloween · Aromas especiados de calabaza y canela · Envío gratis desde $50.000',
     suggestedNoticeText: '🍂 Colección de Otoño disponible por tiempo limitado hasta el 31 de octubre.',
     suggestedNoticeType: 'warning',
-    effectLabel: 'Hojas y brillos ámbar',
+    effectLabel: 'Hojas otoñales y destellos ámbar',
     effectType: 'fall',
-    particles: ['🍂', '✦', '✨', '🍁'],
+    particles: ['🍂', '🍁', '🎃', '✨', '🍂', '🍁'],
     garland: {
       label: 'Edición Otoño & Halloween · Aromas especiados',
       icons: ['🎃', '🍂', '🕯️', '🍁', '🎃']
@@ -363,9 +363,9 @@ export const SEASON_THEMES = {
     suggestedBannerText: '🖤 BLACK FRIDAY · Descuentos especiales en velas y kits seleccionados · Envío gratis desde $50.000',
     suggestedNoticeText: '⚡ Ofertas Black Friday válidas hasta agotar existencias. ¡Aprovecha los descuentos por volumen!',
     suggestedNoticeType: 'warning',
-    effectLabel: 'Destellos dorados sutiles',
+    effectLabel: 'Destellos dorados y rayos',
     effectType: 'float',
-    particles: ['✦', '★', '✧', '⋆'],
+    particles: ['✨', '⚡', '★', '✦', '✨', '💛'],
     garland: {
       label: 'Black Friday · Ofertas exclusivas por tiempo limitado',
       icons: ['🖤', '✨', '⚡', '✨', '🖤']
