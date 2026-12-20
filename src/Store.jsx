@@ -3645,7 +3645,7 @@ function Store() {
         )}
 
         {recentlyViewedProducts.length > 0 && (
-          <section style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
+          <section className="recently-viewed-section" style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
             <h2 style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.25rem', textAlign: 'center' }}>
               Vistos Recientemente
             </h2>
