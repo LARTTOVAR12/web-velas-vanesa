@@ -6,6 +6,7 @@ import { db, auth, googleProvider } from './firebase';
 import { storage } from './firebaseStorage';
 import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget, getResponsiveCloudinaryUrl } from './cloudinary';
 import { downloadSocialProductCard } from './utils/socialCardGenerator';
+import { downloadCatalogPdf } from './utils/pdfGenerators';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
 import Swal from 'sweetalert2';
 import BannersAdmin from './BannersAdmin';
@@ -2467,6 +2468,28 @@ function Admin() {
                   style={quickEditMode ? { backgroundColor: '#fffbeb', borderColor: '#f59e0b', color: '#92400e', fontWeight: 700 } : undefined}
                 >
                   {quickEditMode ? '✕ Salir edición rápida' : '⚡ Edición rápida'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={async () => {
+                    try {
+                      await downloadCatalogPdf({ products, storeConfig });
+                      Swal.fire({
+                        icon: 'success',
+                        title: 'Catálogo PDF descargado',
+                        toast: true,
+                        position: 'top-end',
+                        showConfirmButton: false,
+                        timer: 2600
+                      });
+                    } catch (err) {
+                      console.error('Error generando catálogo PDF:', err);
+                      Swal.fire('Error', 'No se pudo generar el catálogo PDF.', 'error');
+                    }
+                  }}
+                >
+                  📄 Catálogo PDF
                 </button>
                 <button className="btn-primary" onClick={() => handleOpenModal()}>
                   <PlusIcon /> Nuevo Producto

@@ -27,6 +27,8 @@ import SeasonalEffects from './components/SeasonalEffects';
 import SeasonalGiftsSection from './components/SeasonalGiftsSection';
 import GiftCardEditor from './components/GiftCardEditor';
 import CartUpsellBar from './components/CartUpsellBar';
+import WhatsAppWidget from './components/WhatsAppWidget';
+import AbandonedCartBanner from './components/AbandonedCartBanner';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const QuoteModal = lazy(() => import('./components/QuoteModal'));
@@ -2292,7 +2294,7 @@ function Store() {
                     cartTotalUnits={cartTotalUnits}
                     ubicacion={checkoutData.ubicacion}
                     storeConfig={storeConfig}
-                    onQuickAdd={(prod) => handleAddToCart(prod)}
+                    onQuickAdd={(prod) => addToCart(prod)}
                   />
                   {volumeDiscountInfo.enabled && (
                     <div style={{
@@ -2719,6 +2721,7 @@ function Store() {
             onClose={() => setShowOrdersModal(false)}
             loadingOrders={loadingOrders}
             userOrders={userOrders}
+            storeConfig={storeConfig}
             uploadingProofOrderId={uploadingProofOrderId}
             cancellingOrderId={cancellingOrderId}
             onReorder={handleReorder}
@@ -2982,6 +2985,20 @@ function Store() {
                   >
                     {storeConfig.vacationMode ? 'Pausado' : (out ? 'Agotado' : 'Añadir al carrito')}
                   </button>
+                  {!disabledBtn && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        addToCart(liveSelected, { aroma: selectedAroma, tamano: selectedTamano });
+                        closeProductModal();
+                        setShowCart(true);
+                      }}
+                      style={{ padding: '0.75rem 1.2rem', fontSize: '0.92rem', fontWeight: 700, borderColor: 'var(--primary-color)', color: 'var(--primary-color)' }}
+                    >
+                      ⚡ Comprar ahora
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => toggleFavorite(liveSelected)}
@@ -3160,7 +3177,7 @@ function Store() {
             onClose={() => setShowQuizModal(false)}
             products={baseItems}
             onSelectProduct={(prod) => openProductModal(prod)}
-            onQuickAdd={(prod) => handleAddToCart(prod)}
+            onQuickAdd={(prod) => addToCart(prod)}
           />
         </Suspense>
       )}
@@ -3441,10 +3458,16 @@ function Store() {
                       {outOfStock ? (
                         <span className="badge" style={{ backgroundColor: '#dc2626', color: 'white' }}>Agotado</span>
                       ) : lowStock ? (
-                        <span className="badge" style={{ backgroundColor: '#b45309', color: 'white' }}>¡Últimas {item.stock}!</span>
-                      ) : (
-                        <span className="badge">Más vendido</span>
-                      )}
+                        <span className="badge" style={{ backgroundColor: '#b45309', color: 'white' }}>⚡ ¡Últimas {item.stock}!</span>
+                      ) : (() => {
+                        const created = toDateSafe(item.createdAt);
+                        const isNew = created && (Date.now() - created.getTime()) <= 21 * 86400000;
+                        return isNew ? (
+                          <span className="badge" style={{ backgroundColor: '#059669', color: 'white' }}>✨ Nuevo</span>
+                        ) : (
+                          <span className="badge">🔥 Más vendido</span>
+                        );
+                      })()}
                       {getPromoBadgeLabel(item) && (
                         <span className="badge badge-discount">{getPromoBadgeLabel(item)}</span>
                       )}
@@ -3827,35 +3850,19 @@ function Store() {
         </div>
       )}
       
-      {/* Floating WhatsApp Button */}
-      <a 
-        href={`https://wa.me/${whatsappClean}?text=Hola%20Velitas%20Vanesa,%20me%20gustar%C3%ADa%20hacer%20una%20consulta.`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="whatsapp-fab"
-        style={{
-          position: 'fixed',
-          bottom: '16px',
-          right: '16px',
-          backgroundColor: '#25D366',
-          color: 'white',
-          borderRadius: '50%',
-          width: '54px',
-          height: '54px',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          boxShadow: '0 4px 12px rgba(0,0,0,0.28)',
-          zIndex: 35,
-          cursor: 'pointer',
-          textDecoration: 'none'
-        }}
-        aria-label="Chat en WhatsApp"
-      >
-        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor" viewBox="0 0 16 16">
-          <path d="M13.601 2.326A7.854 7.854 0 0 0 7.994 0C3.627 0 .068 3.558.064 7.926c-.003 1.396.366 2.76 1.057 3.965L0 16l4.204-1.102a7.933 7.933 0 0 0 3.79.965h.004c4.368 0 7.926-3.558 7.93-7.93A7.898 7.898 0 0 0 13.6 2.326zM7.994 14.521a6.573 6.573 0 0 1-3.356-.92l-.24-.144-2.494.654.666-2.433-.156-.251a6.56 6.56 0 0 1-1.007-3.505c0-3.626 2.957-6.584 6.591-6.584a6.56 6.56 0 0 1 4.66 1.931 6.557 6.557 0 0 1 1.928 4.66c-.004 3.639-2.961 6.592-6.592 6.592zm3.615-4.934c-.197-.099-1.17-.578-1.353-.646-.182-.065-.315-.099-.445.099-.133.197-.513.646-.627.775-.114.133-.232.148-.43.05-.197-.1-.836-.308-1.592-.985-.59-.525-.985-1.175-1.103-1.372-.114-.198-.011-.304.088-.403.087-.088.197-.232.296-.346.1-.114.133-.198.198-.33.065-.134.034-.248-.015-.347-.05-.099-.445-1.076-.612-1.47-.16-.389-.323-.335-.445-.34-.114-.007-.247-.007-.38-.007a.729.729 0 0 0-.529.247c-.182.198-.691.677-.691 1.654 0 .977.71 1.916.81 2.049.098.133 1.394 2.132 3.383 2.992.47.205.84.326 1.129.418.475.152.904.129 1.246.08.38-.058 1.171-.48 1.338-.943.164-.464.164-.86.114-.943-.049-.084-.182-.133-.38-.232z"/>
-        </svg>
-      </a>
+      <AbandonedCartBanner
+        cartCount={cartTotalUnits}
+        cartSubtotal={cartSubtotal}
+        isCartOpen={showCart}
+        onOpenCart={() => setShowCart(true)}
+      />
+
+      <WhatsAppWidget
+        whatsappNumber={whatsappClean}
+        onOpenQuiz={() => setShowQuizModal(true)}
+        onOpenQuote={() => setShowQuoteModal(true)}
+        onOpenTrack={() => setShowTrackModal(true)}
+      />
     </div>
   );
 }

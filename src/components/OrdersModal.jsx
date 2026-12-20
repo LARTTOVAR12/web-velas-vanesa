@@ -2,18 +2,28 @@ import Swal from 'sweetalert2';
 import AccessibleModal from './AccessibleModal';
 import { CartIcon, CloseIcon } from './StoreIcons';
 import { formatCOP, isSafeHttpUrl, toDateSafe } from '../utils/storeHelpers';
+import { downloadOrderReceiptPdf } from '../utils/pdfGenerators';
 
 export default function OrdersModal({
   isOpen,
   onClose,
   loadingOrders,
   userOrders,
+  storeConfig,
   uploadingProofOrderId,
   cancellingOrderId,
   onReorder,
   onUploadProof,
   onCancelOrder
 }) {
+  const validLoyaltyCount = (Array.isArray(userOrders) ? userOrders : []).filter(
+    (o) => o && o.estado !== 'Cancelado'
+  ).length;
+  const loyaltyGoal = 5;
+  const stampsInCycle = validLoyaltyCount > 0 && validLoyaltyCount % loyaltyGoal === 0
+    ? loyaltyGoal
+    : (validLoyaltyCount % loyaltyGoal);
+  const rewardReady = validLoyaltyCount > 0 && stampsInCycle === loyaltyGoal;
   return (
     <AccessibleModal
       isOpen={isOpen}
@@ -37,6 +47,46 @@ export default function OrdersModal({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* Tarjeta de Fidelidad */}
+            <div className="loyalty-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--primary-color)' }}>
+                    🏆 Club Fidelidad Velitas Vanesa
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--brand-black)', marginTop: '0.15rem' }}>
+                    {rewardReady
+                      ? '🎉 ¡Completaste 5 pedidos! Reclama tu detalle especial por WhatsApp.'
+                      : `Llevas ${stampsInCycle} de ${loyaltyGoal} pedidos para tu premio especial`}
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  padding: '0.22rem 0.6rem',
+                  borderRadius: '999px',
+                  backgroundColor: rewardReady ? '#dcfce7' : '#fff7ed',
+                  color: rewardReady ? '#166534' : '#9a3412'
+                }}>
+                  {stampsInCycle}/{loyaltyGoal} sellos
+                </span>
+              </div>
+              <div className="loyalty-stamps-row" aria-label={`${stampsInCycle} de ${loyaltyGoal} sellos acumulados`}>
+                {Array.from({ length: loyaltyGoal }).map((_, idx) => {
+                  const filled = idx < stampsInCycle;
+                  return (
+                    <span
+                      key={idx}
+                      className={`loyalty-stamp ${filled ? 'filled' : ''}`}
+                      title={filled ? `Pedido #${idx + 1} completado` : `Sello ${idx + 1} pendiente`}
+                    >
+                      {filled ? '🕯️' : idx + 1}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
             {userOrders.map((order) => (
               <div key={order.id} style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
@@ -89,6 +139,11 @@ export default function OrdersModal({
                     </li>
                   ))}
                 </ul>
+                {order.dedicatoria && (order.dedicatoria.para || order.dedicatoria.mensaje || order.dedicatoria.de) && (
+                  <p style={{ margin: '0.5rem 0', padding: '0.55rem 0.75rem', backgroundColor: '#fdf2f8', border: '1px dashed #f9a8d4', borderRadius: '8px', fontSize: '0.83rem', color: '#831843' }}>
+                    <strong>💌 Dedicatoria ({order.dedicatoria.para || 'Especial'}):</strong> “{order.dedicatoria.mensaje || ''}” {order.dedicatoria.de ? `— ${order.dedicatoria.de}` : ''}
+                  </p>
+                )}
                 {order.notaPedido && (
                   <p style={{ margin: '0.5rem 0', padding: '0.5rem 0.75rem', backgroundColor: '#fff7ed', borderRadius: '8px', fontSize: '0.84rem', color: '#9a3412' }}>
                     <strong>🎁 Nota:</strong> {order.notaPedido}
@@ -106,6 +161,13 @@ export default function OrdersModal({
                     Total: ${formatCOP(order.total)}
                   </div>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      onClick={() => downloadOrderReceiptPdf(order, storeConfig)}
+                      style={{ padding: '0.4rem 0.8rem', backgroundColor: '#f3f4f6', color: '#1f2937', border: '1px solid #d1d5db', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}
+                    >
+                      🧾 Recibo PDF
+                    </button>
                     <button
                       type="button"
                       onClick={() => onReorder(order)}
