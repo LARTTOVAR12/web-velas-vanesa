@@ -41,7 +41,9 @@ export default function GiftKitModal({
 
   useEffect(() => {
     if (isOpen) {
-      setKitSize(initialSize || 3);
+      const nextSize = initialSize || 3;
+      setKitSize(nextSize);
+      setSelectedSlots((prev) => prev.slice(0, nextSize));
     }
   }, [isOpen, initialSize]);
 
@@ -172,8 +174,8 @@ export default function GiftKitModal({
     <AccessibleModal
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabelledBy="gift-kit-modal-title"
-      overlayStyle={{ zIndex: 1050, padding: '0.75rem' }}
+      labelledBy="gift-kit-modal-title"
+      zIndex={1050}
       contentClassName="kit-modal-content"
     >
       {/* Header */}

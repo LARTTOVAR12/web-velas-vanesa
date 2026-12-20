@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { collection, onSnapshot, addDoc, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { formatCOP, toIsoDateString } from './utils/storeHelpers';
 import Swal from 'sweetalert2';
 
 const TrashIcon = () => (
@@ -329,7 +330,8 @@ export default function CouponsAdmin() {
                 <tbody>
                   {coupons.map(coupon => {
                     const today = getTodayISO();
-                    const isExpired = Boolean(coupon.expiresAt && coupon.expiresAt < today);
+                    const expiresIso = toIsoDateString(coupon.expiresAt);
+                    const isExpired = Boolean(expiresIso && expiresIso < today);
                     const usedCount = Number(coupon.usedCount || 0);
                     const isExhausted = Boolean(coupon.maxUses && usedCount >= coupon.maxUses);
                     return (
@@ -340,18 +342,18 @@ export default function CouponsAdmin() {
                         </span>
                       </td>
                       <td style={{ fontWeight: 'bold', color: 'var(--primary-color)' }}>
-                        {coupon.type === 'percentage' ? `${coupon.value}% OFF` : `$${parseFloat(coupon.value).toLocaleString('es-CO')} OFF`}
+                        {coupon.type === 'percentage' ? `${Number(coupon.value) || 0}% OFF` : `$${formatCOP(coupon.value)} OFF`}
                       </td>
                       <td style={{ fontSize: '0.82rem', color: '#4b5563' }}>
                         {coupon.minPurchase ? (
-                          <div>Mín: ${Number(coupon.minPurchase).toLocaleString('es-CO')}</div>
+                          <div>Mín: ${formatCOP(coupon.minPurchase)}</div>
                         ) : null}
-                        {coupon.expiresAt ? (
+                        {expiresIso ? (
                           <div style={{ color: isExpired ? '#dc2626' : '#4b5563', fontWeight: isExpired ? 'bold' : 'normal' }}>
-                            {isExpired ? `Expiró ${coupon.expiresAt}` : `Hasta ${coupon.expiresAt}`}
+                            {isExpired ? `Expiró ${expiresIso}` : `Hasta ${expiresIso}`}
                           </div>
                         ) : null}
-                        {!coupon.minPurchase && !coupon.expiresAt && <span style={{ color: '#9ca3af' }}>Sin restricciones</span>}
+                        {!coupon.minPurchase && !expiresIso && <span style={{ color: '#6b7280' }}>Sin restricciones</span>}
                       </td>
                       <td style={{ fontSize: '0.85rem', fontWeight: 600, color: isExhausted ? '#dc2626' : '#374151' }}>
                         {coupon.maxUses ? `${usedCount} / ${coupon.maxUses}` : `${usedCount} / ∞`}

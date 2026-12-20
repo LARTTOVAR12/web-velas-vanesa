@@ -64,9 +64,10 @@ export default function HeroCarousel({ heroImages, bannersLoaded, onExploreClick
               <button
                 key={index}
                 type="button"
+                role="tab"
                 className={`indicator-btn ${currentHeroImage === index ? 'active' : ''}`}
                 aria-label={`Ver imagen destacada ${index + 1} de ${heroImages.length}`}
-                aria-pressed={currentHeroImage === index}
+                aria-selected={currentHeroImage === index}
                 onClick={() => setCurrentHeroImage(index)}
               >
                 <span className={`indicator ${currentHeroImage === index ? 'active' : ''}`} />

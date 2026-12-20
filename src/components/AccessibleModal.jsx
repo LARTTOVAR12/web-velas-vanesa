@@ -1,12 +1,18 @@
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const openModalStack = [];
+
 /**
  * Reusable accessible dialog/drawer wrapper:
  * - role="dialog" & aria-modal="true" & aria-labelledby
- * - Escape key dismissal
+ * - Escape key dismissal (only topmost stacked modal closes)
+ * - Keyboard focus trap (Tab / Shift+Tab cycle inside dialog)
  * - Backdrop click dismissal
- * - Body scroll lock while open
+ * - Body scroll lock while any modal is open
  * - Moves focus into the dialog and restores focus on close
  */
 export default function AccessibleModal({
@@ -23,6 +29,7 @@ export default function AccessibleModal({
   const contentRef = useRef(null);
   const previousFocusRef = useRef(null);
   const onCloseRef = useRef(onClose);
+  const modalTokenRef = useRef(Symbol('modal'));
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -31,15 +38,16 @@ export default function AccessibleModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    const token = modalTokenRef.current;
+    openModalStack.push(token);
+
     previousFocusRef.current = document.activeElement;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const focusTimer = requestAnimationFrame(() => {
       if (contentRef.current && !contentRef.current.contains(document.activeElement)) {
-        const focusable = contentRef.current.querySelector(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-        );
+        const focusable = contentRef.current.querySelector(FOCUSABLE_SELECTOR);
         if (focusable && typeof focusable.focus === 'function') {
           focusable.focus({ preventScroll: true });
         } else {
@@ -49,9 +57,35 @@ export default function AccessibleModal({
     });
 
     const handleKeyDown = (e) => {
+      const isTopmost = openModalStack[openModalStack.length - 1] === token;
+      if (!isTopmost) return;
+
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
         onCloseRef.current?.();
+        return;
+      }
+
+      if (e.key === 'Tab' && contentRef.current) {
+        const focusables = Array.from(contentRef.current.querySelectorAll(FOCUSABLE_SELECTOR))
+          .filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          contentRef.current.focus({ preventScroll: true });
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !contentRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus({ preventScroll: true });
+          }
+        } else if (document.activeElement === last || !contentRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
       }
     };
 
@@ -59,7 +93,11 @@ export default function AccessibleModal({
     return () => {
       cancelAnimationFrame(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      const idx = openModalStack.lastIndexOf(token);
+      if (idx !== -1) openModalStack.splice(idx, 1);
+      if (openModalStack.length === 0) {
+        document.body.style.overflow = prevOverflow;
+      }
       if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
         previousFocusRef.current.focus({ preventScroll: true });
       }

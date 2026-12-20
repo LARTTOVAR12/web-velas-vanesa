@@ -3,7 +3,14 @@ const CLOUDINARY_CLOUD_NAME =
 const CLOUDINARY_UPLOAD_PRESET =
   import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || 'tienda_velas';
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+]);
 
 export const optimizeCloudinaryUrl = (url) => {
   if (!url || typeof url !== 'string') return url;
@@ -42,11 +49,11 @@ export async function uploadImageToCloudinary(file, folder = 'general') {
   if (!file) {
     throw new Error('No se seleccionó ningún archivo.');
   }
-  if (!file.type || !file.type.startsWith('image/')) {
-    throw new Error('Solo se permiten archivos de imagen.');
+  if (!file.type || !ALLOWED_IMAGE_MIME_TYPES.has(file.type.toLowerCase())) {
+    throw new Error('Formato no permitido. Usa JPG, PNG, WebP, AVIF o GIF.');
   }
-  if (file.size >= MAX_IMAGE_BYTES) {
-    throw new Error('La imagen debe pesar menos de 10 MB.');
+  if (file.size <= 0 || file.size >= MAX_IMAGE_BYTES) {
+    throw new Error('La imagen debe pesar menos de 5 MB.');
   }
 
   const formData = new FormData();

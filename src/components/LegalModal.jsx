@@ -14,7 +14,13 @@ export default function LegalModal({ isOpen, activeSection = 'privacidad', onCha
   const freeThreshold = Number(storeSettings?.shippingFreeThreshold ?? 50000);
 
   return (
-    <AccessibleModal isOpen={isOpen} onClose={onClose} ariaLabel="Políticas legales de Velitas Vanesa" maxWidth="640px">
+    <AccessibleModal
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Políticas legales de Velitas Vanesa"
+      zIndex={120}
+      contentStyle={{ maxWidth: '640px' }}
+    >
       <div className="modal-header" style={{ padding: '1.15rem 1.25rem' }}>
         <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Información Legal y Políticas</h2>
         <button

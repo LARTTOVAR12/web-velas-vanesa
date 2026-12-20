@@ -1,4 +1,5 @@
 import AccessibleModal from './AccessibleModal';
+import { getResponsiveCloudinaryUrl } from '../cloudinary';
 import { CloseIcon, HeartIcon } from './StoreIcons';
 import { formatCOP, hasProductVariants, isOutOfStock } from '../utils/storeHelpers';
 
@@ -68,7 +69,7 @@ export default function FavoritesDrawer({
                     style={{ border: 'none', padding: 0, background: 'none', cursor: 'pointer', flexShrink: 0, borderRadius: '12px' }}
                   >
                     <img
-                      src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
+                      src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
                       alt={item.nombre}
                       width={64}
                       height={64}

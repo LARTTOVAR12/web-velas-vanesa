@@ -46,9 +46,13 @@ export default function OrdersModal({
                       type="button"
                       aria-label={`Copiar código de seguimiento completo del pedido ${order.id.slice(0, 8)}`}
                       onClick={() => {
-                        navigator.clipboard?.writeText(order.id).then(() => {
-                          Swal.fire({ icon: 'success', title: 'Código copiado', text: order.id, toast: true, position: 'top-end', showConfirmButton: false, timer: 2000 });
-                        }).catch(() => window.prompt('Código completo de seguimiento:', order.id));
+                        if (navigator.clipboard?.writeText) {
+                          navigator.clipboard.writeText(order.id).then(() => {
+                            Swal.fire({ icon: 'success', title: 'Código copiado', text: order.id, toast: true, position: 'top-end', showConfirmButton: false, timer: 2000 });
+                          }).catch(() => window.prompt('Código completo de seguimiento:', order.id));
+                        } else {
+                          window.prompt('Código completo de seguimiento:', order.id);
+                        }
                       }}
                       style={{ background: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '6px', padding: '0.2rem 0.5rem', fontSize: '0.75rem', color: '#374151', cursor: 'pointer' }}
                     >

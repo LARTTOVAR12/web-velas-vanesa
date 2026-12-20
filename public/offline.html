@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f97316" />
+    <meta name="theme-color" content="#9a6234" />
     <title>Sin conexión — Velitas Vanesa</title>
     <style>
       * { box-sizing: border-box; }
@@ -22,11 +22,11 @@
         max-width: 400px;
         width: 100%;
         background: #ffffff;
-        border: 1px solid #fed7aa;
+        border: 1px solid #ead8c8;
         border-radius: 24px;
         padding: 32px 24px;
         text-align: center;
-        box-shadow: 0 20px 45px rgba(249, 115, 22, 0.12);
+        box-shadow: 0 20px 45px rgba(154, 98, 52, 0.12);
       }
       .logo {
         width: 84px;
@@ -34,7 +34,7 @@
         border-radius: 50%;
         object-fit: cover;
         margin: 0 auto 16px;
-        border: 3px solid #fed7aa;
+        border: 3px solid #ead8c8;
       }
       h1 {
         margin: 0 0 8px;
@@ -47,18 +47,20 @@
         line-height: 1.5;
         color: #57534e;
       }
-      button {
+      .retry-btn {
+        display: inline-block;
+        text-decoration: none;
         border: none;
-        background: #f97316;
+        background: #9a6234;
         color: #ffffff;
         font-weight: 700;
         font-size: 14px;
         padding: 12px 24px;
         border-radius: 999px;
         cursor: pointer;
-        box-shadow: 0 8px 20px rgba(249, 115, 22, 0.25);
+        box-shadow: 0 8px 20px rgba(154, 98, 52, 0.25);
       }
-      button:hover { background: #ea580c; }
+      .retry-btn:hover { background: #7c4a21; }
     </style>
   </head>
   <body>
@@ -68,7 +70,7 @@
       <p>
         Revisa tu conexión a internet para ver el catálogo actualizado y realizar pedidos en Velitas Vanesa.
       </p>
-      <button type="button" onclick="window.location.reload()">Reintentar conexión</button>
+      <a class="retry-btn" href="/">Reintentar conexión</a>
     </main>
   </body>
 </html>

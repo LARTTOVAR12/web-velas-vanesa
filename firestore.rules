@@ -12,8 +12,8 @@ rules_version = '2';
 //   - promocion: string | null (optional, 0..100 chars)
 //   - discount: string | null (optional, legacy/ERP alias, 0..100 chars)
 //   - categoria: string | null (optional, 0..100 chars)
-//   - image: string | null (optional, 0..2048 chars)
-//   - imageUrl: string | null (optional, legacy/ERP alias, 0..2048 chars)
+//   - image: '' | null | valid https URL (optional, <= 2048 chars)
+//   - imageUrl: '' | null | valid https URL (optional, legacy/ERP alias, <= 2048 chars)
 //   - storagePath: string | null (optional, Firebase Storage object path, 0..500 chars)
 //   - imagenes: list of strings (optional, gallery image URLs, 0..6 items)
 //   - storagePaths: list of strings (optional, Firebase Storage paths, 0..6 items)
@@ -139,10 +139,10 @@ rules_version = '2';
 //   - activo: bool (required, must be true on create; only mutable field on admin update)
 //   - origen: string (optional, 0..50 chars)
 //
-// Collection: mail/{mailId} (Firebase Trigger Email Extension)
-//   - to: string (required, valid email; non-admins locked to admin email or own verified email)
-//   - from: string (required for non-admins == 'velitasvans@gmail.com'; optional for admins)
-//   - message: map (required; non-admins strictly ['subject', 'html'] with bounded sizes)
+// Collection: mail/{mailId} (Firebase Trigger Email Extension - admin-only read/create)
+//   - to: string (required, valid email)
+//   - from: string (optional, valid email)
+//   - message: map (required, strictly ['subject', 'html', 'text'] with bounded sizes)
 //
 // Collection: usuarios/{userId}
 //   - favoritos: list of strings (optional, product IDs, 0..100 items)
@@ -184,12 +184,11 @@ service cloud.firestore {
         request.resource.data.userId == resource.data.userId;
     }
 
-    // Admin check aligned with storage.rules:
-    // Both velitasvans@gmail.com and erp-sync@velasvanesa.com MUST have email_verified == true.
+    // Admin check: ONLY velitasvans@gmail.com with email_verified == true is permitted.
     function isAdmin() {
       return isAuthenticated() &&
         request.auth.token.get('email_verified', false) == true &&
-        request.auth.token.get('email', '') in ['velitasvans@gmail.com', 'erp-sync@velasvanesa.com'];
+        request.auth.token.get('email', '') == 'velitasvans@gmail.com';
     }
 
     function hasRequiredFields(fields) {
@@ -272,8 +271,8 @@ service cloud.firestore {
         isValidOptionalNullableString(data, 'promocion', 0, 100) &&
         isValidOptionalNullableString(data, 'discount', 0, 100) &&
         isValidOptionalNullableString(data, 'categoria', 0, 100) &&
-        isValidOptionalNullableString(data, 'image', 0, 2048) &&
-        isValidOptionalNullableString(data, 'imageUrl', 0, 2048) &&
+        (!('image' in data) || data.image == null || data.image == '' || isValidUrl(data.image)) &&
+        (!('imageUrl' in data) || data.imageUrl == null || data.imageUrl == '' || isValidUrl(data.imageUrl)) &&
         isValidOptionalNullableString(data, 'storagePath', 0, 500) &&
         (!('imagenes' in data) || (data.imagenes is list && data.imagenes.size() <= 6 &&
           (data.imagenes.size() == 0 || (data.imagenes[0] is string && data.imagenes[0].size() <= 2048)))) &&
@@ -629,22 +628,6 @@ service cloud.firestore {
         isValidOptionalString(data, 'origen', 0, 50);
     }
 
-    function isValidPublicMail(data) {
-      return hasOnlyAllowedFields(['to', 'from', 'message']) &&
-        hasRequiredFields(['to', 'from', 'message']) &&
-        data.from == 'velitasvans@gmail.com' &&
-        data.to is string &&
-        (
-          data.to == 'velitasvans@gmail.com' ||
-          (isAuthenticated() && request.auth.token.get('email_verified', false) == true && data.to == request.auth.token.get('email', ''))
-        ) &&
-        data.message is map &&
-        data.message.keys().hasOnly(['subject', 'html']) &&
-        data.message.keys().hasAll(['subject', 'html']) &&
-        data.message.subject is string && data.message.subject.size() >= 1 && data.message.subject.size() <= 200 &&
-        data.message.html is string && data.message.html.size() >= 1 && data.message.html.size() <= 15000;
-    }
-
     function isValidAdminMail(data) {
       return hasOnlyAllowedFields(['to', 'from', 'message']) &&
         hasRequiredFields(['to', 'message']) &&
@@ -743,7 +726,10 @@ service cloud.firestore {
       allow list: if isAdmin() || isDocOwner();
       allow create: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
         isValidCustomerOrder(request.resource.data);
-      allow update: if (isAdmin() && isValidAdminOrder(request.resource.data)) ||
+      allow update: if (isAdmin() &&
+          isValidAdminOrder(request.resource.data) &&
+          (!('userId' in resource.data) ||
+            request.resource.data.get('userId', null) == resource.data.userId)) ||
         isValidOwnerOrderCancel() ||
         isValidOwnerPaymentProofUpdate();
       allow delete: if isAdmin();
@@ -793,13 +779,10 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Firebase Trigger Email queue (locked down to prevent open-relay spam abuse)
-    // Non-admins can only enqueue checkout alerts to velitasvans@gmail.com or order
-    // confirmations to their own verified email, with no cc/bcc/attachments fields.
+    // Firebase Trigger Email queue (admin-only to eliminate unauthenticated mailbombing)
     match /mail/{mailId} {
       allow read: if isAdmin();
-      allow create: if (isAdmin() && isValidAdminMail(request.resource.data)) ||
-        isValidPublicMail(request.resource.data);
+      allow create: if isAdmin() && isValidAdminMail(request.resource.data);
       allow update, delete: if false;
     }
 

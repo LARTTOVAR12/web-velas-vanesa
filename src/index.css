@@ -2012,9 +2012,9 @@ a {
   }
 
   .icon-btn {
-    padding: 0.25rem;
-    min-width: 32px;
-    min-height: 32px;
+    padding: 0.35rem;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .icon-btn svg {

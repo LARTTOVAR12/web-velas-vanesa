@@ -4,7 +4,7 @@ import { ref, deleteObject } from 'firebase/storage';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { storage } from './firebaseStorage';
-import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget } from './cloudinary';
+import { uploadImageToCloudinary, isLegacyFirebaseStorageTarget, getResponsiveCloudinaryUrl } from './cloudinary';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, BarChart, Bar, Cell, PieChart, Pie, Legend } from 'recharts';
 import Swal from 'sweetalert2';
 import BannersAdmin from './BannersAdmin';
@@ -136,7 +136,7 @@ const stripVariantSuffix = (name) =>
   String(name || '').replace(/\s*\((Aroma|Tamaño):[^)]*\)\s*$/i, '').trim();
 
 const isVerifiedAdminUser = (u) =>
-  Boolean(u && u.emailVerified && (u.email === 'velitasvans@gmail.com' || u.email === 'erp-sync@velasvanesa.com'));
+  Boolean(u && u.emailVerified && u.email === 'velitasvans@gmail.com');
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -622,6 +622,7 @@ function Admin() {
       });
       if (res.isConfirmed) {
         setSelectedOrder(null);
+        setIsOrderModalOpen(false);
         setSettingsInitialCard('emails');
         setActiveTab('settings');
       }
@@ -748,6 +749,57 @@ function Admin() {
     });
   }, [quickEdits, productos]);
 
+  const handleManualRestockCancelledOrder = async (order) => {
+    if (!order?.id || order.stockRestored) return;
+    try {
+      let restoredCount = 0;
+      await runTransaction(db, async (tx) => {
+        const orderRef = doc(db, "pedidos", order.id);
+        const orderSnap = await tx.get(orderRef);
+        if (!orderSnap.exists()) return;
+        const liveOrder = orderSnap.data();
+        if (liveOrder.stockRestored) return;
+
+        const qtyByProd = new Map();
+        for (const item of (Array.isArray(liveOrder.items) ? liveOrder.items : [])) {
+          if (!item || typeof item !== 'object' || !item.id) continue;
+          const qty = Math.floor(Number(item.quantity || item.cantidad || 0));
+          if (qty <= 0) continue;
+          const pid = String(item.id);
+          qtyByProd.set(pid, (qtyByProd.get(pid) || 0) + qty);
+        }
+
+        const updates = [];
+        for (const [pid, totalQty] of qtyByProd.entries()) {
+          const prodRef = doc(db, "productos", pid);
+          const prodSnap = await tx.get(prodRef);
+          if (!prodSnap.exists()) continue;
+          const prodData = prodSnap.data();
+          if (prodData.tipoEntrega !== 'bajo_pedido' && typeof prodData.stock === 'number') {
+            const nextStock = Math.min(100000, Math.max(0, Math.floor(prodData.stock + totalQty)));
+            updates.push({ ref: prodRef, stock: nextStock });
+          }
+        }
+        for (const u of updates) {
+          tx.update(u.ref, { stock: u.stock });
+        }
+        tx.update(orderRef, { stockRestored: true });
+        restoredCount = updates.length;
+      });
+      setSelectedOrder((prev) => (prev && prev.id === order.id ? { ...prev, stockRestored: true } : prev));
+      Swal.fire({
+        icon: 'success',
+        title: 'Stock restaurado',
+        text: restoredCount > 0 ? `Se devolvió el stock de ${restoredCount} producto(s) al catálogo.` : 'Pedido marcado como restaurado.',
+        timer: 2600,
+        showConfirmButton: false
+      });
+    } catch (err) {
+      console.error('Error restaurando stock en Admin:', err);
+      Swal.fire('Error', 'No se pudo devolver el stock a la tienda.', 'error');
+    }
+  };
+
   const handleSaveQuickEdits = async () => {
     if (!isAdminUser || quickEditModifiedIds.length === 0) return;
 
@@ -765,6 +817,7 @@ function Admin() {
       const updateFields = {
         precio: Math.round(parsedPrice),
         promocion: String(draft.promocion || '').trim().slice(0, 100),
+        discount: deleteField(),
         publicado: Boolean(draft.publicado)
       };
 
@@ -2502,7 +2555,7 @@ function Admin() {
                       <tr key={prod.id} style={isRowModified ? { backgroundColor: '#fef9c3' } : (isDraftState ? { backgroundColor: '#fffbeb' } : undefined)}>
                         <td>
                           {prod.image || prod.imageUrl ? (
-                            <img src={prod.image || prod.imageUrl} alt={prod.nombre} className="table-img" />
+                            <img src={getResponsiveCloudinaryUrl(prod.image || prod.imageUrl, 160)} alt={prod.nombre} loading="lazy" decoding="async" className="table-img" />
                           ) : (
                             <div className="table-img-placeholder">Sin imagen</div>
                           )}
@@ -3206,6 +3259,15 @@ function Admin() {
                     <span className={`status-badge status-${(selectedOrder.estado || 'Pendiente').toLowerCase()}`} style={{ padding: '0.25rem 0.5rem', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold' }}>
                       {selectedOrder.estado || 'Pendiente'}
                     </span>
+                    {selectedOrder.estado === 'Cancelado' && !selectedOrder.stockRestored && selectedOrder.origen !== 'crm' && selectedOrder.origen !== 'cotizacion' && (
+                      <button
+                        type="button"
+                        onClick={() => handleManualRestockCancelledOrder(selectedOrder)}
+                        style={{ padding: '0.28rem 0.65rem', borderRadius: '6px', border: '1px solid #f59e0b', background: '#fffbeb', color: '#92400e', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        ↩ Devolver stock a tienda
+                      </button>
+                    )}
                   </p>
                   {selectedOrder.metodoPago && (
                     <p style={{ margin: '0.25rem 0' }}><strong>Método de pago:</strong> {selectedOrder.metodoPago}</p>

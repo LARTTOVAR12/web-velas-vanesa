@@ -155,15 +155,15 @@ export default function SubscribersAdmin() {
 
       {/* KPI cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.85rem', marginBottom: '1.25rem' }}>
-        <div className="metric-card" style={{ padding: '1rem 1.15rem' }}>
+        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Total registrados</span>
           <strong style={{ fontSize: '1.5rem', color: '#1f2937' }}>{stats.total}</strong>
         </div>
-        <div className="metric-card" style={{ padding: '1rem 1.15rem' }}>
+        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Activos por Correo</span>
           <strong style={{ fontSize: '1.5rem', color: '#1d4ed8' }}>{stats.emails}</strong>
         </div>
-        <div className="metric-card" style={{ padding: '1rem 1.15rem' }}>
+        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Activos por WhatsApp</span>
           <strong style={{ fontSize: '1.5rem', color: '#15803d' }}>{stats.whatsapps}</strong>
         </div>
@@ -212,8 +212,8 @@ export default function SubscribersAdmin() {
             : 'No hay resultados con esos filtros.'}
         </div>
       ) : (
-        <div style={{ background: '#fff', borderRadius: '12px', border: '1px solid #f3f4f6', overflowX: 'auto' }}>
-          <table className="products-table" style={{ width: '100%', minWidth: '580px' }}>
+        <div className="table-card" style={{ overflowX: 'auto' }}>
+          <table className="admin-table" style={{ width: '100%', minWidth: '580px' }}>
             <thead>
               <tr>
                 <th>Nombre</th>

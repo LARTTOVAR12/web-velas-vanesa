@@ -35,6 +35,20 @@ export const toDateSafe = (val) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
+export const toIsoDateString = (value) => {
+  if (!value) return '';
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+    const d = new Date(trimmed);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  const d = toDateSafe(value);
+  if (!d) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const normalizeWhatsAppNumber = (raw) => {
   const digits = String(raw || '+573228575725').replace(/\D/g, '');
   if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
@@ -45,7 +59,7 @@ export const stripVariantSuffix = (name) =>
   String(name || '').replace(/\s*\((Aroma|Tamaño):[^)]*\)\s*$/i, '').trim();
 
 export const isVerifiedAdminUser = (u) =>
-  Boolean(u && u.emailVerified && (u.email === 'velitasvans@gmail.com' || u.email === 'erp-sync@velasvanesa.com'));
+  Boolean(u && u.emailVerified && u.email === 'velitasvans@gmail.com');
 
 export const isTrackedStock = (item) =>
   Boolean(item && item.tipoEntrega !== 'bajo_pedido' && typeof item.stock === 'number');
@@ -189,7 +203,7 @@ export const updateDocumentSeo = (product) => {
     ? `${product.descripcion.slice(0, 155)} — $${formatCOP(product.precio)} COP.`
     : DEFAULT_SEO.description;
   const image = product ? (product.image || product.imageUrl || DEFAULT_SEO.image) : DEFAULT_SEO.image;
-  const url = product?.id ? `${window.location.origin}/producto/${product.id}` : DEFAULT_SEO.url;
+  const url = product?.id ? `https://velas-vanesa-lt.web.app/producto/${product.id}` : DEFAULT_SEO.url;
 
   document.title = title;
   const setMeta = (selector, attr, val) => {

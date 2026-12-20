@@ -2,6 +2,25 @@ import AccessibleModal from './AccessibleModal';
 import { CloseIcon } from './StoreIcons';
 import { formatCOP, isSafeHttpUrl, toDateSafe } from '../utils/storeHelpers';
 
+const maskName = (name) => {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Cliente';
+  return parts.map((p) => (p.length <= 2 ? `${p[0]}*` : `${p[0]}${'*'.repeat(Math.min(4, p.length - 1))}`)).join(' ');
+};
+
+const maskPhone = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 4) return '***';
+  return `***${digits.slice(-4)}`;
+};
+
+const maskAddress = (address) => {
+  const str = String(address || '').trim();
+  if (!str) return '';
+  if (str.length <= 12) return `${str.slice(0, 4)}***`;
+  return `${str.slice(0, 10)}***`;
+};
+
 export default function TrackOrderModal({
   isOpen,
   onClose,
@@ -54,14 +73,14 @@ export default function TrackOrderModal({
               </span>
             </div>
             <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              <strong>A nombre de:</strong> {trackedOrder.clienteNombre}
+              <strong>A nombre de:</strong> {maskName(trackedOrder.clienteNombre)}
             </p>
             <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
               <strong>Fecha:</strong> {toDateSafe(trackedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}
             </p>
             {trackedOrder.clienteDireccion && (
               <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                <strong>Entregar en:</strong> {trackedOrder.clienteDireccion} {trackedOrder.clienteTelefono ? `(Tel: ${trackedOrder.clienteTelefono})` : ''}
+                <strong>Destino:</strong> {maskAddress(trackedOrder.clienteDireccion)} {trackedOrder.clienteTelefono ? `(Tel: ${maskPhone(trackedOrder.clienteTelefono)})` : ''}
               </p>
             )}
             {(trackedOrder.transportadora || trackedOrder.guiaEnvio || trackedOrder.guia || isSafeHttpUrl(trackedOrder.linkRastreo)) && (

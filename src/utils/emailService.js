@@ -112,9 +112,12 @@ const formatOrderItemsText = (items = []) => {
   return items.slice(0, 20).map((item) => {
     const qty = Number(item.quantity) || 1;
     const price = Number(item.precio) || 0;
-    const variantParts = [item.tamanoSeleccionado, item.aromaSeleccionado].filter(Boolean);
+    const baseName = String(item.nombre || 'Vela');
+    const variantParts = [];
+    if (item.tamano && !baseName.includes(item.tamano)) variantParts.push(item.tamano);
+    if (item.aroma && !baseName.includes(item.aroma)) variantParts.push(item.aroma);
     const variantSuffix = variantParts.length > 0 ? ` (${variantParts.join(' · ')})` : '';
-    return `• ${qty}x ${item.nombre || 'Vela'}${variantSuffix} — $${formatCOP(price * qty)}`;
+    return `• ${qty}x ${baseName}${variantSuffix} — $${formatCOP(price * qty)}`;
   }).join('\n') + (items.length > 20 ? `\n+ ${items.length - 20} productos adicionales` : '');
 };
 
@@ -128,14 +131,15 @@ const formatOrderTotalsText = (orderData = {}) => {
     const isNacional = orderData.ubicacion === 'nacional';
     lines.push(`Envío: ${isNacional ? 'Contra entrega (transportadora)' : (env === 0 ? 'Gratis' : `$${formatCOP(env)}`)}`);
   }
-  const descVol = Number(orderData.descuentoVolumen) || 0;
+  const descTotal = Math.max(0, Number(orderData.descuento) || 0);
+  const descVol = Math.max(0, Number(orderData.descuentoVolumen) || 0);
+  const descCoupon = Math.max(0, descTotal - descVol);
   if (descVol > 0) {
     lines.push(`Descuento por volumen: -$${formatCOP(descVol)}`);
   }
-  const desc = Number(orderData.descuento) || 0;
-  if (desc > 0) {
-    const couponSuffix = orderData.cupon ? ` (${orderData.cupon})` : '';
-    lines.push(`Descuento cupón${couponSuffix}: -$${formatCOP(desc)}`);
+  if (descCoupon > 0) {
+    const label = orderData.cupon ? `Descuento cupón (${orderData.cupon})` : 'Descuento';
+    lines.push(`${label}: -$${formatCOP(descCoupon)}`);
   }
   lines.push(`TOTAL: $${formatCOP(orderData.total || 0)}`);
   return lines.join('\n');

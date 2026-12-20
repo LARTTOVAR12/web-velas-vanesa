@@ -228,9 +228,11 @@ export default function BannersAdmin() {
                   Vista previa
                 </div>
                 <img
+                  key={previewUrl || newUrl.trim()}
                   src={previewUrl || newUrl.trim()}
                   alt="Vista previa del banner"
                   style={{ width: '100%', height: '120px', objectFit: 'cover', display: 'block' }}
+                  onLoad={(e) => { e.currentTarget.style.display = 'block'; }}
                   onError={(e) => { e.currentTarget.style.display = 'none'; }}
                 />
               </div>

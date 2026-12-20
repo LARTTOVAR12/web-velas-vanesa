@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, getDocs, addDoc, query, where, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { collection, getDocs, addDoc, query, where, orderBy, limit, updateDoc, doc, getDoc, setDoc, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { signInWithPopup, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth, googleProvider } from './firebase';
 import { uploadImageToCloudinary, getResponsiveCloudinaryUrl } from './cloudinary';
@@ -18,16 +18,17 @@ import {
 } from './components/StoreIcons';
 import AccessibleModal from './components/AccessibleModal';
 import HeroCarousel from './components/HeroCarousel';
-import QuoteModal from './components/QuoteModal';
 import LoginModal from './components/LoginModal';
 import FavoritesDrawer from './components/FavoritesDrawer';
-import OrdersModal from './components/OrdersModal';
-import TrackOrderModal from './components/TrackOrderModal';
-import LegalModal from './components/LegalModal';
-import GiftKitModal from './components/GiftKitModal';
 import CandleCareSection from './components/CandleCareSection';
 import ClubSignupSection from './components/ClubSignupSection';
 import FeaturedReviewsSection from './components/FeaturedReviewsSection';
+
+const QuoteModal = lazy(() => import('./components/QuoteModal'));
+const OrdersModal = lazy(() => import('./components/OrdersModal'));
+const TrackOrderModal = lazy(() => import('./components/TrackOrderModal'));
+const LegalModal = lazy(() => import('./components/LegalModal'));
+const GiftKitModal = lazy(() => import('./components/GiftKitModal'));
 import {
   AROMA_FAMILIES,
   extractUniqueAromas,
@@ -39,6 +40,7 @@ import {
   parseFiniteNumber,
   formatCOP,
   toDateSafe,
+  toIsoDateString,
   normalizeWhatsAppNumber,
   stripVariantSuffix,
   isVerifiedAdminUser,
@@ -101,15 +103,29 @@ function Store() {
   const [showFavorites, setShowFavorites] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem('velas_cart', JSON.stringify(cart));
+    try {
+      localStorage.setItem('velas_cart', JSON.stringify(cart));
+    } catch {
+      // ignore storage quota/privacy errors
+    }
   }, [cart]);
 
   useEffect(() => {
-    localStorage.setItem('velas_favorites', JSON.stringify(favorites));
+    try {
+      localStorage.setItem('velas_favorites', JSON.stringify(favorites));
+    } catch {
+      // ignore storage quota/privacy errors
+    }
   }, [favorites]);
 
   useEffect(() => {
-    if (cart.length > 0 && !sessionStorage.getItem('cart_reminder_shown')) {
+    let alreadyShown = false;
+    try {
+      alreadyShown = Boolean(sessionStorage.getItem('cart_reminder_shown'));
+    } catch {
+      alreadyShown = true;
+    }
+    if (cart.length > 0 && !alreadyShown) {
       Swal.fire({
         title: '¡Tienes productos guardados!',
         text: 'Dejaste algunas velas en tu carrito. ¿Quieres continuar con tu compra?',
@@ -124,19 +140,24 @@ function Store() {
           setShowCart(true);
         }
       });
-      sessionStorage.setItem('cart_reminder_shown', 'true');
+      try {
+        sessionStorage.setItem('cart_reminder_shown', 'true');
+      } catch {
+        // ignore storage errors
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [showCart, setShowCart] = useState(false);
   const [checkoutData, setCheckoutData] = useState(() => {
-    const defaults = { nombre: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' };
+    const defaults = { nombre: '', email: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' };
     try {
       const saved = JSON.parse(localStorage.getItem('velas_checkout_profile') || 'null');
       if (saved && typeof saved === 'object') {
         return {
           ...defaults,
           nombre: saved.nombre || '',
+          email: saved.email || '',
           telefono: saved.telefono || '',
           direccion: saved.direccion || '',
           ubicacion: saved.ubicacion === 'nacional' ? 'nacional' : 'bogota',
@@ -399,14 +420,7 @@ function Store() {
     updateDocumentSeo(selectedProduct);
 
     if (selectedProduct && selectedProductId) {
-      const summary = reviewsSummary[selectedProductId];
-      updateProductJsonLd(
-        selectedProduct,
-        summary ? { avg: summary.average, count: summary.count } : null
-      );
       trackViewItem(selectedProduct, getProductVariantPrice(selectedProduct, initialTamano));
-    } else {
-      updateProductJsonLd(null);
     }
 
     if (selectedProductId) {
@@ -422,6 +436,19 @@ function Store() {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedProductId]);
+
+  // Mantener JSON-LD de producto sincronizado cuando llegan los ratings (acceso directo /producto/:id)
+  useEffect(() => {
+    if (selectedProduct && selectedProductId) {
+      const summary = reviewsSummary[selectedProductId];
+      updateProductJsonLd(
+        selectedProduct,
+        summary ? { avg: summary.average, count: summary.count } : null
+      );
+    } else {
+      updateProductJsonLd(null);
+    }
+  }, [selectedProduct, selectedProductId, reviewsSummary]);
 
   const [heroImages, setHeroImages] = useState([]);
   const [bannersLoaded, setBannersLoaded] = useState(false);
@@ -551,7 +578,9 @@ function Store() {
 
     const fetchReviewsSummary = async () => {
       try {
-        const reviewsSnapshot = await getDocs(collection(db, "resenas"));
+        // Limitar lecturas en carga inicial para proteger cuota Spark y rendimiento móvil
+        const reviewsQuery = query(collection(db, "resenas"), orderBy("fecha", "desc"), limit(120));
+        const reviewsSnapshot = await getDocs(reviewsQuery);
         const summary = {};
         const allReviews = [];
         let totalSum = 0;
@@ -609,12 +638,8 @@ function Store() {
       // Sort by order or just use them
       bannersData.sort((a, b) => (a.order || 0) - (b.order || 0));
       
-      if (bannersData.length > 0) {
-        const urls = bannersData.map(b => b.url).filter(Boolean);
-        if (urls.length > 0) {
-          setHeroImages(urls);
-        }
-      }
+      const urls = bannersData.map(b => b.url).filter(Boolean);
+      setHeroImages(urls);
       setBannersLoaded(true);
     }, (error) => {
       console.error("Error fetching banners:", error);
@@ -893,11 +918,14 @@ function Store() {
     const totalProductInCart = cart
       .filter(item => String(item.id) === String(liveProduct.id))
       .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-    if (isTrackedStock(liveProduct) && totalProductInCart + 1 > liveProduct.stock) {
+    const maxAllowed = isTrackedStock(liveProduct) ? Math.min(liveProduct.stock, 50) : 50;
+    if (totalProductInCart + 1 > maxAllowed) {
       Swal.fire({
         icon: 'warning',
-        title: 'Stock máximo alcanzado',
-        text: `Solo hay ${liveProduct.stock} ${liveProduct.stock === 1 ? 'unidad disponible' : 'unidades disponibles'} de ${liveProduct.nombre}.`,
+        title: maxAllowed === 50 && (!isTrackedStock(liveProduct) || liveProduct.stock > 50) ? 'Límite por pedido alcanzado' : 'Stock máximo alcanzado',
+        text: maxAllowed === 50 && (!isTrackedStock(liveProduct) || liveProduct.stock > 50)
+          ? 'El máximo por pedido web es de 50 unidades por producto. Para pedidos mayores usa "Cotizar Evento".'
+          : `Solo hay ${liveProduct.stock} ${liveProduct.stock === 1 ? 'unidad disponible' : 'unidades disponibles'} de ${liveProduct.nombre}.`,
         toast: true,
         position: 'top-end',
         showConfirmButton: false,
@@ -1013,7 +1041,7 @@ function Store() {
     });
 
     setShowKitModal(false);
-    setIsCartOpen(true);
+    setShowCart(true);
 
     Swal.fire({
       icon: 'success',
@@ -1094,12 +1122,13 @@ function Store() {
         const couponDoc = snapshot.docs[0];
         const couponData = { id: couponDoc.id, ...couponDoc.data() };
         const today = getTodayISO();
+        const couponExpiresIso = toIsoDateString(couponData.expiresAt);
         const usedCount = Number(couponData.usedCount || 0);
 
         if (!couponData.active) {
           setCouponError('Este cupón ya no está activo.');
           setAppliedCoupon(null);
-        } else if (couponData.expiresAt && couponData.expiresAt < today) {
+        } else if (couponExpiresIso && couponExpiresIso < today) {
           setCouponError('Este cupón ya expiró.');
           setAppliedCoupon(null);
         } else if (couponData.maxUses && usedCount >= Number(couponData.maxUses)) {
@@ -1160,17 +1189,36 @@ function Store() {
       return;
     }
 
+    const guestEmailRaw = !user ? String(checkoutData.email || '').trim().toLowerCase() : '';
+    if (guestEmailRaw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmailRaw)) {
+      Swal.fire('Correo inválido', 'Por favor revisa el formato de tu correo electrónico o déjalo vacío.', 'warning');
+      return;
+    }
+
     const clienteNombre = (user ? (user.displayName || 'Usuario') : checkoutData.nombre.trim()).slice(0, 150);
-    const clienteEmail = user ? user.email : 'sin-email@velitas.com';
+    const clienteEmail = user ? user.email : (guestEmailRaw || 'sin-email@velitas.com');
     const ubicacionFinal = checkoutData.ubicacion === 'nacional' ? 'nacional' : 'bogota';
     const validPaymentMethods = ['Nequi', 'Daviplata', 'Transferencia', 'Contra Entrega'];
     const metodoPagoFinal = validPaymentMethods.includes(checkoutData.metodoPago) ? checkoutData.metodoPago : 'Nequi';
 
-    // Pre-validar disponibilidad local antes de subir comprobante para evitar archivos huérfanos
-    const preMissing = cart.find(item => !findLiveProduct(item.id));
-    if (preMissing) {
-      Swal.fire('Producto no disponible', `"${preMissing.nombre}" ya no está disponible en el catálogo. Quítalo del carrito para continuar.`, 'warning');
-      return;
+    // Pre-validar disponibilidad y stock local antes de subir comprobante para evitar archivos huérfanos
+    const preQtyById = {};
+    for (const item of cart) {
+      const liveProd = findLiveProduct(item.id);
+      if (!liveProd) {
+        Swal.fire('Producto no disponible', `"${item.nombre}" ya no está disponible en el catálogo. Quítalo del carrito para continuar.`, 'warning');
+        return;
+      }
+      const pid = String(item.id);
+      preQtyById[pid] = (preQtyById[pid] || 0) + (Number(item.quantity) || 1);
+      if (preQtyById[pid] > 50) {
+        Swal.fire('Límite superado', `El máximo por pedido para "${liveProd.nombre}" es de 50 unidades.`, 'warning');
+        return;
+      }
+      if (isTrackedStock(liveProd) && preQtyById[pid] > liveProd.stock) {
+        Swal.fire('Stock insuficiente', `Solo quedan ${liveProd.stock} unidades disponibles de "${liveProd.nombre}".`, 'warning');
+        return;
+      }
     }
 
     setIsCheckingOut(true);
@@ -1269,15 +1317,19 @@ function Store() {
           };
         });
 
+        // Leer configuración autoritativa de tienda dentro de la transacción (envío + volumen)
+        const configSnap = await transaction.get(doc(db, "storeConfig", "general"));
+        const liveStoreConfig = configSnap.exists() ? { ...storeConfig, ...configSnap.data() } : storeConfig;
+
         const liveSubtotal = Math.round(sanitizedItems.reduce((sum, it) => sum + it.precio * it.quantity, 0));
         const liveUnitsCount = sanitizedItems.reduce((sum, it) => sum + it.quantity, 0);
-        const freeThreshold = parseFiniteNumber(storeConfig.shippingFreeThreshold, 50000);
-        const baseShipping = Math.max(0, Math.round(parseFiniteNumber(storeConfig.shippingBogota, 7000)));
+        const freeThreshold = parseFiniteNumber(liveStoreConfig.shippingFreeThreshold, 50000);
+        const baseShipping = Math.max(0, Math.round(parseFiniteNumber(liveStoreConfig.shippingBogota, 7000)));
         const liveShipping = ubicacionFinal === 'nacional'
           ? 0
           : (freeThreshold > 0 && liveSubtotal >= freeThreshold ? 0 : baseShipping);
 
-        const liveVolumeInfo = getVolumeDiscountInfo(liveUnitsCount, liveSubtotal, storeConfig);
+        const liveVolumeInfo = getVolumeDiscountInfo(liveUnitsCount, liveSubtotal, liveStoreConfig);
         const liveVolumeDiscount = liveVolumeInfo.discountAmount;
         let liveCouponDiscount = 0;
         let appliedCodeFinal = '';
@@ -1290,27 +1342,28 @@ function Store() {
           }
           const liveCoupon = couponSnap.data();
           const today = getTodayISO();
+          const liveExpiresIso = toIsoDateString(liveCoupon.expiresAt);
           const currentUsed = Math.floor(Number(liveCoupon.usedCount || 0));
-          if (liveCoupon.expiresAt && liveCoupon.expiresAt < today) {
+          if (liveExpiresIso && liveExpiresIso < today) {
             throw new Error(`El cupón "${appliedCoupon.code}" ha expirado.`);
           }
           if (liveCoupon.maxUses && currentUsed >= Number(liveCoupon.maxUses)) {
             throw new Error(`El cupón "${appliedCoupon.code}" ya alcanzó su límite de usos.`);
           }
           const minPurchase = parseFiniteNumber(liveCoupon.minPurchase, 0);
-          if (minPurchase > 0 && liveSubtotal < minPurchase) {
-            throw new Error(`El cupón "${appliedCoupon.code}" requiere una compra mínima de $${formatCOP(minPurchase)}.`);
-          }
-          const couponVal = parseFiniteNumber(liveCoupon.value, 0);
-          if (couponVal > 0) {
-            const rawDiscount = liveCoupon.type === 'percentage'
-              ? Math.round(liveSubtotal * (Math.min(100, couponVal) / 100))
-              : Math.round(couponVal);
-            liveCouponDiscount = Math.max(0, Math.min(rawDiscount, liveSubtotal));
-          }
-          if (liveCouponDiscount > 0) {
-            appliedCodeFinal = String(liveCoupon.code || appliedCoupon.code || '').slice(0, 50);
-            couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
+          // Si el cliente redujo el carrito por debajo del mínimo, continuar sin aplicar el cupón
+          if (minPurchase <= 0 || liveSubtotal >= minPurchase) {
+            const couponVal = parseFiniteNumber(liveCoupon.value, 0);
+            if (couponVal > 0) {
+              const rawDiscount = liveCoupon.type === 'percentage'
+                ? Math.round(liveSubtotal * (Math.min(100, couponVal) / 100))
+                : Math.round(couponVal);
+              liveCouponDiscount = Math.max(0, Math.min(rawDiscount, liveSubtotal));
+            }
+            if (liveCouponDiscount > 0) {
+              appliedCodeFinal = String(liveCoupon.code || appliedCoupon.code || '').slice(0, 50);
+              couponUpdate = { ref: couponRef, nextUsedCount: currentUsed + 1 };
+            }
           }
         }
 
@@ -1658,11 +1711,13 @@ function Store() {
         ? `${liveProd.id}::${aromaChoice}::${tamanoChoice}`
         : String(liveProd.id);
 
+      const variantPrice = getProductVariantPrice(liveProd, tamanoChoice);
       const existingIdx = nextCart.findIndex(c => getCartItemKey(c) === itemKey);
       if (existingIdx >= 0) {
         nextCart[existingIdx] = {
           ...nextCart[existingIdx],
           ...liveProd,
+          precio: variantPrice,
           cartKey: itemKey,
           selectedAroma: aromaChoice,
           selectedTamano: tamanoChoice,
@@ -1671,6 +1726,7 @@ function Store() {
       } else {
         nextCart.push({
           ...liveProd,
+          precio: variantPrice,
           cartKey: itemKey,
           selectedAroma: aromaChoice,
           selectedTamano: tamanoChoice,
@@ -1742,7 +1798,7 @@ function Store() {
         fechaEvento: quoteData.fechaEvento,
         cantidad: parseInt(quoteData.cantidad, 10) || 10,
         detalles: quoteData.detalles.trim(),
-        fechaSolicitud: new Date(),
+        fechaSolicitud: serverTimestamp(),
         estado: 'Pendiente'
       });
       Swal.fire('¡Solicitud enviada!', 'Hemos recibido tu solicitud. Nos pondremos en contacto contigo por WhatsApp muy pronto para detallar tu cotización.', 'success');
@@ -1891,7 +1947,7 @@ function Store() {
         return false;
       }
       const aromasText = Array.isArray(item.aromas) ? item.aromas.join(' ') : '';
-      const textToSearch = normalizeSearchText(`${item.nombre || ''} ${item.descripcion || ''} ${aromasText}`);
+      const textToSearch = normalizeSearchText(`${item.nombre || ''} ${item.descripcion || ''} ${item.categoria || ''} ${aromasText}`);
       if (searchTerms.length === 0) return true;
       return searchTerms.every(term => textToSearch.includes(term));
     });
@@ -2131,14 +2187,18 @@ function Store() {
         );
       })()}
 
-      <QuoteModal
-        isOpen={showQuoteModal}
-        onClose={() => setShowQuoteModal(false)}
-        quoteData={quoteData}
-        setQuoteData={setQuoteData}
-        onSubmit={handleQuoteSubmit}
-        isSubmitting={isSubmittingQuote}
-      />
+      {showQuoteModal && (
+        <Suspense fallback={null}>
+          <QuoteModal
+            isOpen={showQuoteModal}
+            onClose={() => setShowQuoteModal(false)}
+            quoteData={quoteData}
+            setQuoteData={setQuoteData}
+            onSubmit={handleQuoteSubmit}
+            isSubmitting={isSubmittingQuote}
+          />
+        </Suspense>
+      )}
 
       <LoginModal
         isOpen={showLoginModal}
@@ -2241,7 +2301,15 @@ function Store() {
                       const atLimit = tracked && totalForProd >= live.stock;
                       return (
                         <div key={itemKey} style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.5rem', paddingBottom: '1.5rem', borderBottom: '1px solid var(--border-color)' }}>
-                          <img src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`} alt={item.nombre} style={{ width: '70px', height: '70px', borderRadius: '12px', objectFit: 'cover' }} />
+                          <img
+                            src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=100&sig=${item.id}`}
+                            alt={item.nombre}
+                            width={70}
+                            height={70}
+                            loading="lazy"
+                            decoding="async"
+                            style={{ width: '70px', height: '70px', borderRadius: '12px', objectFit: 'cover' }}
+                          />
                           <div style={{ flex: 1 }}>
                             <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '1rem', fontWeight: 600 }}>{item.nombre}</h4>
                             {(item.selectedAroma || item.selectedTamano) && (
@@ -2257,9 +2325,11 @@ function Store() {
                             )}
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: '#faf8f6', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
-                            <button onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
+                            <button type="button" aria-label={`Disminuir cantidad de ${item.nombre}`} onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
                             <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
                             <button
+                              type="button"
+                              aria-label={`Aumentar cantidad de ${item.nombre}`}
                               onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                               disabled={atLimit}
                               style={{ border: 'none', background: 'none', cursor: atLimit ? 'not-allowed' : 'pointer', opacity: atLimit ? 0.35 : 1, padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}
@@ -2276,17 +2346,33 @@ function Store() {
                     
                     <div style={{ padding: '0 0 1.5rem 0' }}>
                       {!user && (
-                        <div style={{ marginBottom: '1rem' }}>
-                          <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Nombre completo *</label>
-                          <input 
-                            type="text" 
-                            required
-                            value={checkoutData.nombre}
-                            onChange={(e) => setCheckoutData({...checkoutData, nombre: e.target.value})}
-                            style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.9rem' }} 
-                            placeholder="Ej: Juan Pérez" 
-                          />
-                        </div>
+                        <>
+                          <div style={{ marginBottom: '1rem' }}>
+                            <label htmlFor="checkout-nombre" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Nombre completo *</label>
+                            <input 
+                              id="checkout-nombre"
+                              type="text" 
+                              required
+                              autoComplete="name"
+                              value={checkoutData.nombre}
+                              onChange={(e) => setCheckoutData({...checkoutData, nombre: e.target.value})}
+                              style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.9rem' }} 
+                              placeholder="Ej: Juan Pérez" 
+                            />
+                          </div>
+                          <div style={{ marginBottom: '1rem' }}>
+                            <label htmlFor="checkout-email" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Correo electrónico <span style={{ fontWeight: 400, color: '#6b7280' }}>(opcional — para recibir tu confirmación y guía)</span></label>
+                            <input 
+                              id="checkout-email"
+                              type="email"
+                              autoComplete="email"
+                              value={checkoutData.email || ''}
+                              onChange={(e) => setCheckoutData({...checkoutData, email: e.target.value})}
+                              style={{ width: '100%', padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.9rem' }} 
+                              placeholder="Ej: tu.correo@gmail.com" 
+                            />
+                          </div>
+                        </>
                       )}
                       <div style={{ marginBottom: '1rem' }}>
                         <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>Teléfono de contacto *</label>
@@ -2474,7 +2560,7 @@ function Store() {
                       <span>Envío:</span>
                       <span>
                         {checkoutData.ubicacion === 'nacional' 
-                          ? <span style={{color: '#ea580c', fontWeight: 'bold'}}>Contra Entrega</span> 
+                          ? <span style={{color: '#c2410c', fontWeight: 'bold'}}>Contra Entrega</span> 
                           : (cartShipping === 0 
                               ? <span style={{color: 'var(--primary-color)', fontWeight: 'bold'}}>¡Gratis!</span> 
                               : `$${cartShipping.toLocaleString('es-CO')}`)}
@@ -2532,27 +2618,35 @@ function Store() {
             </div>
       </AccessibleModal>
 
-      <OrdersModal
-        isOpen={showOrdersModal}
-        onClose={() => setShowOrdersModal(false)}
-        loadingOrders={loadingOrders}
-        userOrders={userOrders}
-        uploadingProofOrderId={uploadingProofOrderId}
-        cancellingOrderId={cancellingOrderId}
-        onReorder={handleReorder}
-        onUploadProof={handleUploadOrderProof}
-        onCancelOrder={handleCancelOrder}
-      />
+      {showOrdersModal && (
+        <Suspense fallback={null}>
+          <OrdersModal
+            isOpen={showOrdersModal}
+            onClose={() => setShowOrdersModal(false)}
+            loadingOrders={loadingOrders}
+            userOrders={userOrders}
+            uploadingProofOrderId={uploadingProofOrderId}
+            cancellingOrderId={cancellingOrderId}
+            onReorder={handleReorder}
+            onUploadProof={handleUploadOrderProof}
+            onCancelOrder={handleCancelOrder}
+          />
+        </Suspense>
+      )}
 
-      <TrackOrderModal
-        isOpen={showTrackModal}
-        onClose={() => { setShowTrackModal(false); setTrackedOrder(null); setTrackId(''); }}
-        trackId={trackId}
-        setTrackId={setTrackId}
-        trackingLoading={trackingLoading}
-        trackedOrder={trackedOrder}
-        onSubmit={handleTrackOrder}
-      />
+      {showTrackModal && (
+        <Suspense fallback={null}>
+          <TrackOrderModal
+            isOpen={showTrackModal}
+            onClose={() => { setShowTrackModal(false); setTrackedOrder(null); setTrackId(''); }}
+            trackId={trackId}
+            setTrackId={setTrackId}
+            trackingLoading={trackingLoading}
+            trackedOrder={trackedOrder}
+            onSubmit={handleTrackOrder}
+          />
+        </Suspense>
+      )}
 
       <AccessibleModal
         isOpen={Boolean(selectedProduct)}
@@ -2636,21 +2730,28 @@ function Store() {
                     </div>
                   );
                 })()}
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  <p style={{ fontSize: '1.35rem', fontWeight: 700, color: '#1f2937', margin: 0 }}>
-                    ${formatCOP(getProductVariantPrice(liveSelected, selectedTamano))}
-                  </p>
-                  {getCompareAtPrice(liveSelected) && (
-                    <span style={{ fontSize: '1rem', color: '#9ca3af', textDecoration: 'line-through' }}>
-                      ${getCompareAtPrice(liveSelected).toLocaleString('es-CO')}
-                    </span>
-                  )}
-                  {getPromoBadgeLabel(liveSelected) && (
-                    <span style={{ fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#fee2e2', color: '#dc2626', padding: '0.15rem 0.5rem', borderRadius: '99px' }}>
-                      {getPromoBadgeLabel(liveSelected)}
-                    </span>
-                  )}
-                </div>
+                {(() => {
+                  const activeVariantPrice = getProductVariantPrice(liveSelected, selectedTamano);
+                  const compareAt = getCompareAtPrice(liveSelected);
+                  const showCompareAt = Boolean(compareAt && compareAt > activeVariantPrice);
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <p style={{ fontSize: '1.35rem', fontWeight: 700, color: '#1f2937', margin: 0 }}>
+                        ${formatCOP(activeVariantPrice)}
+                      </p>
+                      {showCompareAt && (
+                        <span style={{ fontSize: '1rem', color: '#6b7280', textDecoration: 'line-through' }}>
+                          ${formatCOP(compareAt)}
+                        </span>
+                      )}
+                      {getPromoBadgeLabel(liveSelected) && (
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, backgroundColor: '#fee2e2', color: '#dc2626', padding: '0.15rem 0.5rem', borderRadius: '99px' }}>
+                          {getPromoBadgeLabel(liveSelected)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', color: '#4b5563', lineHeight: '1.6' }}>
                   <h3 style={{ margin: '0 0 0.5rem 0', color: '#374151', fontSize: '1rem' }}>Descripción</h3>
                   <p style={{ margin: 0 }}>{liveSelected.descripcion || 'Sin descripción disponible.'}</p>
@@ -2944,15 +3045,19 @@ function Store() {
       })()}
       </AccessibleModal>
 
-      <GiftKitModal
-        isOpen={showKitModal}
-        onClose={() => setShowKitModal(false)}
-        initialSize={kitInitialSize}
-        products={baseItems}
-        cart={cart}
-        storeConfig={storeConfig}
-        onConfirmKit={handleAddKitToCart}
-      />
+      {showKitModal && (
+        <Suspense fallback={null}>
+          <GiftKitModal
+            isOpen={showKitModal}
+            onClose={() => setShowKitModal(false)}
+            initialSize={kitInitialSize}
+            products={baseItems}
+            cart={cart}
+            storeConfig={storeConfig}
+            onConfirmKit={handleAddKitToCart}
+          />
+        </Suspense>
+      )}
 
       <main id="main-content">
         <HeroCarousel
@@ -3214,7 +3319,7 @@ function Store() {
                       {outOfStock ? (
                         <span className="badge" style={{ backgroundColor: '#dc2626', color: 'white' }}>Agotado</span>
                       ) : lowStock ? (
-                        <span className="badge" style={{ backgroundColor: '#f59e0b', color: 'white' }}>¡Últimas {item.stock}!</span>
+                        <span className="badge" style={{ backgroundColor: '#b45309', color: 'white' }}>¡Últimas {item.stock}!</span>
                       ) : (
                         <span className="badge">Más vendido</span>
                       )}
@@ -3370,7 +3475,7 @@ function Store() {
                   style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.75rem', backgroundColor: 'white', border: '1px solid var(--border-color)', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.04)', textAlign: 'left', fontFamily: 'inherit' }}
                 >
                   <img
-                    src={item.image || item.imageUrl || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=120&sig=${item.id}`}
+                    src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=120&sig=${item.id}`}
                     alt={item.nombre}
                     width={58}
                     height={58}
@@ -3436,7 +3541,7 @@ function Store() {
           onOpenPrivacy={() => setLegalModalSection('privacidad')}
           onApplyWelcomeCoupon={(code) => {
             setCouponInput(code);
-            setIsCartOpen(true);
+            setShowCart(true);
             Swal.fire({
               icon: 'info',
               title: `Cupón ${code} listo`,
@@ -3523,13 +3628,17 @@ function Store() {
 
       </main>
 
-      <LegalModal
-        isOpen={Boolean(legalModalSection)}
-        activeSection={legalModalSection || 'privacidad'}
-        onChangeSection={(sec) => setLegalModalSection(sec)}
-        onClose={() => setLegalModalSection(null)}
-        storeSettings={storeConfig}
-      />
+      {Boolean(legalModalSection) && (
+        <Suspense fallback={null}>
+          <LegalModal
+            isOpen={Boolean(legalModalSection)}
+            activeSection={legalModalSection || 'privacidad'}
+            onChangeSection={(sec) => setLegalModalSection(sec)}
+            onClose={() => setLegalModalSection(null)}
+            storeSettings={storeConfig}
+          />
+        </Suspense>
+      )}
 
       {/* Subtle Floating PWA Install Pill */}
       {installPromptEvent && !isAppInstalled && !installBannerDismissed && (

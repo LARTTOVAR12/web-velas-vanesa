@@ -2,6 +2,8 @@
 
 import { isOutOfStock, getProductPriceBounds } from './storeHelpers';
 
+const CANONICAL_ORIGIN = 'https://velas-vanesa-lt.web.app';
+
 const upsertJsonLd = (id, data) => {
   if (typeof document === 'undefined') return;
   let el = document.getElementById(id);
@@ -19,7 +21,7 @@ const upsertJsonLd = (id, data) => {
 };
 
 export const updateStoreJsonLd = ({ storeSettings, faqItems = [] }) => {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://velas-vanesa-lt.web.app';
+  const origin = CANONICAL_ORIGIN;
   const sameAs = storeSettings?.instagramUrl ? [storeSettings.instagramUrl] : [];
 
   upsertJsonLd('jsonld-store', {
@@ -68,11 +70,12 @@ export const updateProductJsonLd = (product, ratingSummary = null) => {
     return;
   }
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://velas-vanesa-lt.web.app';
+  const origin = CANONICAL_ORIGIN;
   const { minPrice, maxPrice, hasRange } = getProductPriceBounds(product);
   const availability = isOutOfStock(product)
     ? 'https://schema.org/OutOfStock'
     : 'https://schema.org/InStock';
+  const offerCount = Array.isArray(product.tamanos) && product.tamanos.length > 0 ? product.tamanos.length : 2;
 
   const offer = hasRange
     ? {
@@ -80,6 +83,7 @@ export const updateProductJsonLd = (product, ratingSummary = null) => {
         priceCurrency: 'COP',
         lowPrice: minPrice,
         highPrice: maxPrice,
+        offerCount,
         availability,
         url: `${origin}/producto/${product.id}`
       }
