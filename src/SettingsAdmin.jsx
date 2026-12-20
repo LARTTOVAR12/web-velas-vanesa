@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import Swal from 'sweetalert2';
 import { formatCOP, normalizeVolumeTiers, syncFreeShippingInBanner } from './utils/storeHelpers';
@@ -73,6 +73,22 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
   const [saving, setSaving] = useState(false);
   const [sendingTestEmail, setSendingTestEmail] = useState(false);
   const [uploadingQr, setUploadingQr] = useState({ nequi: false, daviplata: false });
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+
+  useEffect(() => {
+    const fetchCoupons = async () => {
+      try {
+        const snap = await getDocs(collection(db, 'coupons'));
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((c) => c && c.active !== false && c.code);
+        setAvailableCoupons(list);
+      } catch (err) {
+        console.warn('No se pudieron cargar los cupones para sugerencia:', err);
+      }
+    };
+    fetchCoupons();
+  }, []);
 
   const handleUploadQr = async (provider, file) => {
     if (!file) return;
@@ -180,7 +196,10 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
     const cleanEmailjsKey = String(config.emailjsPublicKey || '').trim();
     const cleanEmailjsOrderTpl = String(config.emailjsOrderTemplateId || '').trim();
     const cleanEmailjsShipTpl = String(config.emailjsShippingTemplateId || '').trim();
-    const cleanClubCoupon = String(config.clubWelcomeCoupon || '').trim().toUpperCase();
+    const cleanClubCoupon = String(config.clubWelcomeCoupon || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
 
     if (cleanClubCoupon && !/^[A-Za-z0-9_-]{2,50}$/.test(cleanClubCoupon)) {
       setActiveCard('club');
@@ -312,7 +331,12 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
       });
     } catch (error) {
       console.error("Error saving config:", error);
-      Swal.fire('Error', 'No se pudo guardar la configuración', 'error');
+      const detail = error?.code ? ` (${error.code})` : (error?.message ? `: ${error.message}` : '');
+      Swal.fire(
+        'Error al guardar',
+        `No se pudo guardar la configuración${detail}. Si acabas de actualizar, recarga la página (Ctrl+Shift+R) e intenta de nuevo.`,
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -1074,12 +1098,44 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                   maxLength={50}
                   value={config.clubWelcomeCoupon || ''}
                   onChange={(e) => {
+                    const sanitized = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
                     setHasChanges(true);
-                    setConfig((prev) => ({ ...prev, clubWelcomeCoupon: e.target.value.toUpperCase() }));
+                    setConfig((prev) => ({ ...prev, clubWelcomeCoupon: sanitized }));
                   }}
                   placeholder="Ej: BIENVENIDA10"
                   style={{ textTransform: 'uppercase' }}
                 />
+                {availableCoupons.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '0.4rem' }}>
+                    {availableCoupons.map((c) => {
+                      const code = String(c.code || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+                      if (!code) return null;
+                      const selected = config.clubWelcomeCoupon === code;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setHasChanges(true);
+                            setConfig((prev) => ({ ...prev, clubWelcomeCoupon: code }));
+                          }}
+                          style={{
+                            padding: '0.22rem 0.6rem',
+                            borderRadius: '999px',
+                            fontSize: '0.74rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            border: selected ? '1.5px solid #9a6234' : '1px solid #d1d5db',
+                            backgroundColor: selected ? '#fff7ed' : '#f9fafb',
+                            color: selected ? '#9a6234' : '#374151'
+                          }}
+                        >
+                          🏷️ {code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <p style={{ fontSize: '0.76rem', color: '#6b7280', margin: 0 }}>
                   Crea ese mismo código en la pestaña <strong>Cupones</strong> para que aplique automáticamente.
                 </p>
