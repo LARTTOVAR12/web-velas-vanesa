@@ -27,6 +27,8 @@ const DEFAULT_CONFIG = {
   topBannerText: 'Envío gratis en pedidos superiores a $50.000',
   whatsappNumber: '+573228575725',
   instagramUrl: 'https://instagram.com/velitas_vans',
+  tiktokUrl: '',
+  facebookUrl: '',
   contactEmail: 'velitasvans@gmail.com',
   vacationMode: false,
   shippingBogota: 7000,
@@ -284,6 +286,8 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         topBannerText: syncedBannerText.trim().slice(0, 300),
         whatsappNumber: String(config.whatsappNumber || '').trim().slice(0, 40),
         instagramUrl: String(config.instagramUrl || '').trim().slice(0, 2048),
+        tiktokUrl: String(config.tiktokUrl || '').trim().slice(0, 2048),
+        facebookUrl: String(config.facebookUrl || '').trim().slice(0, 2048),
         contactEmail: String(config.contactEmail || '').trim().slice(0, 254),
         vacationMode: Boolean(config.vacationMode),
         shippingBogota: Math.max(0, Number(config.shippingBogota) || 0),
@@ -673,6 +677,32 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
                 placeholder="https://instagram.com/tu_cuenta"
               />
             </div>
+
+            <div className="form-row">
+              <div className="form-group">
+                <label>Enlace de TikTok (opcional)</label>
+                <input
+                  type="url"
+                  name="tiktokUrl"
+                  value={config.tiktokUrl || ''}
+                  onChange={handleChange}
+                  placeholder="https://tiktok.com/@tu_cuenta"
+                />
+              </div>
+              <div className="form-group">
+                <label>Enlace de Facebook (opcional)</label>
+                <input
+                  type="url"
+                  name="facebookUrl"
+                  value={config.facebookUrl || ''}
+                  onChange={handleChange}
+                  placeholder="https://facebook.com/tu_pagina"
+                />
+              </div>
+            </div>
+            <p style={{ margin: '-0.5rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              Si dejas TikTok o Facebook vacíos, no se mostrarán en la tienda hasta que agregues su enlace.
+            </p>
           </div>
         )}
 

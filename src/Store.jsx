@@ -322,6 +322,8 @@ function Store() {
     topBannerText: 'Envío gratis en pedidos superiores a $50.000',
     whatsappNumber: '+573228575725',
     instagramUrl: 'https://instagram.com/velitas_vans',
+    tiktokUrl: '',
+    facebookUrl: '',
     contactEmail: 'velitasvans@gmail.com',
     vacationMode: false,
     shippingBogota: 7000,
@@ -3589,6 +3591,7 @@ function Store() {
         />
 
         <StoreFooter
+          storeConfig={storeConfig}
           showInstallButton={Boolean(installPromptEvent && !isAppInstalled)}
           onInstallApp={handleInstallApp}
           onOpenLegal={(section) => setLegalModalSection(section)}

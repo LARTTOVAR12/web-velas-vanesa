@@ -192,6 +192,18 @@ export const InstagramIcon = ({ size = 18 }) => (
   </svg>
 );
 
+export const TikTokIcon = ({ size = 18 }) => (
+  <svg {...iconProps(size)}>
+    <path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5" />
+  </svg>
+);
+
+export const FacebookIcon = ({ size = 18 }) => (
+  <svg {...iconProps(size)}>
+    <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
+  </svg>
+);
+
 export const CompassIcon = ({ size = 18 }) => (
   <svg {...iconProps(size)}>
     <circle cx="12" cy="12" r="10" />

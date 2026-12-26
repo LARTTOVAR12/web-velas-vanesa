@@ -36,6 +36,8 @@ rules_version = '2';
 //   - topBannerText: string (optional, 0..300 chars)
 //   - whatsappNumber: string (optional, 0..40 chars)
 //   - instagramUrl: string (optional, '' or valid https URL <= 2048 chars)
+//   - tiktokUrl: string (optional, '' or valid https URL <= 2048 chars)
+//   - facebookUrl: string (optional, '' or valid https URL <= 2048 chars)
 //   - contactEmail: string (optional, '' or valid email <= 254 chars)
 //   - vacationMode: bool (optional)
 //   - shippingBogota: number (0..10000000) | numeric string | '' (optional)
@@ -337,6 +339,8 @@ service cloud.firestore {
         isValidOptionalString(data, 'topBannerText', 0, 300) &&
         isValidOptionalString(data, 'whatsappNumber', 0, 40) &&
         isValidOptionalString(data, 'instagramUrl', 0, 2048) &&
+        isValidOptionalString(data, 'tiktokUrl', 0, 2048) &&
+        isValidOptionalString(data, 'facebookUrl', 0, 2048) &&
         isValidOptionalString(data, 'contactEmail', 0, 254) &&
         (!('vacationMode' in data) || data.vacationMode is bool) &&
         (!('clubEnabled' in data) || data.clubEnabled is bool) &&

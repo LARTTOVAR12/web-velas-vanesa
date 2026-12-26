@@ -1,6 +1,42 @@
-import { MapPinIcon, PhoneIcon, InstagramIcon } from './StoreIcons';
+import { MapPinIcon, PhoneIcon, InstagramIcon, TikTokIcon, FacebookIcon } from './StoreIcons';
+
+function formatSocialHandle(url, fallback) {
+  try {
+    const parsed = new URL(url);
+    const segment = parsed.pathname.split('/').filter(Boolean)[0];
+    if (!segment) return fallback;
+    return segment.startsWith('@') ? segment : `@${segment}`;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function NosotrosSection({ storeConfig, whatsappClean }) {
+  const igUrl = String(storeConfig?.instagramUrl || '').trim();
+  const tiktokUrl = String(storeConfig?.tiktokUrl || '').trim();
+  const fbUrl = String(storeConfig?.facebookUrl || '').trim();
+
+  const socialItems = [
+    igUrl && {
+      key: 'instagram',
+      href: igUrl,
+      label: formatSocialHandle(igUrl, '@velitas_vans'),
+      Icon: InstagramIcon
+    },
+    tiktokUrl && {
+      key: 'tiktok',
+      href: tiktokUrl,
+      label: `TikTok · ${formatSocialHandle(tiktokUrl, 'Velitas Vanesa')}`,
+      Icon: TikTokIcon
+    },
+    fbUrl && {
+      key: 'facebook',
+      href: fbUrl,
+      label: 'Facebook',
+      Icon: FacebookIcon
+    }
+  ].filter(Boolean);
+
   return (
     <section id="nosotros-section" className="nosotros-section">
       <div className="nosotros-inner">
@@ -41,13 +77,16 @@ export default function NosotrosSection({ storeConfig, whatsappClean }) {
           <div className="nosotros-card">
             <div className="nosotros-card-head">
               <InstagramIcon size={18} />
-              <h4>Instagram</h4>
+              <h4>{socialItems.length > 1 ? 'Redes sociales' : 'Instagram'}</h4>
             </div>
-            <p>
-              <a href={storeConfig.instagramUrl} target="_blank" rel="noreferrer">
-                @velitas_vans
-              </a>
-            </p>
+            <div className="nosotros-social-list">
+              {socialItems.map(({ key, href, label, Icon }) => (
+                <a key={key} href={href} target="_blank" rel="noreferrer" className="nosotros-social-link">
+                  {socialItems.length > 1 && <Icon size={15} />}
+                  <span>{label}</span>
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       </div>
