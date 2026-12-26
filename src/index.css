@@ -4708,6 +4708,182 @@ body.store-dark-body .kit-total-price {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Quote Modal Elegant Form & Custom Event Type Select */
+.quote-modal-body {
+  padding: 1.5rem;
+  overflow-y: auto;
+  max-height: 74dvh;
+}
+
+.quote-modal-intro {
+  margin: 0 0 1.25rem 0;
+  color: var(--store-text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.quote-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.quote-modal-form .form-group {
+  margin-bottom: 0;
+}
+
+.quote-modal-form label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--store-text);
+  margin-bottom: 0.35rem;
+}
+
+.quote-modal-form input,
+.quote-modal-form textarea {
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--store-hairline);
+  background-color: var(--store-raised);
+  color: var(--store-text);
+  font-size: 0.92rem;
+  transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.quote-modal-form input:focus,
+.quote-modal-form textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  background-color: var(--store-card);
+  box-shadow: 0 0 0 3px rgba(154, 98, 52, 0.14);
+}
+
+.quote-select-group {
+  position: relative;
+}
+
+.quote-select-trigger {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--store-hairline);
+  background-color: var(--store-raised);
+  color: var(--store-text);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
+.quote-select-trigger:hover {
+  border-color: rgba(154, 98, 52, 0.45);
+}
+
+.quote-select-trigger.is-open,
+.quote-select-trigger:focus-visible {
+  outline: none;
+  border-color: var(--primary-color);
+  background-color: var(--store-card);
+  box-shadow: 0 0 0 3px rgba(154, 98, 52, 0.14);
+}
+
+.quote-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-select-chevron {
+  flex-shrink: 0;
+  color: var(--store-text-muted);
+  transition: transform 180ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.quote-select-trigger.is-open .quote-select-chevron {
+  transform: rotate(180deg);
+  color: var(--primary-color);
+}
+
+.quote-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 230px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background-color: var(--store-card);
+  border: 1px solid var(--store-hairline);
+  border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(24, 19, 14, 0.14), 0 2px 8px rgba(24, 19, 14, 0.06);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.quote-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out);
+}
+
+.quote-select-option:hover {
+  background-color: var(--store-raised);
+}
+
+.quote-select-option.is-selected {
+  background-color: rgba(154, 98, 52, 0.1);
+}
+
+.quote-select-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quote-select-option-label {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--store-text);
+  line-height: 1.2;
+}
+
+.quote-select-option.is-selected .quote-select-option-label {
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+.quote-select-option-hint {
+  font-size: 0.74rem;
+  color: var(--store-text-muted);
+  line-height: 1.25;
+}
+
+.quote-select-check {
+  flex-shrink: 0;
+  color: var(--primary-color);
+}
+
+.quote-submit-btn {
+  margin-top: 0.4rem;
+  justify-content: center;
+}
 .product-aromas-line {
   display: flex;
   align-items: center;
