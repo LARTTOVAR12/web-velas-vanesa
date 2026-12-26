@@ -31,6 +31,7 @@ import AbandonedCartBanner from './components/AbandonedCartBanner';
 import RecentlyViewedSection from './components/RecentlyViewedSection';
 import NosotrosSection from './components/NosotrosSection';
 import StoreFooter from './components/StoreFooter';
+import CandleProfileCard from './components/CandleProfileCard';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const LoginModal = lazy(() => import('./components/LoginModal'));
@@ -2015,7 +2016,10 @@ function Store() {
       <header className="header">
         <Link to="/" className="logo-container">
           <img src="/logo-thumb.webp" alt="Velitas Vanesa" width={40} height={40} decoding="async" className="logo-img" />
-          <span>Velitas Vanesa</span>
+          <span className="logo-wordmark">
+            <span className="logo-brand-name">Velitas Vanesa</span>
+            <span className="logo-brand-sub">Velas artesanales</span>
+          </span>
         </Link>
 
         <nav aria-label="Principal" className={`nav-links ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
@@ -2795,10 +2799,16 @@ function Store() {
                     </div>
                   );
                 })()}
-                <div style={{ padding: '1rem', backgroundColor: '#f9fafb', borderRadius: '8px', color: '#4b5563', lineHeight: '1.6' }}>
-                  <h3 style={{ margin: '0 0 0.5rem 0', color: '#374151', fontSize: '1rem' }}>Descripción</h3>
+                <div style={{ padding: '1rem', backgroundColor: 'var(--store-raised)', borderRadius: '8px', color: 'var(--store-text-secondary)', lineHeight: '1.6', border: '1px solid var(--store-hairline)' }}>
+                  <h3 style={{ margin: '0 0 0.5rem 0', color: 'var(--store-text)', fontSize: '1rem' }}>Descripción</h3>
                   <p style={{ margin: 0 }}>{liveSelected.descripcion || 'Sin descripción disponible.'}</p>
                 </div>
+
+                <CandleProfileCard
+                  product={liveSelected}
+                  selectedTamano={selectedTamano}
+                  selectedAroma={selectedAroma}
+                />
 
                 {aromasList.length > 0 && (
                   <div>

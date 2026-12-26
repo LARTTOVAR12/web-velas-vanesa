@@ -2918,14 +2918,41 @@ body.store-dark-body .kit-total-price {
 }
 
 .logo-container {
-  gap: 12px;
+  gap: 10px;
   font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
   font-size: clamp(1.22rem, 1.05rem + 0.5vw, 1.55rem);
-  line-height: 1.1;
+  line-height: 1.05;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--store-text);
   text-decoration: none;
+}
+
+.logo-wordmark {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.logo-brand-name {
+  display: block;
+}
+
+.logo-brand-sub {
+  display: block;
+  font-family: 'DM Sans', system-ui, sans-serif;
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--store-text-muted);
+}
+
+@media (max-width: 480px) {
+  .logo-brand-sub {
+    display: none;
+  }
 }
 
 .logo-img {
@@ -4579,6 +4606,108 @@ body.store-dark-body .kit-total-price {
 }
 
 /* Product Card Aroma Notes & Sticky Mobile Buy Bar */
+.candle-profile-card {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--store-raised);
+  border: 1px solid var(--store-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.candle-profile-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.candle-profile-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.candle-profile-label {
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--store-text-muted);
+}
+
+.candle-profile-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--store-text);
+}
+
+.candle-intensity-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.candle-intensity-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.candle-intensity-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--store-hairline);
+}
+
+.candle-intensity-dot.active {
+  background-color: var(--primary-color);
+}
+
+.candle-intensity-text {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--store-text);
+}
+
+.candle-profile-families {
+  padding-top: 8px;
+  border-top: 1px solid var(--store-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.candle-profile-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.candle-profile-tag {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background-color: var(--store-card);
+  border: 1px solid var(--store-hairline);
+  color: var(--store-text);
+}
+
+.candle-profile-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--store-text-secondary);
+}
+
+@media (max-width: 480px) {
+  .candle-profile-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .product-aromas-line {
   display: flex;
   align-items: center;
