@@ -51,16 +51,16 @@ export const SEASON_THEMES = {
       icons: ['🕯️', '✨', '🏮', '✨', '🕯️']
     },
     hero: {
-      badge: '✨ Edición 7 de Diciembre · Día de las Velitas',
-      titleLines: ['Ilumina la Noche', 'de las Velitas', 'con Luz Artesanal.'],
+      badge: 'Edición 7 de Diciembre · Día de las Velitas',
+      titleLines: ['Ilumina la noche', 'de las velitas', 'con luz artesanal'],
       subtitle: 'Velas de cera de soja y packs especiales hechos a mano para encender deseos en familia con aromas cálidos que perduran.',
-      ctaText: 'Ver Colección Velitas',
+      ctaText: 'Ver colección Velitas',
       image: '/seasons/velitas.webp',
       alt: 'Velas artesanales encendidas con faroles colombianos para el 7 de Diciembre'
     },
     giftsSection: {
-      eyebrow: '🕯️ Especial 7 de Diciembre',
-      title: 'Packs y Regalos para la Noche de las Velitas',
+      eyebrow: 'Especial 7 de Diciembre',
+      title: 'Packs y regalos para la Noche de las Velitas',
       subtitle: 'Enciende tus deseos con packs artesanales listos para compartir en familia, regalar a vecinos o llevar a tu celebración.',
       cards: [
         {
@@ -115,16 +115,16 @@ export const SEASON_THEMES = {
       icons: ['🎄', '✨', '🎁', '⭐', '🎄']
     },
     hero: {
-      badge: '🎄 Colección Especial de Navidad',
-      titleLines: ['Magia de Navidad,', 'Aromas que', 'Abrigan el Hogar.'],
+      badge: 'Colección especial de Navidad',
+      titleLines: ['Velas de Navidad,', 'aromas que', 'abrigan el hogar'],
       subtitle: 'Sorprende esta Navidad con velas artesanales de cera de soja, cajas de regalo listas para entregar y aromas cálidos de pino, canela y vainilla.',
-      ctaText: 'Ver Regalos de Navidad',
+      ctaText: 'Ver regalos de Navidad',
       image: '/seasons/navidad.webp',
       alt: 'Velas artesanales de Navidad rodeadas de regalos, ramas de pino y luces cálidas'
     },
     giftsSection: {
-      eyebrow: '🎄 Regalos de Navidad',
-      title: 'Regalos Navideños Listos para Sorprender',
+      eyebrow: 'Regalos de Navidad',
+      title: 'Regalos navideños listos para entregar',
       subtitle: 'Cajas artesanales con empaque festivo, tarjeta dedicatoria y los aromas más queridos de diciembre.',
       cards: [
         {
@@ -179,16 +179,16 @@ export const SEASON_THEMES = {
       icons: ['💐', '🌸', '🎁', '🌸', '💐']
     },
     hero: {
-      badge: '💐 Edición Especial · Día de la Madre',
-      titleLines: ['Un Regalo Cálido', 'y Único para', 'Consentir a Mamá.'],
+      badge: 'Edición especial · Día de la Madre',
+      titleLines: ['Un regalo cálido', 'y hecho a mano', 'para mamá'],
       subtitle: 'Velas aromáticas artesanales con notas florales y dulces, empacadas con lazo y tarjeta dedicatoria lista para emocionar a mamá.',
-      ctaText: 'Ver Regalos para Mamá',
+      ctaText: 'Ver regalos para mamá',
       image: '/seasons/madre.webp',
       alt: 'Velas artesanales con rosas, peonías y caja de regalo para el Día de la Madre'
     },
     giftsSection: {
-      eyebrow: '💐 Regalos para Mamá',
-      title: 'Detalles Aromáticos Pensados para Ella',
+      eyebrow: 'Regalos para mamá',
+      title: 'Detalles aromáticos pensados para ella',
       subtitle: 'Arma un regalo memorable con sus aromas favoritos y dedicatoria incluida.',
       cards: [
         {
@@ -243,16 +243,16 @@ export const SEASON_THEMES = {
       icons: ['💘', '🌹', '🎁', '🌹', '💘']
     },
     hero: {
-      badge: '💘 Edición Especial · Amor y Amistad',
-      titleLines: ['Enciende Momentos', 'Inolvidables con', 'Aromas que Enamoran.'],
+      badge: 'Edición especial · Amor y Amistad',
+      titleLines: ['Aromas artesanales', 'para celebrar', 'a quien quieres'],
       subtitle: 'Sorprende a tu persona favorita o amigo secreto con velas artesanales, cajas románticas y aromas envolventes.',
-      ctaText: 'Ver Regalos Románticos',
+      ctaText: 'Ver regalos románticos',
       image: '/seasons/amor.webp',
       alt: 'Velas artesanales románticas con pétalos de rosa borgoña y caja de regalo'
     },
     giftsSection: {
-      eyebrow: '💘 Regalos de Amor y Amistad',
-      title: 'Sorprende a tu Persona Favorita',
+      eyebrow: 'Regalos de Amor y Amistad',
+      title: 'Detalles para tu persona favorita',
       subtitle: 'Detalles listos para entregar en cenas románticas, aniversarios o amigo secreto.',
       cards: [
         {
@@ -307,16 +307,16 @@ export const SEASON_THEMES = {
       icons: ['🎃', '🍂', '🕯️', '🍁', '🎃']
     },
     hero: {
-      badge: '🎃 Edición Limitada · Otoño & Halloween',
-      titleLines: ['Noches de Otoño,', 'Aromas Especiados', 'y Calidez Ámbar.'],
+      badge: 'Edición limitada · Otoño y Halloween',
+      titleLines: ['Noches de otoño,', 'aromas especiados', 'y calidez ámbar'],
       subtitle: 'Descubre nuestras velas artesanales de temporada con notas de calabaza especiada, canela, manzana y maderas cálidas.',
-      ctaText: 'Explorar Edición Otoño',
+      ctaText: 'Explorar edición otoño',
       image: '/seasons/halloween.webp',
       alt: 'Velas artesanales de otoño en frascos ámbar con hojas secas, canela y mini calabazas'
     },
     giftsSection: {
-      eyebrow: '🎃 Edición de Octubre',
-      title: 'Packs de Otoño y Noches Acogedoras',
+      eyebrow: 'Edición de octubre',
+      title: 'Packs de otoño y noches acogedoras',
       subtitle: 'Aromas intensos y especiados por tiempo limitado para transformar tus tardes y noches.',
       cards: [
         {
@@ -371,16 +371,16 @@ export const SEASON_THEMES = {
       icons: ['🖤', '✨', '⚡', '✨', '🖤']
     },
     hero: {
-      badge: '🖤 BLACK FRIDAY · Ofertas Exclusivas',
-      titleLines: ['Lujo Artesanal', 'con Descuentos', 'Irrepetibles.'],
+      badge: 'Black Friday · Ofertas de temporada',
+      titleLines: ['Velas artesanales', 'con descuentos', 'de temporada'],
       subtitle: 'Adelanta tus regalos de diciembre y aprovecha precios especiales en velas de cera de soja, kits de regalo y descuentos por volumen.',
-      ctaText: 'Ver Ofertas Black Friday',
+      ctaText: 'Ver ofertas Black Friday',
       image: '/seasons/blackfriday.webp',
       alt: 'Velas artesanales de lujo en negro mate y dorado con cajas de regalo Black Friday'
     },
     giftsSection: {
-      eyebrow: '⚡ Black Friday · Adelanta tus Regalos',
-      title: 'Ahorra Más en Kits y Compras por Volumen',
+      eyebrow: 'Black Friday · Adelanta tus regalos',
+      title: 'Ahorra más en kits y compras por volumen',
       subtitle: 'Combina nuestras ofertas de temporada con kits armables antes de que se agote el stock.',
       cards: [
         {

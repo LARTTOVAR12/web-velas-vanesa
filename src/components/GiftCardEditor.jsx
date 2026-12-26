@@ -1,61 +1,4 @@
-export const GIFT_CARD_STYLES = {
-  clasica: {
-    id: 'clasica',
-    label: '🕯️ Clásica',
-    bg: 'linear-gradient(135deg, #fffdf9 0%, #f6efe7 100%)',
-    border: '#d5c3b6',
-    accent: '#9a6234',
-    text: '#1c1b1b',
-    motif: '🕯️ ✨'
-  },
-  navidad: {
-    id: 'navidad',
-    label: '🎄 Navidad',
-    bg: 'linear-gradient(135deg, #fef2f2 0%, #ecfdf5 100%)',
-    border: '#9b1c1c',
-    accent: '#14452f',
-    text: '#1f2937',
-    motif: '🎄 🎁 ⭐'
-  },
-  velitas: {
-    id: 'velitas',
-    label: '✨ Velitas 7 Dic',
-    bg: 'linear-gradient(135deg, #16203a 0%, #24355e 100%)',
-    border: '#f59e0b',
-    accent: '#fde68a',
-    text: '#fffbeb',
-    motif: '🕯️ ✨ 🏮'
-  },
-  madre: {
-    id: 'madre',
-    label: '💐 Mamá',
-    bg: 'linear-gradient(135deg, #fff5f8 0%, #fdf2f8 100%)',
-    border: '#db2777',
-    accent: '#a83b64',
-    text: '#4a1d31',
-    motif: '💐 🌸 🌷'
-  },
-  amor: {
-    id: 'amor',
-    label: '💘 Amor',
-    bg: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)',
-    border: '#be185d',
-    accent: '#be185d',
-    text: '#581230',
-    motif: '💘 🌹 ❤️'
-  },
-  cumpleanos: {
-    id: 'cumpleanos',
-    label: '🎂 Cumpleaños',
-    bg: 'linear-gradient(135deg, #fefce8 0%, #fff7ed 100%)',
-    border: '#d97706',
-    accent: '#b45309',
-    text: '#451a03',
-    motif: '🎂 🎉 ✨'
-  }
-};
-
-export const GIFT_CARD_STYLE_LIST = Object.values(GIFT_CARD_STYLES);
+import { GIFT_CARD_STYLES, GIFT_CARD_STYLE_LIST } from '../utils/giftCardStyles';
 
 export default function GiftCardEditor({ enabled, value, onToggle, onChange }) {
   const safeValue = {
@@ -67,26 +10,29 @@ export default function GiftCardEditor({ enabled, value, onToggle, onChange }) {
   const activeStyle = GIFT_CARD_STYLES[safeValue.estilo];
 
   return (
-    <div className="gift-card-editor-box" style={{
-      border: `1px solid ${enabled ? 'var(--primary-color)' : 'var(--border-color)'}`,
-      borderRadius: '12px',
-      padding: '0.85rem',
-      backgroundColor: enabled ? 'var(--card-bg)' : 'var(--sage-green)',
-      marginBottom: '0.9rem'
-    }}>
-      <label style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', cursor: 'pointer', fontWeight: 700, fontSize: '0.88rem', color: 'var(--brand-black)' }}>
+    <div
+      className="gift-card-editor-box"
+      style={{
+        border: `1px solid ${enabled ? 'var(--primary-color)' : 'var(--store-hairline)'}`,
+        borderRadius: '12px',
+        padding: '12px 14px',
+        backgroundColor: enabled ? 'var(--store-card)' : 'var(--store-raised)',
+        marginBottom: '16px'
+      }}
+    >
+      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 500, fontSize: '14px', color: 'var(--store-text)' }}>
         <input
           type="checkbox"
           checked={Boolean(enabled)}
           onChange={(e) => onToggle?.(e.target.checked)}
-          style={{ width: '1.05rem', height: '1.05rem', accentColor: 'var(--primary-color)', cursor: 'pointer' }}
+          style={{ width: '16px', height: '16px', accentColor: 'var(--primary-color)', cursor: 'pointer' }}
         />
-        <span>💌 Incluir tarjeta dedicatoria gratis</span>
+        <span>Incluir tarjeta dedicatoria sin costo</span>
       </label>
 
       {enabled && (
-        <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+        <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             {GIFT_CARD_STYLE_LIST.map((st) => {
               const selected = safeValue.estilo === st.id;
               return (
@@ -95,14 +41,15 @@ export default function GiftCardEditor({ enabled, value, onToggle, onChange }) {
                   type="button"
                   onClick={() => onChange?.({ ...safeValue, estilo: st.id })}
                   style={{
-                    padding: '0.28rem 0.6rem',
-                    borderRadius: '999px',
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
+                    height: '30px',
+                    padding: '0 10px',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                    fontWeight: selected ? 500 : 400,
                     cursor: 'pointer',
-                    border: selected ? `1.5px solid ${st.border}` : '1px solid #d1d5db',
-                    backgroundColor: selected ? '#ffffff' : '#f3f4f6',
-                    color: '#1f2937'
+                    border: selected ? '1px solid var(--primary-color)' : '1px solid var(--store-hairline)',
+                    backgroundColor: selected ? 'var(--store-raised)' : 'var(--store-card)',
+                    color: 'var(--store-text)'
                   }}
                 >
                   {st.label}
@@ -111,58 +58,57 @@ export default function GiftCardEditor({ enabled, value, onToggle, onChange }) {
             })}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             <input
               type="text"
               maxLength={80}
-              placeholder="Para: (ej. Mamá)"
+              placeholder="Para"
               value={safeValue.para}
               onChange={(e) => onChange?.({ ...safeValue, para: e.target.value })}
-              style={{ width: '100%', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.84rem' }}
+              style={{ width: '100%', height: '38px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)' }}
             />
             <input
               type="text"
               maxLength={80}
-              placeholder="De: (tu nombre)"
+              placeholder="De"
               value={safeValue.de}
               onChange={(e) => onChange?.({ ...safeValue, de: e.target.value })}
-              style={{ width: '100%', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.84rem' }}
+              style={{ width: '100%', height: '38px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)' }}
             />
           </div>
 
           <textarea
             rows={2}
             maxLength={240}
-            placeholder="Escribe tu mensaje especial..."
+            placeholder="Escribe tu dedicatoria"
             value={safeValue.mensaje}
             onChange={(e) => onChange?.({ ...safeValue, mensaje: e.target.value })}
-            style={{ width: '100%', padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.84rem', fontFamily: 'inherit', resize: 'vertical' }}
+            style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)' }}
           />
 
           {/* Vista previa en vivo */}
           <div style={{
-            background: activeStyle.bg,
-            border: `1.5px dashed ${activeStyle.border}`,
-            borderRadius: '12px',
-            padding: '0.85rem 1rem',
+            backgroundColor: activeStyle.bg,
+            border: `1px solid ${activeStyle.border}`,
+            borderRadius: '10px',
+            padding: '16px',
             color: activeStyle.text,
             textAlign: 'center'
           }}>
-            <div style={{ fontSize: '0.9rem', letterSpacing: '3px', marginBottom: '0.25rem' }}>{activeStyle.motif}</div>
-            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: activeStyle.accent }}>
-              Para: {safeValue.para.trim() || 'Alguien especial'}
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 500, color: activeStyle.accent }}>
+              <span className="wax-dot" style={{ backgroundColor: activeStyle.accent }} aria-hidden="true" />
+              <span>Para: {safeValue.para.trim() || 'Alguien especial'}</span>
             </div>
             <p style={{
-              margin: '0.35rem 0',
-              fontFamily: 'Playfair Display, serif',
-              fontStyle: 'italic',
-              fontSize: '0.9rem',
-              lineHeight: 1.45,
+              margin: '8px 0',
+              fontFamily: 'Playfair Display, Georgia, serif',
+              fontSize: '15px',
+              lineHeight: 1.5,
               wordBreak: 'break-word'
             }}>
-              “{safeValue.mensaje.trim() || 'Que esta luz ilumine tus mejores momentos.'}”
+              “{safeValue.mensaje.trim() || 'Que esta luz acompañe tus mejores momentos.'}”
             </p>
-            <div style={{ fontSize: '0.76rem', opacity: 0.85, fontWeight: 600 }}>
+            <div style={{ fontSize: '12px', opacity: 0.78, fontWeight: 500 }}>
               Con cariño, {safeValue.de.trim() || 'Velitas Vanesa'}
             </div>
           </div>

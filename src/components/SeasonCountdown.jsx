@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
+import { ClockIcon } from './StoreIcons';
 
 const parseTargetTime = (dateStr) => {
   if (!dateStr || typeof dateStr !== 'string') return null;
   const trimmed = dateStr.trim();
   if (!trimmed) return null;
-  // Si viene solo YYYY-MM-DD, apuntar al final de ese día (23:59:59 hora local)
   const normalized = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T23:59:59` : trimmed;
   const ms = new Date(normalized).getTime();
   return Number.isFinite(ms) ? ms : null;
@@ -46,7 +46,8 @@ export default function SeasonCountdown({ enabled, targetDate, label }) {
   return (
     <div className="season-countdown-box" role="timer" aria-live="off">
       <div className="season-countdown-label">
-        ⏳ {label?.trim() || 'Tiempo restante de temporada'}
+        <ClockIcon size={14} />
+        <span>{label?.trim() || 'Tiempo restante de temporada'}</span>
       </div>
       <div className="season-countdown-digits">
         <span className="countdown-unit">

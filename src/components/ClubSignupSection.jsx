@@ -77,7 +77,7 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
 
       Swal.fire({
         icon: 'success',
-        title: '¡Bienvenida/o al Club!',
+        title: 'Registro completado',
         text: welcomeCoupon
           ? `Tu cupón de bienvenida es ${welcomeCoupon}. Puedes copiarlo o aplicarlo ahora mismo.`
           : 'Gracias por suscribirte. Te mantendremos al tanto de nuestras colecciones especiales.',
@@ -111,29 +111,30 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
   return (
     <section id="club-section" className="club-section" aria-labelledby="club-section-title">
       <div className="club-card">
-        <span className="club-pill">💌 Club Velitas Vanesa</span>
-        <h2 id="club-section-title" style={{ margin: '0.5rem 0 0.35rem', fontFamily: 'serif', fontSize: '1.8rem', color: '#1f2937' }}>
+        <span className="section-kicker">
+          <span className="wax-dot" aria-hidden="true" />
+          Club Velitas Vanesa
+        </span>
+        <h2 id="club-section-title" className="club-title">
           {title}
         </h2>
-        <p style={{ margin: '0 auto 1.25rem', maxWidth: '580px', fontSize: '0.94rem', color: '#57534e', lineHeight: 1.55 }}>
+        <p className="club-subtitle">
           {subtitle}
           {welcomeCoupon && !joined && (
-            <strong style={{ color: '#9a6234' }}> ¡Recibe un cupón de bienvenida al instante!</strong>
+            <strong className="club-coupon-hint"> Incluye un cupón de bienvenida al registrarte.</strong>
           )}
         </p>
 
         {joined ? (
           <div className="club-joined-box">
-            <div style={{ fontWeight: 700, color: '#065f46', fontSize: '0.98rem' }}>
-              ✨ ¡Ya haces parte del Club Velitas Vanesa!
+            <div className="club-joined-title">
+              Ya haces parte del Club Velitas Vanesa
             </div>
             {welcomeCoupon && (
-              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                <span style={{ fontSize: '0.84rem', color: '#374151' }}>Tu cupón de bienvenida:</span>
-                <code style={{ background: '#ffffff', border: '1.5px dashed #9a6234', color: '#7c4a21', fontWeight: 800, fontSize: '1rem', padding: '0.3rem 0.85rem', borderRadius: '8px', letterSpacing: '0.6px' }}>
-                  {welcomeCoupon}
-                </code>
-                <button type="button" onClick={handleCopyCoupon} className="btn-secondary" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}>
+              <div className="club-joined-actions">
+                <span className="club-joined-label">Tu cupón de bienvenida:</span>
+                <code className="club-coupon-code">{welcomeCoupon}</code>
+                <button type="button" onClick={handleCopyCoupon} className="btn-secondary">
                   Copiar
                 </button>
                 {typeof onApplyWelcomeCoupon === 'function' && (
@@ -141,7 +142,6 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
                     type="button"
                     onClick={() => onApplyWelcomeCoupon(welcomeCoupon)}
                     className="btn-primary"
-                    style={{ padding: '0.42rem 0.9rem', fontSize: '0.8rem' }}
                   >
                     Usar en el carrito
                   </button>
@@ -155,7 +155,7 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
               type="text"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              placeholder="Tu nombre (opcional)"
+              placeholder="Nombre (opcional)"
               maxLength={150}
               aria-label="Tu nombre"
               className="club-input"
@@ -165,7 +165,7 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
               required
               value={contacto}
               onChange={(e) => setContacto(e.target.value)}
-              placeholder="Tu correo o WhatsApp"
+              placeholder="Correo o WhatsApp"
               maxLength={254}
               aria-label="Tu correo electrónico o número de WhatsApp"
               className="club-input"
@@ -176,15 +176,16 @@ export default function ClubSignupSection({ storeConfig = {}, onApplyWelcomeCoup
           </form>
         )}
 
-        <p style={{ margin: '0.85rem 0 0', fontSize: '0.76rem', color: '#78716c' }}>
+        <p className="club-legal">
           Sin spam. Al registrarte aceptas nuestra{' '}
           <button
             type="button"
             onClick={onOpenPrivacy}
-            style={{ background: 'none', border: 'none', padding: 0, color: '#9a6234', textDecoration: 'underline', cursor: 'pointer', fontSize: 'inherit', fontWeight: 600 }}
+            className="inline-link-btn"
           >
             Política de Privacidad (Ley 1581)
-          </button>.
+          </button>
+          .
         </p>
       </div>
     </section>

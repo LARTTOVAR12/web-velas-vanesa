@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "sitemap": "node scripts/generate-sitemap.js",
+    "deploy": "npm run sitemap && npm run build && firebase deploy --only hosting",
     "lint": "oxlint",
     "preview": "vite preview"
   },

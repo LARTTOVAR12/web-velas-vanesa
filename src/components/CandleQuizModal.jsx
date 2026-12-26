@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
 import AccessibleModal from './AccessibleModal';
+import { CloseIcon, RefreshIcon } from './StoreIcons';
 import { getResponsiveCloudinaryUrl } from '../cloudinary';
 import { formatCOP, getProductPriceBounds } from '../utils/storeHelpers';
 import { normalizeSearchText, productMatchesAromaFamily } from '../utils/aromaFamilies';
@@ -8,36 +9,35 @@ const QUIZ_STEPS = [
   {
     id: 'space',
     title: '¿Para qué espacio u ocasión la buscas?',
-    subtitle: 'Elige la opción que mejor describa tu momento.',
+    subtitle: 'Elige la opción que mejor describa tu momento',
     options: [
-      { id: 'relax', icon: '🛁', label: 'Habitación / Descanso', desc: 'Aromas suaves para dormir y desconectar', keywords: ['lavanda', 'manzanilla', 'eucalipto', 'suave', 'descanso', 'spa', 'relaj'] },
-      { id: 'living', icon: '🛋️', label: 'Sala / Recibir visitas', desc: 'Aromas cálidos y acogedores que llenan el espacio', keywords: ['vainilla', 'canela', 'madera', 'ambar', 'cafe', 'hogar', 'calid'] },
-      { id: 'gift', icon: '🎁', label: 'Para regalar', desc: 'Detalles especiales que encantan a cualquiera', keywords: ['regalo', 'kit', 'rosa', 'fruto', 'dulce', 'navidad', 'especial'] },
-      { id: 'focus', icon: '💻', label: 'Estudio / Oficina', desc: 'Notas frescas y limpias para concentrarse', keywords: ['citric', 'limon', 'naranja', 'menta', 'fresc', 'te verde', 'eucalipto'] }
+      { id: 'relax', label: 'Habitación y descanso', desc: 'Aromas suaves para dormir y desconectar', keywords: ['lavanda', 'manzanilla', 'eucalipto', 'suave', 'descanso', 'spa', 'relaj'] },
+      { id: 'living', label: 'Sala y visitas', desc: 'Aromas cálidos y acogedores que llenan el espacio', keywords: ['vainilla', 'canela', 'madera', 'ambar', 'cafe', 'hogar', 'calid'] },
+      { id: 'gift', label: 'Para regalar', desc: 'Detalles especiales listos para sorprender', keywords: ['regalo', 'kit', 'rosa', 'fruto', 'dulce', 'navidad', 'especial'] },
+      { id: 'focus', label: 'Estudio u oficina', desc: 'Notas frescas y limpias para concentrarse', keywords: ['citric', 'limon', 'naranja', 'menta', 'fresc', 'te verde', 'eucalipto'] }
     ]
   },
   {
     id: 'mood',
     title: '¿Qué sensación quieres transmitir?',
-    subtitle: 'Esto nos ayuda a afinar las notas aromáticas.',
+    subtitle: 'Esto nos ayuda a afinar las notas aromáticas',
     options: [
-      { id: 'cozy', icon: '🔥', label: 'Calidez y abrazo', desc: 'Dulce, especiado o amaderado', families: ['dulces', 'maderas'] },
-      { id: 'fresh', icon: '🌿', label: 'Frescura y limpieza', desc: 'Cítrico, herbal o botánico', families: ['citricos', 'herbales'] },
-      { id: 'floral', icon: '🌸', label: 'Romance y delicadeza', desc: 'Floral, elegante y femenino', families: ['florales', 'frutales'] },
-      { id: 'surprise', icon: '✨', label: 'Sorpréndeme', desc: 'Lo más querido y versátil de la tienda', families: [] }
+      { id: 'cozy', label: 'Calidez y abrazo', desc: 'Dulce, especiado o amaderado', families: ['dulce', 'amaderado'] },
+      { id: 'fresh', label: 'Frescura y limpieza', desc: 'Cítrico, herbal o botánico', families: ['fresco', 'relajante'] },
+      { id: 'floral', label: 'Romance y delicadeza', desc: 'Floral y delicado', families: ['floral'] },
+      { id: 'surprise', label: 'Sorpréndeme', desc: 'Lo más versátil de nuestra colección', families: [] }
     ]
   },
   {
     id: 'family',
     title: '¿Qué familia de aromas te atrae más?',
-    subtitle: 'Último paso para descubrir tu vela perfecta.',
+    subtitle: 'Último paso para recomendar tus velas',
     options: [
-      { id: 'dulces', icon: '🍮', label: 'Dulces y Vainilla', desc: 'Vainilla, caramelo, coco, café' },
-      { id: 'florales', icon: '💐', label: 'Florales', desc: 'Rosas, lavanda, jazmín, peonía' },
-      { id: 'citricos', icon: '🍊', label: 'Cítricos y Frescos', desc: 'Naranja, limón, mandarina, bergamota' },
-      { id: 'frutales', icon: '🍓', label: 'Frutales', desc: 'Frutos rojos, manzana, maracuyá, mango' },
-      { id: 'maderas', icon: '🌲', label: 'Maderas y Especias', desc: 'Canela, pino, sándalo, ámbar' },
-      { id: 'herbales', icon: '🍃', label: 'Herbales / Spa', desc: 'Eucalipto, menta, romero, té verde' }
+      { id: 'dulce', label: 'Dulces y vainilla', desc: 'Vainilla, caramelo, coco, café' },
+      { id: 'floral', label: 'Florales', desc: 'Rosas, lavanda, jazmín, peonía' },
+      { id: 'fresco', label: 'Cítricos y frescos', desc: 'Naranja, limón, menta, eucalipto' },
+      { id: 'amaderado', label: 'Maderas y especias', desc: 'Canela, pino, sándalo, ámbar' },
+      { id: 'relajante', label: 'Relajantes y spa', desc: 'Lavanda, manzanilla, té blanco' }
     ]
   }
 ];
@@ -127,56 +127,46 @@ export default function CandleQuizModal({
       onClose={handleClose}
       labelledBy="candle-quiz-title"
       overlayStyle={{ zIndex: 2200 }}
-      contentStyle={{ maxWidth: '640px', width: '94%', padding: '1.75rem', borderRadius: '18px' }}
+      contentStyle={{ maxWidth: '620px', width: '94%', padding: '24px', borderRadius: '16px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)' }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '1rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px', marginBottom: '16px' }}>
         <div>
-          <span style={{
-            display: 'inline-block',
-            fontSize: '0.74rem',
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.8px',
-            color: 'var(--primary-color)',
-            backgroundColor: 'var(--sage-green)',
-            padding: '0.2rem 0.65rem',
-            borderRadius: '999px',
-            marginBottom: '0.4rem'
-          }}>
-            🧠 Asistente de Aromas
+          <span className="section-kicker" style={{ marginBottom: '4px' }}>
+            <span className="wax-dot" aria-hidden="true" />
+            Guía de aromas
           </span>
-          <h2 id="candle-quiz-title" style={{ margin: 0, fontSize: '1.35rem', color: 'var(--brand-black)' }}>
-            {showResults ? '✨ Tus velas recomendadas' : currentStep.title}
+          <h2 id="candle-quiz-title" style={{ margin: 0, fontFamily: 'Playfair Display, Georgia, serif', fontSize: '24px', fontWeight: 400, color: 'var(--store-text)' }}>
+            {showResults ? 'Velas recomendadas para ti' : currentStep.title}
           </h2>
-          <p style={{ margin: '0.25rem 0 0', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+          <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--store-text-secondary)' }}>
             {showResults
-              ? 'Seleccionamos estas opciones de nuestro catálogo según tus preferencias.'
+              ? 'Seleccionamos estas opciones de nuestro catálogo según tus respuestas'
               : currentStep.subtitle}
           </p>
         </div>
         <button
           type="button"
           onClick={handleClose}
-          aria-label="Cerrar asistente de aromas"
-          style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#6b7280', lineHeight: 1 }}
+          aria-label="Cerrar guía de aromas"
+          className="icon-btn"
         >
-          ×
+          <CloseIcon size={18} />
         </button>
       </div>
 
       {/* Barra de progreso */}
-      <div style={{ height: '6px', backgroundColor: '#f3f4f6', borderRadius: '999px', overflow: 'hidden', marginBottom: '1.25rem' }}>
+      <div style={{ height: '4px', backgroundColor: 'var(--store-hairline)', borderRadius: '4px', overflow: 'hidden', marginBottom: '20px' }}>
         <div style={{
           height: '100%',
           width: `${progressPct}%`,
           backgroundColor: 'var(--primary-color)',
-          transition: 'width 0.3s ease'
+          transition: 'width 260ms var(--ease-out)'
         }} />
       </div>
 
       {!showResults ? (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
             {currentStep.options.map((opt) => {
               const isSelected = answers[currentStep.id] === opt.id;
               return (
@@ -185,19 +175,29 @@ export default function CandleQuizModal({
                   type="button"
                   onClick={() => handlePickOption(currentStep.id, opt.id)}
                   className={`quiz-option-btn ${isSelected ? 'selected' : ''}`}
+                  style={{
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: '4px',
+                    padding: '14px 16px',
+                    borderRadius: '12px',
+                    border: `1px solid ${isSelected ? 'var(--primary-color)' : 'var(--store-hairline)'}`,
+                    backgroundColor: isSelected ? 'var(--store-raised)' : 'var(--store-bg)',
+                    textAlign: 'left'
+                  }}
                 >
-                  <span style={{ fontSize: '1.5rem', lineHeight: 1 }} aria-hidden="true">{opt.icon}</span>
-                  <div style={{ textAlign: 'left' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--brand-black)' }}>{opt.label}</div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>{opt.desc}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 500, fontSize: '14px', color: 'var(--store-text)' }}>
+                    {isSelected && <span className="wax-dot" aria-hidden="true" />}
+                    <span>{opt.label}</span>
                   </div>
+                  <div style={{ fontSize: '13px', color: 'var(--store-text-secondary)', lineHeight: 1.4 }}>{opt.desc}</div>
                 </button>
               );
             })}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
-            <span style={{ fontSize: '0.8rem', color: '#6b7280' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
+            <span className="tabular-nums" style={{ fontSize: '13px', color: 'var(--store-text-muted)' }}>
               Paso {stepIndex + 1} de {QUIZ_STEPS.length}
             </span>
             {stepIndex > 0 && (
@@ -205,9 +205,9 @@ export default function CandleQuizModal({
                 type="button"
                 className="btn-secondary"
                 onClick={() => setStepIndex(stepIndex - 1)}
-                style={{ padding: '0.45rem 0.9rem', fontSize: '0.84rem' }}
+                style={{ minHeight: '36px', padding: '0 14px', fontSize: '13px' }}
               >
-                ← Anterior
+                Anterior
               </button>
             )}
           </div>
@@ -215,45 +215,54 @@ export default function CandleQuizModal({
       ) : (
         <>
           {recommendations.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#6b7280', padding: '1.5rem 0' }}>
+            <p style={{ textAlign: 'center', color: 'var(--store-text-muted)', padding: '24px 0', fontSize: '14px' }}>
               No encontramos productos disponibles en este momento.
             </p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {recommendations.map(({ product, matchPct }) => {
                 const img = product.image || product.imageUrl || '/logo.jpg';
                 const { minPrice } = getProductPriceBounds(product);
                 return (
-                  <div key={product.id} className="quiz-result-card">
+                  <div
+                    key={product.id}
+                    className="quiz-result-card"
+                    style={{
+                      padding: '12px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--store-hairline)',
+                      backgroundColor: 'var(--store-bg)'
+                    }}
+                  >
                     <img
                       src={img.startsWith('/') ? img : getResponsiveCloudinaryUrl(img, 240)}
                       alt={product.nombre}
-                      style={{ width: '76px', height: '76px', objectFit: 'cover', borderRadius: '10px', flexShrink: 0 }}
+                      style={{ width: '72px', height: '72px', objectFit: 'cover', borderRadius: '8px', flexShrink: 0 }}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--brand-black)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 500, fontSize: '15px', color: 'var(--store-text)' }}>
                           {product.nombre}
                         </span>
-                        <span style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 700,
-                          padding: '0.14rem 0.5rem',
-                          borderRadius: '999px',
-                          backgroundColor: '#dcfce7',
-                          color: '#166534'
+                        <span className="tabular-nums" style={{
+                          fontSize: '12px',
+                          fontWeight: 500,
+                          padding: '2px 8px',
+                          borderRadius: '6px',
+                          backgroundColor: 'var(--store-raised)',
+                          color: 'var(--primary-color)'
                         }}>
                           {matchPct}% afinidad
                         </span>
                       </div>
-                      <div style={{ fontSize: '0.8rem', color: '#6b7280', marginTop: '0.15rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div style={{ fontSize: '13px', color: 'var(--store-text-secondary)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {product.descripcion || product.categoria || 'Vela artesanal de cera de soja'}
                       </div>
-                      <div style={{ fontWeight: 700, color: 'var(--primary-color)', marginTop: '0.25rem', fontSize: '0.92rem' }}>
+                      <div className="tabular-nums" style={{ fontWeight: 500, color: 'var(--store-text)', marginTop: '4px', fontSize: '14px' }}>
                         ${formatCOP(minPrice)}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flexShrink: 0 }}>
                       <button
                         type="button"
                         className="btn-primary"
@@ -261,9 +270,9 @@ export default function CandleQuizModal({
                           onQuickAdd?.(product);
                           handleClose();
                         }}
-                        style={{ padding: '0.45rem 0.8rem', fontSize: '0.8rem' }}
+                        style={{ minHeight: '34px', padding: '0 12px', fontSize: '13px' }}
                       >
-                        + Carrito
+                        Añadir
                       </button>
                       <button
                         type="button"
@@ -272,9 +281,9 @@ export default function CandleQuizModal({
                           handleClose();
                           onSelectProduct?.(product);
                         }}
-                        style={{ padding: '0.38rem 0.8rem', fontSize: '0.78rem' }}
+                        style={{ minHeight: '32px', padding: '0 12px', fontSize: '12px' }}
                       >
-                        Ver vela
+                        Ver detalle
                       </button>
                     </div>
                   </div>
@@ -283,20 +292,21 @@ export default function CandleQuizModal({
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
             <button
               type="button"
               className="btn-secondary"
               onClick={resetQuiz}
-              style={{ padding: '0.48rem 0.95rem', fontSize: '0.84rem' }}
+              style={{ minHeight: '36px', padding: '0 14px', fontSize: '13px' }}
             >
-              🔄 Repetir quiz
+              <RefreshIcon size={14} />
+              Repetir guía
             </button>
             <button
               type="button"
               className="btn-primary"
               onClick={handleClose}
-              style={{ padding: '0.48rem 1rem', fontSize: '0.84rem' }}
+              style={{ minHeight: '36px', padding: '0 16px', fontSize: '13px' }}
             >
               Seguir explorando
             </button>

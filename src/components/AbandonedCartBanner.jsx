@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { formatCOP } from '../utils/storeHelpers';
+import { CloseIcon } from './StoreIcons';
 
 export default function AbandonedCartBanner({
   cartCount = 0,
@@ -25,12 +26,12 @@ export default function AbandonedCartBanner({
     <div className="abandoned-cart-pill" role="status">
       <button
         type="button"
-        className="abandoned-cart-main"
+        className="abandoned-cart-main tabular-nums"
         onClick={onOpenCart}
       >
-        <span>🕯️</span>
+        <span className="wax-dot" aria-hidden="true" />
         <span>
-          Tienes <strong>{cartCount}</strong> {cartCount === 1 ? 'vela guardada' : 'velas guardadas'} (${formatCOP(cartSubtotal)}) · <u>Retomar pedido</u>
+          <strong>{cartCount}</strong> {cartCount === 1 ? 'vela en tu carrito' : 'velas en tu carrito'} (${formatCOP(cartSubtotal)}) · <u>Retomar pedido</u>
         </span>
       </button>
       <button
@@ -39,7 +40,7 @@ export default function AbandonedCartBanner({
         aria-label="Ocultar recordatorio de carrito"
         onClick={() => setDismissed(true)}
       >
-        ×
+        <CloseIcon size={14} />
       </button>
     </div>
   );

@@ -14,7 +14,14 @@ import {
   StarIcon,
   MenuIcon,
   HeartIcon,
-  ShareIcon
+  ShareIcon,
+  SunIcon,
+  MoonIcon,
+  MapPinIcon,
+  PhoneIcon,
+  InstagramIcon,
+  SmartphoneIcon,
+  ArrowRightIcon
 } from './components/StoreIcons';
 import AccessibleModal from './components/AccessibleModal';
 import HeroCarousel from './components/HeroCarousel';
@@ -125,37 +132,6 @@ function Store() {
       // ignore storage quota/privacy errors
     }
   }, [favorites]);
-
-  useEffect(() => {
-    let alreadyShown = false;
-    try {
-      alreadyShown = Boolean(sessionStorage.getItem('cart_reminder_shown'));
-    } catch {
-      alreadyShown = true;
-    }
-    if (cart.length > 0 && !alreadyShown) {
-      Swal.fire({
-        title: '¡Tienes productos guardados!',
-        text: 'Dejaste algunas velas en tu carrito. ¿Quieres continuar con tu compra?',
-        icon: 'info',
-        showCancelButton: true,
-        confirmButtonColor: '#f97316',
-        cancelButtonColor: '#6c757d',
-        confirmButtonText: 'Sí, ir al carrito',
-        cancelButtonText: 'Seguir comprando'
-      }).then((result) => {
-        if (result.isConfirmed) {
-          setShowCart(true);
-        }
-      });
-      try {
-        sessionStorage.setItem('cart_reminder_shown', 'true');
-      } catch {
-        // ignore storage errors
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const [showCart, setShowCart] = useState(false);
   const [checkoutData, setCheckoutData] = useState(() => {
     const defaults = { nombre: '', email: '', telefono: '', direccion: '', ubicacion: 'bogota', metodoPago: 'Nequi', notaPedido: '' };
@@ -564,20 +540,20 @@ function Store() {
         : `En Bogotá y la Sabana el envío cuesta $${formatCOP(shipCost)}`);
     return [
       {
-        q: '🕯️ ¿Cómo hacer que mi vela de cera de soja dure más tiempo?',
+        q: '¿Cómo hacer que mi vela de cera de soja dure más tiempo?',
         a: 'En el primer encendido, deja que la cera se derrita por completo hasta los bordes del envase (aprox. 2 a 3 horas) para evitar el efecto túnel. Recorta la mecha a 5 mm antes de cada uso y evita corrientes de aire.'
       },
       {
-        q: '🚚 ¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
+        q: '¿Cuánto tarda mi pedido y cuánto cuesta el envío?',
         a: `${bogotaCopy}. Para el resto del país enviamos por transportadora con flete contra entrega (2 a 10 días hábiles).`
       },
       {
-        q: '💳 ¿Qué métodos de pago aceptan?',
+        q: '¿Qué métodos de pago aceptan?',
         a: 'Aceptamos Nequi, Daviplata, Transferencia Bancaria / Bre-B y Contra Entrega en Bogotá y Sabana. Puedes adjuntar tu comprobante directamente al hacer el pedido o desde la sección "Mis Pedidos".'
       },
       {
-        q: '🎉 ¿Hacen velas personalizadas para bodas, cumpleaños o empresas?',
-        a: '¡Sí! Personalizamos aromas, colores y etiquetas desde 10 unidades. Usa el botón "Cotizar Evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
+        q: '¿Hacen velas personalizadas para bodas, cumpleaños o empresas?',
+        a: 'Sí, personalizamos aromas, colores y etiquetas desde 10 unidades. Usa la opción "Cotizar evento" en el menú superior y te enviaremos una propuesta a tu WhatsApp.'
       }
     ];
   }, [storeConfig.shippingBogota, storeConfig.shippingFreeThreshold]);
@@ -2038,17 +2014,17 @@ function Store() {
 
       <header className="header">
         <Link to="/" className="logo-container">
-          <img src="/logo.jpg" alt="Velitas Vanesa" width={40} height={40} className="logo-img" />
+          <img src="/logo-thumb.webp" alt="Velitas Vanesa" width={40} height={40} decoding="async" className="logo-img" />
           <span>Velitas Vanesa</span>
         </Link>
 
         <nav aria-label="Principal" className={`nav-links ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
           <a href="#main-content" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Tienda</a>
           <a href="#products-section" onClick={(e) => { e.preventDefault(); document.getElementById('products-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Catálogo</a>
-          <button type="button" className="nav-action-btn" onClick={() => { openKitBuilder(3); setIsMobileMenuOpen(false); }} style={{ color: '#9a6234', fontWeight: 700 }}>🎁 Armar Kit</button>
-          <button type="button" className="nav-action-btn" onClick={() => { setShowQuoteModal(true); setIsMobileMenuOpen(false); }} style={{ color: '#7c3aed', fontWeight: 700 }}>Cotizar Evento</button>
+          <button type="button" className="nav-action-btn" onClick={() => { openKitBuilder(3); setIsMobileMenuOpen(false); }}>Armar kit</button>
+          <button type="button" className="nav-action-btn" onClick={() => { setShowQuoteModal(true); setIsMobileMenuOpen(false); }}>Cotizar evento</button>
           <a href="#nosotros-section" onClick={(e) => { e.preventDefault(); document.getElementById('nosotros-section')?.scrollIntoView({ behavior: 'smooth' }); setIsMobileMenuOpen(false); }}>Nosotros</a>
-          <button type="button" className="nav-action-btn" onClick={() => { setShowTrackModal(true); setIsMobileMenuOpen(false); }} style={{ color: 'var(--primary-color)', fontWeight: 700 }}>Rastrear Pedido</button>
+          <button type="button" className="nav-action-btn" onClick={() => { setShowTrackModal(true); setIsMobileMenuOpen(false); }}>Rastrear pedido</button>
         </nav>
 
         <div className="header-actions">
@@ -2137,7 +2113,7 @@ function Store() {
             title={darkMode ? 'Modo claro' : 'Modo oscuro'}
             onClick={() => setDarkMode((prev) => !prev)}
           >
-            {darkMode ? '☀️' : '🌙'}
+            {darkMode ? <SunIcon size={18} /> : <MoonIcon size={18} />}
           </button>
           
           {/* USER ICON / LOGIN LOGIC */}
@@ -2176,46 +2152,18 @@ function Store() {
           </div>
 
           <button className="icon-btn" style={{ position: 'relative' }} aria-label="Favoritos" onClick={() => setShowFavorites(true)}>
-            <HeartIcon filled={favoriteProducts.length > 0} size={22} />
+            <HeartIcon filled={favoriteProducts.length > 0} size={18} />
             {favoriteProducts.length > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-5px',
-                right: '-5px',
-                backgroundColor: '#e11d48',
-                color: 'white',
-                fontSize: '0.7rem',
-                fontWeight: 'bold',
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <span className="icon-count-badge tabular-nums">
                 {favoriteProducts.length}
               </span>
             )}
           </button>
 
           <button type="button" className="icon-btn cart-btn" style={{ position: 'relative' }} aria-label="Abrir carrito de compras" onClick={() => setShowCart(true)}>
-            <CartIcon />
+            <CartIcon size={18} />
             {cart.length > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-5px',
-                right: '-5px',
-                backgroundColor: 'var(--primary-color)',
-                color: 'white',
-                fontSize: '0.7rem',
-                fontWeight: 'bold',
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <span className="icon-count-badge icon-count-accent tabular-nums">
                 {cart.reduce((a, b) => a + b.quantity, 0)}
               </span>
             )}
@@ -2234,35 +2182,17 @@ function Store() {
     </header>
 
       {storeConfig.vacationMode && (
-        <div role="status" style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '1rem', textAlign: 'center', fontWeight: 'bold', borderBottom: '1px solid #f87171' }}>
-          ⚠️ La tienda se encuentra en modo mantenimiento/vacaciones. No estamos recibiendo pedidos por el momento.
+        <div role="status" className="store-notice store-notice-danger">
+          La tienda se encuentra en modo pausa. No estamos recibiendo pedidos por el momento.
         </div>
       )}
 
-      {!storeConfig.vacationMode && storeConfig.specialNoticeEnabled && storeConfig.specialNoticeText && (() => {
-        const noticePalette = storeConfig.specialNoticeType === 'warning'
-          ? { bg: '#fffbeb', color: '#92400e', border: '#fcd34d', icon: '📅' }
-          : storeConfig.specialNoticeType === 'promo'
-            ? { bg: '#ecfdf5', color: '#065f46', border: '#a7f3d0', icon: '✨' }
-            : { bg: '#eff6ff', color: '#1e40af', border: '#bfdbfe', icon: 'ℹ️' };
-        return (
-          <div
-            role="status"
-            style={{
-              backgroundColor: noticePalette.bg,
-              color: noticePalette.color,
-              borderBottom: `1px solid ${noticePalette.border}`,
-              padding: '0.65rem 1rem',
-              textAlign: 'center',
-              fontSize: '0.88rem',
-              fontWeight: 600,
-              lineHeight: 1.45
-            }}
-          >
-            {noticePalette.icon} {storeConfig.specialNoticeText}
-          </div>
-        );
-      })()}
+      {!storeConfig.vacationMode && storeConfig.specialNoticeEnabled && storeConfig.specialNoticeText && (
+        <div role="status" className={`store-notice store-notice-${storeConfig.specialNoticeType || 'info'}`}>
+          <span className="wax-dot" aria-hidden="true" />
+          <span>{storeConfig.specialNoticeText}</span>
+        </div>
+      )}
 
       {showQuoteModal && (
         <Suspense fallback={null}>
@@ -2370,15 +2300,15 @@ function Store() {
                               </small>
                             )}
                           </div>
-                          <div className="cart-qty-control" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', backgroundColor: 'var(--sage-green)', borderRadius: '99px', padding: '0.2rem', border: '1px solid var(--border-color)' }}>
-                            <button type="button" aria-label={`Disminuir cantidad de ${item.nombre}`} onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}>-</button>
-                            <span style={{ fontSize: '0.9rem', fontWeight: 600, minWidth: '1.5rem', textAlign: 'center' }}>{item.quantity}</span>
+                          <div className="cart-qty-control" style={{ display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: 'var(--store-raised)', borderRadius: '8px', padding: '2px', border: '1px solid var(--store-hairline)' }}>
+                            <button type="button" aria-label={`Disminuir cantidad de ${item.nombre}`} onClick={() => updateQuantity(itemKey, item.quantity - 1)} style={{ border: 'none', background: 'none', cursor: 'pointer', width: '28px', height: '28px', borderRadius: '6px', color: 'var(--store-text)' }}>-</button>
+                            <span className="tabular-nums" style={{ fontSize: '13px', fontWeight: 500, minWidth: '20px', textAlign: 'center', color: 'var(--store-text)' }}>{item.quantity}</span>
                             <button
                               type="button"
                               aria-label={`Aumentar cantidad de ${item.nombre}`}
                               onClick={() => updateQuantity(itemKey, item.quantity + 1)}
                               disabled={atLimit}
-                              style={{ border: 'none', background: 'none', cursor: atLimit ? 'not-allowed' : 'pointer', opacity: atLimit ? 0.35 : 1, padding: '0.2rem 0.6rem', color: 'var(--text-main)' }}
+                              style={{ border: 'none', background: 'none', cursor: atLimit ? 'not-allowed' : 'pointer', opacity: atLimit ? 0.35 : 1, width: '28px', height: '28px', borderRadius: '6px', color: 'var(--store-text)' }}
                             >
                               +
                             </button>
@@ -2466,10 +2396,10 @@ function Store() {
                           <option value="Contra Entrega">Contra Entrega {checkoutData.ubicacion === 'nacional' ? '(solo flete / consultar)' : '(Bogotá y Sabana)'}</option>
                         </select>
                         {checkoutData.metodoPago === 'Nequi' && (storeConfig.nequiNumber || storeConfig.nequiQrUrl) && (
-                          <div style={{ marginTop: '0.5rem', padding: '0.7rem 0.85rem', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '10px', fontSize: '0.8rem', color: '#6b21a8' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <span>
-                                <strong>Nequi:</strong> {storeConfig.nequiNumber || 'Escanea el código QR'}
+                          <div style={{ marginTop: '8px', padding: '12px', backgroundColor: 'var(--store-raised)', border: '1px solid var(--store-hairline)', borderRadius: '10px', fontSize: '13px', color: 'var(--store-text)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span className="tabular-nums">
+                                <strong style={{ fontWeight: 500 }}>Nequi:</strong> {storeConfig.nequiNumber || 'Escanea el código QR'}
                               </span>
                               {storeConfig.nequiNumber && (
                                 <button
@@ -2478,31 +2408,32 @@ function Store() {
                                     navigator.clipboard?.writeText(String(storeConfig.nequiNumber).replace(/\s+/g, ''));
                                     Swal.fire({ icon: 'success', title: 'Número Nequi copiado', toast: true, position: 'top-end', showConfirmButton: false, timer: 1800 });
                                   }}
-                                  style={{ padding: '0.2rem 0.55rem', borderRadius: '6px', border: '1px solid #d8b4fe', backgroundColor: '#ffffff', color: '#6b21a8', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                                  className="btn-secondary"
+                                  style={{ minHeight: '28px', padding: '0 10px', fontSize: '12px', borderRadius: '6px' }}
                                 >
-                                  📋 Copiar
+                                  Copiar
                                 </button>
                               )}
                             </div>
                             {storeConfig.nequiQrUrl && (
-                              <div style={{ marginTop: '0.55rem', textAlign: 'center' }}>
+                              <div style={{ marginTop: '10px', textAlign: 'center' }}>
                                 <img
                                   src={storeConfig.nequiQrUrl}
                                   alt="Código QR Nequi"
-                                  style={{ maxWidth: '165px', width: '100%', borderRadius: '8px', border: '1px solid #e9d5ff', backgroundColor: '#fff', padding: '4px' }}
+                                  style={{ maxWidth: '164px', width: '100%', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: '#fff', padding: '4px' }}
                                 />
                               </div>
                             )}
-                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', opacity: 0.9 }}>
+                            <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--store-text-secondary)' }}>
                               Escanea o transfiere y adjunta tu comprobante abajo o por WhatsApp.
                             </div>
                           </div>
                         )}
                         {checkoutData.metodoPago === 'Daviplata' && (storeConfig.daviplataNumber || storeConfig.daviplataQrUrl) && (
-                          <div style={{ marginTop: '0.5rem', padding: '0.7rem 0.85rem', backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '0.8rem', color: '#991b1b' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                              <span>
-                                <strong>Daviplata:</strong> {storeConfig.daviplataNumber || 'Escanea el código QR'}
+                          <div style={{ marginTop: '8px', padding: '12px', backgroundColor: 'var(--store-raised)', border: '1px solid var(--store-hairline)', borderRadius: '10px', fontSize: '13px', color: 'var(--store-text)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                              <span className="tabular-nums">
+                                <strong style={{ fontWeight: 500 }}>Daviplata:</strong> {storeConfig.daviplataNumber || 'Escanea el código QR'}
                               </span>
                               {storeConfig.daviplataNumber && (
                                 <button
@@ -2511,22 +2442,23 @@ function Store() {
                                     navigator.clipboard?.writeText(String(storeConfig.daviplataNumber).replace(/\s+/g, ''));
                                     Swal.fire({ icon: 'success', title: 'Número Daviplata copiado', toast: true, position: 'top-end', showConfirmButton: false, timer: 1800 });
                                   }}
-                                  style={{ padding: '0.2rem 0.55rem', borderRadius: '6px', border: '1px solid #fca5a5', backgroundColor: '#ffffff', color: '#991b1b', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                                  className="btn-secondary"
+                                  style={{ minHeight: '28px', padding: '0 10px', fontSize: '12px', borderRadius: '6px' }}
                                 >
-                                  📋 Copiar
+                                  Copiar
                                 </button>
                               )}
                             </div>
                             {storeConfig.daviplataQrUrl && (
-                              <div style={{ marginTop: '0.55rem', textAlign: 'center' }}>
+                              <div style={{ marginTop: '10px', textAlign: 'center' }}>
                                 <img
                                   src={storeConfig.daviplataQrUrl}
                                   alt="Código QR Daviplata"
-                                  style={{ maxWidth: '165px', width: '100%', borderRadius: '8px', border: '1px solid #fecaca', backgroundColor: '#fff', padding: '4px' }}
+                                  style={{ maxWidth: '164px', width: '100%', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: '#fff', padding: '4px' }}
                                 />
                               </div>
                             )}
-                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', opacity: 0.9 }}>
+                            <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--store-text-secondary)' }}>
                               Escanea o transfiere y adjunta tu comprobante abajo o por WhatsApp.
                             </div>
                           </div>
@@ -2590,17 +2522,17 @@ function Store() {
                           </div>
                         )}
                       </div>
-                      <div style={{ marginTop: '1rem' }}>
-                        <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.35rem', color: 'var(--text-main)' }}>
-                          🎁 Nota o dedicatoria de regalo (opcional)
+                      <div style={{ marginTop: '12px' }}>
+                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, marginBottom: '6px', color: 'var(--store-text)' }}>
+                          Nota o dedicatoria (opcional)
                         </label>
                         <textarea
                           rows="2"
                           maxLength={500}
                           value={checkoutData.notaPedido}
                           onChange={(e) => setCheckoutData({ ...checkoutData, notaPedido: e.target.value })}
-                          style={{ width: '100%', padding: '0.65rem', borderRadius: '8px', border: '1px solid var(--border-color)', outline: 'none', fontSize: '0.88rem', resize: 'vertical', fontFamily: 'inherit' }}
-                          placeholder="Ej: ¡Feliz cumpleaños! / Entregar en portería..."
+                          style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)', outline: 'none', fontSize: '13px', resize: 'vertical', fontFamily: 'inherit' }}
+                          placeholder="Ej: Feliz cumpleaños / Entregar en portería"
                         />
                       </div>
                     </div>
@@ -2666,32 +2598,32 @@ function Store() {
                         <span>-${couponDiscountAmount.toLocaleString('es-CO')}</span>
                       </div>
                     )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', fontSize: '1rem', color: 'var(--text-main)' }}>
-                      <span>Envío:</span>
+                    <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', fontSize: '14px', color: 'var(--store-text)' }}>
+                      <span>Envío</span>
                       <span>
-                        {checkoutData.ubicacion === 'nacional' 
-                          ? <span style={{color: '#c2410c', fontWeight: 'bold'}}>Contra Entrega</span> 
-                          : (cartShipping === 0 
-                              ? <span style={{color: 'var(--primary-color)', fontWeight: 'bold'}}>¡Gratis!</span> 
+                        {checkoutData.ubicacion === 'nacional'
+                          ? <span style={{ color: 'var(--primary-color)', fontWeight: 500 }}>Contra entrega</span>
+                          : (cartShipping === 0
+                              ? <span style={{ color: '#16a34a', fontWeight: 500 }}>Gratis</span>
                               : `$${cartShipping.toLocaleString('es-CO')}`)}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.25rem', fontSize: '1.15rem', fontWeight: 600, color: 'var(--text-main)' }}>
-                      <span>Total:</span>
+                    <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', fontSize: '16px', fontWeight: 500, color: 'var(--store-text)' }}>
+                      <span>Total</span>
                       <span>${cartTotal.toLocaleString('es-CO')}</span>
                     </div>
 
                     {storeConfig.specialNoticeEnabled && storeConfig.specialNoticeText && (
-                      <div style={{ backgroundColor: '#eff6ff', padding: '0.7rem 0.85rem', borderRadius: '8px', marginBottom: '0.85rem', fontSize: '0.82rem', color: '#1e40af', border: '1px solid #bfdbfe' }}>
-                        📅 {storeConfig.specialNoticeText}
+                      <div style={{ backgroundColor: 'var(--store-raised)', padding: '10px 12px', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: 'var(--store-text-secondary)', border: '1px solid var(--store-hairline)' }}>
+                        {storeConfig.specialNoticeText}
                       </div>
                     )}
 
-                    <div style={{ backgroundColor: '#fff7ed', padding: '0.8rem', borderRadius: '8px', marginBottom: '1rem', fontSize: '0.85rem', color: '#c2410c', border: '1px solid #ffedd5' }}>
+                    <div style={{ backgroundColor: 'var(--store-raised)', padding: '10px 12px', borderRadius: '8px', marginBottom: '14px', fontSize: '13px', color: 'var(--store-text-secondary)', border: '1px solid var(--store-hairline)' }}>
                       {checkoutData.ubicacion === 'nacional' ? (
-                        <><strong>🚚 Envío Nacional:</strong> Pagas el flete a la transportadora al recibir (2 a 10 días hábiles).</>
+                        <><strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Envío nacional:</strong> Pagas el flete a la transportadora al recibir (2 a 10 días hábiles).</>
                       ) : (
-                        <><strong>🚚 Entrega estimada:</strong> 2 a 10 días hábiles (Bogotá y Sabana).</>
+                        <><strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Entrega estimada:</strong> 2 a 10 días hábiles en Bogotá y Sabana.</>
                       )}
                     </div>
 
@@ -2870,10 +2802,10 @@ function Store() {
 
                 {aromasList.length > 0 && (
                   <div>
-                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
-                      Aroma: <span style={{ color: 'var(--primary-color)' }}>{selectedAroma}</span>
+                    <span style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--store-text-secondary)', marginBottom: '8px' }}>
+                      Aroma: <span style={{ color: 'var(--store-text)' }}>{selectedAroma}</span>
                     </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {aromasList.map(aroma => (
                         <button
                           type="button"
@@ -2881,13 +2813,14 @@ function Store() {
                           aria-pressed={selectedAroma === aroma}
                           onClick={() => setSelectedAroma(aroma)}
                           style={{
-                            padding: '0.35rem 0.85rem',
-                            borderRadius: '99px',
-                            border: `1px solid ${selectedAroma === aroma ? 'var(--primary-color)' : '#d1d5db'}`,
-                            backgroundColor: selectedAroma === aroma ? '#fff7ed' : 'white',
-                            color: selectedAroma === aroma ? '#9a3412' : '#374151',
-                            fontWeight: selectedAroma === aroma ? 600 : 400,
-                            fontSize: '0.84rem',
+                            height: '32px',
+                            padding: '0 12px',
+                            borderRadius: '8px',
+                            border: `1px solid ${selectedAroma === aroma ? 'var(--primary-color)' : 'var(--store-hairline)'}`,
+                            backgroundColor: selectedAroma === aroma ? 'var(--store-raised)' : 'var(--store-card)',
+                            color: 'var(--store-text)',
+                            fontWeight: selectedAroma === aroma ? 500 : 400,
+                            fontSize: '13px',
                             cursor: 'pointer'
                           }}
                         >
@@ -2900,10 +2833,10 @@ function Store() {
 
                 {tamanosList.length > 0 && (
                   <div>
-                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#374151', marginBottom: '0.45rem' }}>
-                      Tamaño / Presentación: <span style={{ color: 'var(--primary-color)' }}>{selectedTamano}</span>
+                    <span style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--store-text-secondary)', marginBottom: '8px' }}>
+                      Tamaño / Presentación: <span style={{ color: 'var(--store-text)' }}>{selectedTamano}</span>
                     </span>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                       {tamanosList.map(tamano => {
                         const sizePrice = getProductVariantPrice(liveSelected, tamano);
                         const basePrice = parseFiniteNumber(liveSelected.precio, 0);
@@ -2914,14 +2847,16 @@ function Store() {
                           key={tamano}
                           aria-pressed={selectedTamano === tamano}
                           onClick={() => setSelectedTamano(tamano)}
+                          className="tabular-nums"
                           style={{
-                            padding: '0.35rem 0.85rem',
-                            borderRadius: '99px',
-                            border: `1px solid ${selectedTamano === tamano ? 'var(--primary-color)' : '#d1d5db'}`,
-                            backgroundColor: selectedTamano === tamano ? '#fff7ed' : 'white',
-                            color: selectedTamano === tamano ? '#9a3412' : '#374151',
-                            fontWeight: selectedTamano === tamano ? 600 : 400,
-                            fontSize: '0.84rem',
+                            height: '32px',
+                            padding: '0 12px',
+                            borderRadius: '8px',
+                            border: `1px solid ${selectedTamano === tamano ? 'var(--primary-color)' : 'var(--store-hairline)'}`,
+                            backgroundColor: selectedTamano === tamano ? 'var(--store-raised)' : 'var(--store-card)',
+                            color: 'var(--store-text)',
+                            fontWeight: selectedTamano === tamano ? 500 : 400,
+                            fontSize: '13px',
                             cursor: 'pointer'
                           }}
                         >
@@ -2934,37 +2869,39 @@ function Store() {
                 )}
 
                 {liveSelected.tipoEntrega === 'bajo_pedido' ? (
-                  <div style={{ padding: '1rem', backgroundColor: '#f3f4f6', borderRadius: '8px', borderLeft: '4px solid #8b5cf6', marginTop: '0.5rem' }}>
-                    <p style={{ margin: 0, color: '#4b5563', fontSize: '0.9rem' }}>
-                      <strong>⏱️ Producto bajo pedido:</strong> Este artículo se fabrica especialmente para ti o para eventos. 
-                      El tiempo estimado de preparación es de <strong>{liveSelected.diasFabricacion || 10} días hábiles</strong>.
+                  <div style={{ padding: '12px 14px', backgroundColor: 'var(--store-raised)', borderRadius: '10px', border: '1px solid var(--store-hairline)', marginTop: '4px' }}>
+                    <p style={{ margin: 0, color: 'var(--store-text-secondary)', fontSize: '13px', lineHeight: 1.5 }}>
+                      <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Producto bajo pedido:</strong> Se fabrica especialmente para ti o para eventos. Tiempo estimado de preparación: <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>{liveSelected.diasFabricacion || 10} días hábiles</strong>.
                     </p>
                   </div>
                 ) : isTrackedStock(liveSelected) ? (
                   <>
-                    <div style={{ padding: '0.75rem 1rem', backgroundColor: out ? '#fee2e2' : (liveSelected.stock <= 5 ? '#fef3c7' : '#ecfdf5'), borderRadius: '8px', color: out ? '#991b1b' : (liveSelected.stock <= 5 ? '#92400e' : '#065f46'), fontSize: '0.9rem', fontWeight: 600 }}>
-                      {out
-                        ? '❌ Agotado temporalmente'
-                        : liveSelected.stock <= 5
-                          ? `🔥 ¡Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}!`
-                          : `✅ En stock (${liveSelected.stock} unidades disponibles)`}
+                    <div className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', backgroundColor: 'var(--store-raised)', border: '1px solid var(--store-hairline)', borderRadius: '10px', color: out ? '#dc2626' : (liveSelected.stock <= 5 ? 'var(--primary-color)' : '#16a34a'), fontSize: '13px', fontWeight: 500 }}>
+                      <span className="wax-dot" style={{ backgroundColor: out ? '#dc2626' : (liveSelected.stock <= 5 ? 'var(--primary-color)' : '#16a34a') }} aria-hidden="true" />
+                      <span>
+                        {out
+                          ? 'Agotado temporalmente'
+                          : liveSelected.stock <= 5
+                            ? `Últimas ${liveSelected.stock} ${liveSelected.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}`
+                            : `En stock (${liveSelected.stock} unidades disponibles)`}
+                      </span>
                     </div>
                     {out && (
-                      <div style={{ padding: '0.85rem 1rem', backgroundColor: '#faf8f6', border: '1px solid #fed7aa', borderRadius: '10px' }}>
+                      <div style={{ padding: '12px 14px', backgroundColor: 'var(--store-bg)', border: '1px solid var(--store-hairline)', borderRadius: '10px' }}>
                         {restockSentProductId === String(liveSelected.id) ? (
-                          <p style={{ margin: 0, fontSize: '0.86rem', color: '#047857', fontWeight: 600 }}>
-                            ✅ ¡Listo! Te avisaremos apenas vuelva a estar disponible.
+                          <p style={{ margin: 0, fontSize: '13px', color: '#16a34a', fontWeight: 500 }}>
+                            Listo, te avisaremos apenas vuelva a estar disponible.
                           </p>
                         ) : (
-                          <form onSubmit={(e) => handleRestockAlertSubmit(e, liveSelected)} style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-                            <strong style={{ fontSize: '0.88rem', color: '#9a3412' }}>🔔 Avísame cuando vuelva</strong>
-                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <form onSubmit={(e) => handleRestockAlertSubmit(e, liveSelected)} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <strong style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text)' }}>Avísame cuando vuelva</strong>
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                               <input
                                 type="text"
-                                placeholder="Tu nombre (opcional)"
+                                placeholder="Nombre (opcional)"
                                 value={restockForm.nombre}
                                 onChange={(e) => setRestockForm(prev => ({ ...prev, nombre: e.target.value }))}
-                                style={{ flex: '1 1 130px', padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+                                style={{ flex: '1 1 130px', height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', backgroundColor: 'var(--store-card)', color: 'var(--store-text)' }}
                               />
                               <input
                                 type="text"
@@ -2972,10 +2909,10 @@ function Store() {
                                 placeholder="WhatsApp o correo *"
                                 value={restockForm.contacto}
                                 onChange={(e) => setRestockForm(prev => ({ ...prev, contacto: e.target.value }))}
-                                style={{ flex: '1 1 160px', padding: '0.5rem 0.7rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem' }}
+                                style={{ flex: '1 1 160px', height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', backgroundColor: 'var(--store-card)', color: 'var(--store-text)' }}
                               />
                             </div>
-                            <button type="submit" disabled={submittingRestock} className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '0.45rem 0.9rem', fontSize: '0.84rem', fontWeight: 600 }}>
+                            <button type="submit" disabled={submittingRestock} className="btn-secondary" style={{ alignSelf: 'flex-start', minHeight: '34px', padding: '0 12px', fontSize: '13px' }}>
                               {submittingRestock ? 'Guardando...' : 'Avisarme cuando haya stock'}
                             </button>
                           </form>
@@ -2985,16 +2922,16 @@ function Store() {
                   </>
                 ) : null}
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: 'auto', flexWrap: 'wrap' }}>
-                  <button 
-                    className="btn-primary" 
+                <div className="product-modal-actions">
+                  <button
+                    className="btn-primary"
                     onClick={() => {
                       if (!disabledBtn) {
                         addToCart(liveSelected, { aroma: selectedAroma, tamano: selectedTamano });
                         closeProductModal();
                       }
-                    }} 
-                    style={{ padding: '0.75rem 1.4rem', fontSize: '0.95rem', opacity: disabledBtn ? 0.5 : 1, cursor: disabledBtn ? 'not-allowed' : 'pointer' }}
+                    }}
+                    style={{ opacity: disabledBtn ? 0.5 : 1, cursor: disabledBtn ? 'not-allowed' : 'pointer' }}
                     disabled={disabledBtn}
                   >
                     {storeConfig.vacationMode ? 'Pausado' : (out ? 'Agotado' : 'Añadir al carrito')}
@@ -3008,49 +2945,26 @@ function Store() {
                         closeProductModal();
                         setShowCart(true);
                       }}
-                      style={{ padding: '0.75rem 1.2rem', fontSize: '0.92rem', fontWeight: 700, borderColor: 'var(--primary-color)', color: 'var(--primary-color)' }}
+                      style={{ borderColor: 'var(--primary-color)', color: 'var(--primary-color)' }}
                     >
-                      ⚡ Comprar ahora
+                      Comprar ahora
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => toggleFavorite(liveSelected)}
                     aria-label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      padding: '0.7rem 1rem',
-                      borderRadius: '99px',
-                      border: `1px solid ${fav ? '#fda4af' : '#e5e7eb'}`,
-                      backgroundColor: fav ? '#fff1f2' : 'white',
-                      color: fav ? '#e11d48' : '#374151',
-                      fontWeight: 600,
-                      fontSize: '0.88rem',
-                      cursor: 'pointer'
-                    }}
+                    className="btn-secondary"
+                    style={fav ? { borderColor: 'var(--primary-color)', color: 'var(--primary-color)' } : undefined}
                   >
-                    <HeartIcon filled={fav} size={18} />
+                    <HeartIcon filled={fav} size={16} />
                     {fav ? 'Guardada' : 'Favorito'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleShareProduct(liveSelected)}
                     aria-label="Compartir producto"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      padding: '0.7rem 1rem',
-                      borderRadius: '99px',
-                      border: '1px solid #e5e7eb',
-                      backgroundColor: 'white',
-                      color: '#374151',
-                      fontWeight: 600,
-                      fontSize: '0.88rem',
-                      cursor: 'pointer'
-                    }}
+                    className="btn-secondary"
                   >
                     <ShareIcon size={16} />
                     Compartir
@@ -3058,6 +2972,26 @@ function Store() {
                 </div>
               </div>
             </div>
+
+            {/* Sticky Mobile Buy Bar */}
+            {!disabledBtn && (
+              <div className="product-modal-mobile-bar">
+                <div className="product-modal-mobile-price tabular-nums">
+                  <span>Precio</span>
+                  <strong>${formatCOP(getProductVariantPrice(liveSelected, selectedTamano))}</strong>
+                </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => {
+                    addToCart(liveSelected, { aroma: selectedAroma, tamano: selectedTamano });
+                    closeProductModal();
+                  }}
+                >
+                  Añadir al carrito
+                </button>
+              </div>
+            )}
             
             {/* Related Products ("También te puede gustar") */}
             {(() => {
@@ -3221,40 +3155,33 @@ function Store() {
 
         <section id="products-section" className="products-section">
           <div className="section-header">
-            <h2>Creaciones</h2>
-            <div className="subtitle">Esenciales</div>
+            <span className="section-kicker">
+              <span className="wax-dot" aria-hidden="true" />
+              Catálogo artesanal
+            </span>
+            <h2>Creaciones de cera de soja</h2>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1rem', padding: '0 1rem' }}>
+          <div className="catalog-categories-row">
             {categories.map(cat => (
               <button
                 type="button"
                 key={cat}
                 aria-pressed={cat === selectedCategory}
                 onClick={() => setSelectedCategory(cat)}
-                style={{
-                  padding: '0.5rem 1.25rem',
-                  borderRadius: '99px',
-                  border: cat === selectedCategory ? 'none' : '1px solid var(--border-color)',
-                  backgroundColor: cat === selectedCategory ? 'var(--primary-color)' : 'white',
-                  color: cat === selectedCategory ? 'white' : 'var(--text-main)',
-                  fontWeight: cat === selectedCategory ? 'bold' : 'normal',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s',
-                  boxShadow: cat === selectedCategory ? '0 4px 6px rgba(0,0,0,0.1)' : 'none'
-                }}
+                className={`filter-chip ${cat === selectedCategory ? 'active' : ''}`}
               >
                 {cat}
               </button>
             ))}
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap', marginBottom: availableAromaFamilies.length > 0 ? '0.9rem' : '2rem', padding: '0 1rem' }}>
+          <div className="catalog-controls-row" style={{ marginBottom: availableAromaFamilies.length > 0 ? '12px' : '32px' }}>
             <select
               aria-label="Ordenar productos"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              style={{ padding: '0.45rem 0.9rem', borderRadius: '99px', border: '1px solid var(--border-color)', backgroundColor: 'white', color: 'var(--text-main)', fontSize: '0.85rem', cursor: 'pointer' }}
+              className="filter-select"
             >
               <option value="featured">Ordenar: Destacados</option>
               <option value="price_asc">Precio: Menor a mayor</option>
@@ -3265,16 +3192,7 @@ function Store() {
                 aria-label="Filtrar por aroma específico"
                 value={selectedAromaFilter}
                 onChange={(e) => setSelectedAromaFilter(e.target.value)}
-                style={{
-                  padding: '0.45rem 0.9rem',
-                  borderRadius: '99px',
-                  border: `1px solid ${selectedAromaFilter !== 'todos' ? 'var(--primary-color)' : 'var(--border-color)'}`,
-                  backgroundColor: selectedAromaFilter !== 'todos' ? '#fffaf5' : 'white',
-                  color: selectedAromaFilter !== 'todos' ? '#7c4a21' : 'var(--text-main)',
-                  fontSize: '0.85rem',
-                  fontWeight: selectedAromaFilter !== 'todos' ? 600 : 400,
-                  cursor: 'pointer'
-                }}
+                className={`filter-select ${selectedAromaFilter !== 'todos' ? 'active' : ''}`}
               >
                 <option value="todos">Aroma: Todos</option>
                 {availableAromas.map((aroma) => (
@@ -3286,59 +3204,35 @@ function Store() {
               type="button"
               aria-pressed={onlyAvailable}
               onClick={() => setOnlyAvailable(prev => !prev)}
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                border: `1px solid ${onlyAvailable ? '#047857' : 'var(--border-color)'}`,
-                backgroundColor: onlyAvailable ? '#ecfdf5' : 'white',
-                color: onlyAvailable ? '#065f46' : 'var(--text-main)',
-                fontSize: '0.85rem',
-                fontWeight: onlyAvailable ? 600 : 400,
-                cursor: 'pointer'
-              }}
+              className={`filter-toggle ${onlyAvailable ? 'active' : ''}`}
             >
-              {onlyAvailable ? '✓ Solo disponibles' : 'Solo disponibles'}
+              {onlyAvailable && <span className="wax-dot" aria-hidden="true" />}
+              Solo disponibles
             </button>
             <button
               type="button"
               aria-pressed={onlyOffers}
               onClick={() => setOnlyOffers(prev => !prev)}
-              style={{
-                padding: '0.45rem 0.9rem',
-                borderRadius: '99px',
-                border: `1px solid ${onlyOffers ? '#9a3412' : 'var(--border-color)'}`,
-                backgroundColor: onlyOffers ? '#fff7ed' : 'white',
-                color: onlyOffers ? '#9a3412' : 'var(--text-main)',
-                fontSize: '0.85rem',
-                fontWeight: onlyOffers ? 600 : 400,
-                cursor: 'pointer'
-              }}
+              className={`filter-toggle ${onlyOffers ? 'active' : ''}`}
             >
-              {onlyOffers ? '✓ En oferta' : 'En oferta'}
+              {onlyOffers && <span className="wax-dot" aria-hidden="true" />}
+              En oferta
             </button>
             {(favoriteProducts.length > 0 || onlyFavorites) && (
               <button
                 type="button"
                 aria-pressed={onlyFavorites}
                 onClick={() => setOnlyFavorites(prev => !prev)}
-                style={{
-                  padding: '0.45rem 0.9rem',
-                  borderRadius: '99px',
-                  border: `1px solid ${onlyFavorites ? '#be123c' : 'var(--border-color)'}`,
-                  backgroundColor: onlyFavorites ? '#fff1f2' : 'white',
-                  color: onlyFavorites ? '#be123c' : 'var(--text-main)',
-                  fontSize: '0.85rem',
-                  fontWeight: onlyFavorites ? 600 : 400,
-                  cursor: 'pointer'
-                }}
+                className={`filter-toggle tabular-nums ${onlyFavorites ? 'active' : ''}`}
               >
-                {onlyFavorites ? `♥ Favoritos (${favoriteProducts.length})` : `♡ Favoritos (${favoriteProducts.length})`}
+                {onlyFavorites && <span className="wax-dot" aria-hidden="true" />}
+                Favoritos ({favoriteProducts.length})
               </button>
             )}
           </div>
 
           {availableAromaFamilies.length > 0 && (
-            <div style={{ maxWidth: '920px', margin: '0 auto 1.85rem auto', padding: '0 1rem', textAlign: 'center' }}>
+            <div className="aroma-families-wrap">
               <div className="aroma-families-row" role="group" aria-label="Filtrar por familia olfativa">
                 <button
                   type="button"
@@ -3358,15 +3252,15 @@ function Store() {
                       onClick={() => setSelectedAromaFamily(active ? 'todas' : family.id)}
                       className={`aroma-family-pill ${active ? 'active' : ''}`}
                     >
-                      <span aria-hidden="true">{family.icon}</span>
+                      {active && <span className="wax-dot wax-dot-light" aria-hidden="true" />}
                       <span>{family.label}</span>
                     </button>
                   );
                 })}
               </div>
               {activeAromaFamilyMeta && (
-                <p style={{ margin: '0.6rem auto 0', fontSize: '0.83rem', color: '#7c4a21', backgroundColor: '#fffaf5', border: '1px solid #ead9c7', display: 'inline-block', padding: '0.35rem 0.85rem', borderRadius: '999px' }}>
-                  {activeAromaFamilyMeta.icon} {activeAromaFamilyMeta.hint}
+                <p className="aroma-family-hint">
+                  {activeAromaFamilyMeta.hint}
                 </p>
               )}
             </div>
@@ -3411,11 +3305,11 @@ function Store() {
               </button>
             </div>
           ) : (
-            <motion.div 
+            <motion.div
               className="products-grid"
               initial="hidden"
               whileInView="visible"
-              viewport={{ once: true, amount: "some" }}
+              viewport={{ once: true, amount: 'some' }}
               variants={{
                 hidden: { opacity: 0 },
                 visible: {
@@ -3429,71 +3323,54 @@ function Store() {
               {itemsToDisplay.map((item, index) => {
                 const outOfStock = isOutOfStock(item);
                 const lowStock = isTrackedStock(item) && item.stock > 0 && item.stock <= 5;
+                const created = toDateSafe(item.createdAt);
+                const isNew = !outOfStock && !lowStock && created && (Date.now() - created.getTime()) <= 21 * 86400000;
+                const promoBadge = getPromoBadgeLabel(item);
                 return (
-                <motion.div 
-                  key={item.id || index} 
+                <motion.div
+                  key={item.id || index}
                   className="product-card"
-                  style={{ opacity: outOfStock ? 0.78 : 1 }}
+                  style={{ opacity: outOfStock ? 0.72 : 1 }}
                   variants={{
-                    hidden: { y: 20, opacity: 0 },
-                    visible: { y: 0, opacity: 1, transition: { type: "spring", stiffness: 100 } }
+                    hidden: { y: 10, opacity: 0 },
+                    visible: { y: 0, opacity: 1, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } }
                   }}
-                  whileHover={{ y: -5, boxShadow: "0 10px 20px rgba(0,0,0,0.1)" }}
                 >
-                  <div className="product-image-wrapper" onClick={() => openProductModal(item)} style={{cursor: 'pointer', position: 'relative'}}>
+                  <div className="product-image-wrapper" onClick={() => openProductModal(item)}>
                     <button
                       type="button"
+                      className="product-fav-btn"
                       aria-label={isFavorite(item.id) ? `Quitar ${item.nombre} de favoritos` : `Guardar ${item.nombre} en favoritos`}
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleFavorite(item);
                       }}
-                      style={{
-                        position: 'absolute',
-                        top: '12px',
-                        right: '12px',
-                        zIndex: 5,
-                        width: '36px',
-                        height: '36px',
-                        borderRadius: '50%',
-                        border: 'none',
-                        backgroundColor: 'rgba(255, 255, 255, 0.92)',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.12)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        color: '#4b5563'
-                      }}
                     >
-                      <HeartIcon filled={isFavorite(item.id)} size={18} />
+                      <HeartIcon filled={isFavorite(item.id)} size={16} />
                     </button>
-                    <div className="badges">
-                      {outOfStock ? (
-                        <span className="badge" style={{ backgroundColor: '#dc2626', color: 'white' }}>Agotado</span>
-                      ) : lowStock ? (
-                        <span className="badge" style={{ backgroundColor: '#b45309', color: 'white' }}>⚡ ¡Últimas {item.stock}!</span>
-                      ) : (() => {
-                        const created = toDateSafe(item.createdAt);
-                        const isNew = created && (Date.now() - created.getTime()) <= 21 * 86400000;
-                        return isNew ? (
-                          <span className="badge" style={{ backgroundColor: '#059669', color: 'white' }}>✨ Nuevo</span>
-                        ) : (
-                          <span className="badge">🔥 Más vendido</span>
-                        );
-                      })()}
-                      {getPromoBadgeLabel(item) && (
-                        <span className="badge badge-discount">{getPromoBadgeLabel(item)}</span>
-                      )}
-                      {item.tipoEntrega === 'bajo_pedido' && (
-                        <span className="badge" style={{ backgroundColor: '#8b5cf6', color: 'white' }}>Bajo Pedido ({item.diasFabricacion || 10} días)</span>
-                      )}
-                    </div>
-                    <motion.img 
-                      whileHover={{ scale: 1.05 }}
-                      transition={{ duration: 0.3 }}
-                      src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 500) || '/logo.jpg'} 
-                      alt={item.nombre} 
+                    {(outOfStock || lowStock || isNew || promoBadge || item.tipoEntrega === 'bajo_pedido') && (
+                      <div className="badges">
+                        {outOfStock ? (
+                          <span className="badge badge-muted">Agotado</span>
+                        ) : lowStock ? (
+                          <span className="badge badge-accent tabular-nums">
+                            <span className="wax-dot wax-dot-light" aria-hidden="true" />
+                            Últimas {item.stock}
+                          </span>
+                        ) : isNew ? (
+                          <span className="badge">Nuevo</span>
+                        ) : null}
+                        {promoBadge && (
+                          <span className="badge badge-discount tabular-nums">{promoBadge}</span>
+                        )}
+                        {item.tipoEntrega === 'bajo_pedido' && (
+                          <span className="badge">Bajo pedido ({item.diasFabricacion || 10} días)</span>
+                        )}
+                      </div>
+                    )}
+                    <img
+                      src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 500) || '/logo.jpg'}
+                      alt={item.nombre}
                       loading="lazy"
                       decoding="async"
                       style={{ filter: outOfStock ? 'grayscale(40%)' : 'none' }}
@@ -3504,7 +3381,7 @@ function Store() {
                       <button
                         type="button"
                         onClick={() => openProductModal(item)}
-                        style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer', textAlign: 'inherit' }}
+                        className="product-title-btn"
                       >
                         {item.nombre}
                       </button>
@@ -3514,43 +3391,55 @@ function Store() {
                       const count = summary ? summary.count : (item.numReviews || 0);
                       const avg = summary ? summary.average : (item.rating || 0);
                       return (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', marginTop: '0.25rem', marginBottom: '0.5rem' }}>
+                        <div className="product-rating-row tabular-nums">
                           {[1, 2, 3, 4, 5].map((star) => (
-                            <StarIcon key={star} size={14} filled={count > 0 && star <= Math.round(avg)} />
+                            <StarIcon key={star} size={13} filled={count > 0 && star <= Math.round(avg)} />
                           ))}
-                          <span style={{ fontSize: '0.8rem', color: '#6b7280', marginLeft: '0.25rem' }}>
+                          <span className="product-rating-text">
                             {count > 0 ? `${avg} (${count})` : 'Sin reseñas'}
                           </span>
                         </div>
                       );
                     })()}
+                    {(() => {
+                      const aromas = Array.isArray(item.aromas) ? item.aromas.filter(Boolean) : [];
+                      if (aromas.length === 0) return null;
+                      const shown = aromas.slice(0, 3);
+                      const extra = aromas.length - shown.length;
+                      return (
+                        <div className="product-aromas-line" title={aromas.join(' · ')}>
+                          <span className="wax-dot" aria-hidden="true" />
+                          <span>
+                            {shown.join(' · ')}{extra > 0 ? ` +${extra}` : ''}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     <p className="product-desc">{item.descripcion}</p>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.25rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <div className="product-footer-row">
+                      <div className="product-price-group tabular-nums">
                         {(() => {
                           const { minPrice, hasRange } = getProductPriceBounds(item);
                           return (
-                            <p className="product-price" style={{ margin: 0 }}>
+                            <p className="product-price">
                               {hasRange ? `Desde $${formatCOP(minPrice)}` : `$${formatCOP(minPrice)}`}
                             </p>
                           );
                         })()}
                         {getCompareAtPrice(item) && (
-                          <span style={{ fontSize: '0.82rem', color: '#9ca3af', textDecoration: 'line-through' }}>
+                          <span className="product-compare-price">
                             ${getCompareAtPrice(item).toLocaleString('es-CO')}
                           </span>
                         )}
                       </div>
-                      <motion.button 
-                        whileHover={storeConfig.vacationMode ? undefined : { scale: 1.05 }}
-                        whileTap={storeConfig.vacationMode ? undefined : { scale: 0.95 }}
+                      <button
+                        type="button"
                         disabled={storeConfig.vacationMode}
-                        className={outOfStock ? 'btn-secondary' : 'btn-primary'}
+                        className={outOfStock ? 'btn-secondary product-cta-btn' : 'btn-primary product-cta-btn'}
                         onClick={() => (outOfStock || hasProductVariants(item)) ? openProductModal(item) : addToCart(item)}
-                        style={{ padding: '0.5rem 1rem', minHeight: '36px', fontSize: '0.85rem', opacity: storeConfig.vacationMode ? 0.5 : 1, cursor: storeConfig.vacationMode ? 'not-allowed' : 'pointer' }}
                       >
                         {outOfStock ? 'Avisarme' : (hasProductVariants(item) ? 'Elegir' : 'Añadir')}
-                      </motion.button>
+                      </button>
                     </div>
                   </div>
                 </motion.div>
@@ -3563,18 +3452,19 @@ function Store() {
         {!storeConfig.vacationMode && baseItems.some(item => !isOutOfStock(item)) && (
           <section id="kits-section" className="kit-banner-section" aria-labelledby="kits-section-title">
             <div className="kit-banner-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '1rem', flexWrap: 'wrap' }}>
+              <div className="kit-banner-top">
                 <div>
-                  <span style={{ display: 'inline-block', fontSize: '0.76rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.6px', color: '#9a6234', backgroundColor: '#ffffff', border: '1px solid #ead9c7', padding: '0.25rem 0.7rem', borderRadius: '999px', marginBottom: '0.55rem' }}>
-                    🎁 Regalos Personalizados
+                  <span className="section-kicker">
+                    <span className="wax-dot" aria-hidden="true" />
+                    Regalos personalizados
                   </span>
-                  <h2 id="kits-section-title" style={{ margin: 0, fontFamily: 'serif', fontSize: '1.85rem', color: '#1f2937' }}>
-                    Arma tu Kit de Regalo
+                  <h2 id="kits-section-title" className="section-title-display">
+                    Arma tu kit de regalo
                   </h2>
-                  <p style={{ margin: '0.35rem 0 0', color: '#57534e', fontSize: '0.94rem', maxWidth: '620px', lineHeight: 1.55 }}>
-                    Combina tus velas, aromas y tamaños favoritos en una presentación lista para regalar con tu dedicatoria.
+                  <p className="kit-banner-desc">
+                    Combina tus velas, aromas y tamaños favoritos en una presentación lista para regalar con dedicatoria.
                     {storeConfig.volumeDiscountEnabled && Array.isArray(storeConfig.volumeTiers) && storeConfig.volumeTiers.length > 0 && (
-                      <strong style={{ color: '#047857' }}> ¡Incluye descuento automático por volumen!</strong>
+                      <strong className="kit-banner-highlight"> Incluye descuento automático por volumen.</strong>
                     )}
                   </p>
                 </div>
@@ -3582,18 +3472,17 @@ function Store() {
                   type="button"
                   onClick={() => openKitBuilder(3)}
                   className="btn-primary"
-                  style={{ padding: '0.7rem 1.3rem', borderRadius: '999px', fontWeight: 700, fontSize: '0.92rem' }}
                 >
-                  🎁 Armar mi Kit ahora
+                  Armar mi kit <ArrowRightIcon size={16} />
                 </button>
               </div>
 
               <div className="kit-banner-presets">
                 {[
-                  { size: 2, badge: 'Detalle', title: 'Kit Dúo · 2 velas', desc: 'Ideal para cumpleaños o un detalle cálido.' },
-                  { size: 3, badge: 'Más elegido', title: 'Kit Trío · 3 velas', desc: 'La combinación favorita para regalar.' },
-                  { size: 4, badge: 'Especial', title: 'Kit Celebración · 4 velas', desc: 'Aromas variados para transformar un hogar.' },
-                  { size: 6, badge: 'Eventos', title: 'Pack Regalo · 6 velas', desc: 'Perfecto para fechas especiales y recordatorios.' }
+                  { size: 2, badge: 'Detalle', title: 'Kit Dúo · 2 velas', desc: 'Para cumpleaños o un detalle cercano' },
+                  { size: 3, badge: 'Más elegido', title: 'Kit Trío · 3 velas', desc: 'La combinación favorita para regalar' },
+                  { size: 4, badge: 'Especial', title: 'Kit Celebración · 4 velas', desc: 'Aromas variados para el hogar' },
+                  { size: 6, badge: 'Eventos', title: 'Pack Regalo · 6 velas', desc: 'Para fechas especiales y recordatorios' }
                 ].map((preset) => (
                   <button
                     key={preset.size}
@@ -3601,17 +3490,11 @@ function Store() {
                     onClick={() => openKitBuilder(preset.size)}
                     className="kit-banner-preset-card"
                   >
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#9a6234', backgroundColor: '#fffaf5', border: '1px solid #ead9c7', padding: '0.15rem 0.5rem', borderRadius: '999px' }}>
-                      {preset.badge}
-                    </span>
-                    <span style={{ fontWeight: 700, fontSize: '0.98rem', color: '#1f2937', marginTop: '0.2rem' }}>
-                      {preset.title}
-                    </span>
-                    <span style={{ fontSize: '0.8rem', color: '#6b7280', lineHeight: 1.4 }}>
-                      {preset.desc}
-                    </span>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary-color)', marginTop: '0.3rem' }}>
-                      Elegir velas →
+                    <span className="kit-preset-tag">{preset.badge}</span>
+                    <span className="kit-preset-title">{preset.title}</span>
+                    <span className="kit-preset-desc">{preset.desc}</span>
+                    <span className="kit-preset-link">
+                      Elegir velas <ArrowRightIcon size={14} />
                     </span>
                   </button>
                 ))}
@@ -3621,34 +3504,28 @@ function Store() {
         )}
 
         {recentlyViewedProducts.length > 0 && (
-          <section className="recently-viewed-section" style={{ maxWidth: '1200px', margin: '3rem auto 0 auto', padding: '0 2rem' }}>
-            <h2 style={{ fontSize: '1.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.25rem', textAlign: 'center' }}>
-              Vistos Recientemente
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+          <section className="recently-viewed-section">
+            <h2 className="recently-viewed-title">Vistos recientemente</h2>
+            <div className="recently-viewed-grid">
               {recentlyViewedProducts.map(item => (
                 <button
                   type="button"
                   key={item.id}
                   onClick={() => openProductModal(item)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', padding: '0.75rem', backgroundColor: 'white', border: '1px solid var(--border-color)', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 2px 6px rgba(0,0,0,0.04)', textAlign: 'left', fontFamily: 'inherit' }}
+                  className="recently-viewed-card"
                 >
                   <img
-                    src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || `https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&q=80&w=120&sig=${item.id}`}
+                    src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || '/logo.jpg'}
                     alt={item.nombre}
-                    width={58}
-                    height={58}
+                    width={56}
+                    height={56}
                     loading="lazy"
                     decoding="async"
-                    style={{ width: '58px', height: '58px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
+                    className="recently-viewed-img"
                   />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {item.nombre}
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--primary-color)', marginTop: '0.2rem' }}>
-                      ${formatCOP(item.precio)}
-                    </div>
+                  <div className="recently-viewed-meta">
+                    <div className="recently-viewed-name">{item.nombre}</div>
+                    <div className="recently-viewed-price tabular-nums">${formatCOP(item.precio)}</div>
                   </div>
                 </button>
               ))}
@@ -3666,13 +3543,17 @@ function Store() {
           />
         </Suspense>
 
-        <section id="faq-section" style={{ maxWidth: '960px', margin: '4rem auto 0 auto', padding: '0 1.5rem' }}>
-          <h2 style={{ fontSize: '2.1rem', fontFamily: 'serif', color: '#1f2937', textAlign: 'center', marginBottom: '0.5rem' }}>
-            Guía de Cuidados y Preguntas Frecuentes
-          </h2>
-          <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: '1.75rem', fontSize: '0.95rem' }}>
-            Sigue estos 4 pasos para que tus velas de soja duren más y mantengan su aroma intacto.
-          </p>
+        <section id="faq-section" className="faq-section">
+          <div className="faq-header">
+            <span className="section-kicker">
+              <span className="wax-dot" aria-hidden="true" />
+              Cuidado y envíos
+            </span>
+            <h2 className="section-title-display">Guía de cuidados y preguntas frecuentes</h2>
+            <p className="section-subtitle-muted">
+              Cuatro hábitos simples para que tus velas de soja duren más y conserven su aroma
+            </p>
+          </div>
           <Suspense fallback={null}>
             <CandleCareSection
               availableFamilyIds={availableAromaFamilies.map((f) => f.id)}
@@ -3684,16 +3565,14 @@ function Store() {
               }}
             />
           </Suspense>
-          <div style={{ maxWidth: '820px', margin: '2rem auto 0 auto', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          <div className="faq-list">
             {faqItems.map((item, idx) => (
-              <details key={idx} className="faq-details" style={{ backgroundColor: 'white', border: '1px solid #e5e7eb', borderRadius: '12px', padding: '1rem 1.25rem' }}>
-                <summary style={{ fontWeight: 600, color: '#1f2937', cursor: 'pointer', listStyle: 'none', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <details key={idx} className="faq-details">
+                <summary className="faq-summary">
                   <span>{item.q}</span>
-                  <span className="faq-toggle" aria-hidden="true" style={{ color: 'var(--primary-color)', fontWeight: 700, marginLeft: '0.5rem', transition: 'transform 0.2s ease' }}>+</span>
+                  <span className="faq-toggle" aria-hidden="true">+</span>
                 </summary>
-                <p style={{ margin: '0.75rem 0 0 0', color: '#4b5563', fontSize: '0.92rem', lineHeight: 1.65 }}>
-                  {item.a}
-                </p>
+                <p className="faq-answer">{item.a}</p>
               </details>
             ))}
           </div>
@@ -3719,73 +3598,76 @@ function Store() {
           />
         </Suspense>
 
-        <section id="nosotros-section" style={{ padding: '4rem 2rem', backgroundColor: '#f9fafb', textAlign: 'center', marginTop: '4rem' }}>
-          <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-            <h2 style={{ fontSize: '2.5rem', fontFamily: 'serif', color: '#1f2937', marginBottom: '1.5rem' }}>Nuestra Historia</h2>
-            <p style={{ fontSize: '1.1rem', color: '#4b5563', lineHeight: '1.8', marginBottom: '2rem' }}>
-              En <strong>Velitas Vanesa</strong>, creemos en el poder transformador de los aromas y la luz cálida. Nuestras velas son creadas a mano con cera de soja 100% natural y fragancias exclusivas, pensando en brindarte momentos de paz, calidez y bienestar en tu hogar.
+        <section id="nosotros-section" className="nosotros-section">
+          <div className="nosotros-inner">
+            <span className="section-kicker">
+              <span className="wax-dot" aria-hidden="true" />
+              Taller en Bogotá
+            </span>
+            <h2 className="section-title-display">Nuestra historia</h2>
+            <p className="nosotros-lead">
+              En <strong>Velitas Vanesa</strong> vertemos cada vela a mano con cera de soja 100% natural y fragancias seleccionadas, pensadas para acompañar momentos de calma en casa o convertirse en recuerdos duraderos para tus eventos.
             </p>
-            
-            <h3 style={{ fontSize: '1.8rem', fontFamily: 'serif', color: '#1f2937', margin: '3rem 0 1.5rem 0' }}>Contáctanos</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '2rem' }}>
-              <div style={{ padding: '1.5rem', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h4 style={{ color: 'var(--primary-color)', marginBottom: '0.5rem', fontSize: '1.1rem' }}>📍 Dirección</h4>
-                <p style={{ fontSize: '0.95rem', color: '#6b7280', margin: 0 }}>Transversal 73 G Bis A #73 B Sur-23<br/>Bogotá, Colombia</p>
+
+            <div className="nosotros-grid">
+              <div className="nosotros-card">
+                <div className="nosotros-card-head">
+                  <MapPinIcon size={18} />
+                  <h4>Dirección</h4>
+                </div>
+                <p>Transversal 73 G Bis A #73 B Sur-23<br />Bogotá, Colombia</p>
               </div>
-              <div style={{ padding: '1.5rem', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h4 style={{ color: 'var(--primary-color)', marginBottom: '0.5rem', fontSize: '1.1rem' }}>📞 Contacto</h4>
-                <p style={{ fontSize: '0.95rem', color: '#6b7280', margin: 0 }}>
-                  <a href={`https://wa.me/${whatsappClean}`} target="_blank" rel="noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{storeConfig.whatsappNumber}</a><br/>
-                  <a href={`mailto:${storeConfig.contactEmail}`} style={{ color: 'inherit', textDecoration: 'none' }}>{storeConfig.contactEmail}</a>
+              <div className="nosotros-card">
+                <div className="nosotros-card-head">
+                  <PhoneIcon size={18} />
+                  <h4>Contacto</h4>
+                </div>
+                <p>
+                  <a href={`https://wa.me/${whatsappClean}`} target="_blank" rel="noreferrer">{storeConfig.whatsappNumber}</a><br />
+                  <a href={`mailto:${storeConfig.contactEmail}`}>{storeConfig.contactEmail}</a>
                 </p>
               </div>
-              <div style={{ padding: '1.5rem', backgroundColor: 'white', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)' }}>
-                <h4 style={{ color: 'var(--primary-color)', marginBottom: '0.5rem', fontSize: '1.1rem' }}>✨ Redes Sociales</h4>
-                <p style={{ fontSize: '0.95rem', color: '#6b7280', margin: 0 }}>
-                  <a href={storeConfig.instagramUrl} target="_blank" rel="noreferrer" style={{ color: '#4b5563', textDecoration: 'none', display: 'block', marginBottom: '0.2rem' }}>Instagram</a>
+              <div className="nosotros-card">
+                <div className="nosotros-card-head">
+                  <InstagramIcon size={18} />
+                  <h4>Instagram</h4>
+                </div>
+                <p>
+                  <a href={storeConfig.instagramUrl} target="_blank" rel="noreferrer">@velitas_vans</a>
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        <footer style={{ backgroundColor: '#1f2937', color: 'white', padding: '3rem 2rem', textAlign: 'center' }}>
-          <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-            <h3 style={{ fontFamily: 'serif', fontSize: '1.5rem', marginBottom: '1rem' }}>Velitas Vanesa</h3>
-            <p style={{ color: '#d1d5db', fontSize: '0.9rem', marginBottom: '1.5rem' }}>Iluminando tus momentos más especiales.</p>
+        <footer className="store-footer">
+          <div className="store-footer-inner">
+            <h3 className="store-footer-brand">Velitas Vanesa</h3>
+            <p className="store-footer-tagline">Velas artesanales de cera de soja hechas a mano en Bogotá</p>
             {installPromptEvent && !isAppInstalled && (
-              <div style={{ marginBottom: '1.75rem' }}>
+              <div className="store-footer-install">
                 <button
                   type="button"
                   onClick={handleInstallApp}
-                  style={{
-                    backgroundColor: 'var(--primary-color)',
-                    color: 'white',
-                    border: 'none',
-                    borderRadius: '9999px',
-                    padding: '0.65rem 1.4rem',
-                    fontSize: '0.9rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    boxShadow: '0 4px 14px rgba(154, 98, 52, 0.35)'
-                  }}
+                  className="btn-primary"
                 >
-                  📲 Instalar App de Velitas Vanesa
+                  <SmartphoneIcon size={16} />
+                  Instalar app
                 </button>
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'center', gap: '1.25rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>
-              <button type="button" onClick={() => setLegalModalSection('privacidad')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+            <div className="store-footer-links">
+              <button type="button" onClick={() => setLegalModalSection('privacidad')}>
                 Política de Privacidad (Ley 1581)
               </button>
-              <button type="button" onClick={() => setLegalModalSection('terminos')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+              <button type="button" onClick={() => setLegalModalSection('terminos')}>
                 Términos y Condiciones
               </button>
-              <button type="button" onClick={() => setLegalModalSection('envios')} style={{ background: 'none', border: 'none', color: '#e5e7eb', fontSize: '0.86rem', cursor: 'pointer', textDecoration: 'underline', padding: '0.25rem' }}>
+              <button type="button" onClick={() => setLegalModalSection('envios')}>
                 Envíos y Garantías
               </button>
             </div>
-            <div style={{ borderTop: '1px solid #374151', paddingTop: '1.5rem', color: '#d1d5db', fontSize: '0.85rem' }}>
+            <div className="store-footer-copy">
               &copy; {new Date().getFullYear()} Velitas Vanesa. Todos los derechos reservados.
             </div>
           </div>
@@ -3805,67 +3687,24 @@ function Store() {
         </Suspense>
       )}
 
-      {/* Subtle Floating PWA Install Pill */}
+      {/* Subtle Floating PWA Install Bar */}
       {installPromptEvent && !isAppInstalled && !installBannerDismissed && (
-        <div
-          className="pwa-install-pill"
-          style={{
-            position: 'fixed',
-            bottom: '18px',
-            left: '14px',
-            zIndex: 35,
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            backgroundColor: '#ffffff',
-            border: '1px solid #fed7aa',
-            borderRadius: '9999px',
-            padding: '5px 8px 5px 12px',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.14)',
-            maxWidth: 'calc(100vw - 88px)',
-          }}
-        >
+        <div className="pwa-install-pill">
           <button
             type="button"
             onClick={handleInstallApp}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#9a3412',
-              fontWeight: 700,
-              fontSize: '0.84rem',
-              cursor: 'pointer',
-              padding: '6px 4px',
-              minHeight: '34px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
+            className="pwa-install-btn"
           >
-            <span aria-hidden="true">📲</span>
-            <span>Instalar App</span>
+            <SmartphoneIcon size={16} />
+            <span>Instalar app</span>
           </button>
           <button
             type="button"
             onClick={handleDismissInstallBanner}
             aria-label="Cerrar aviso de instalación"
-            style={{
-              background: '#f3f4f6',
-              border: 'none',
-              color: '#4b5563',
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              flexShrink: 0,
-            }}
+            className="pwa-install-close"
           >
-            ✕
+            <CloseIcon size={14} />
           </button>
         </div>
       )}

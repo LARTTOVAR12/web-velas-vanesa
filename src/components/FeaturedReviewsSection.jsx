@@ -1,4 +1,4 @@
-import { StarIcon } from './StoreIcons';
+import { StarIcon, ArrowRightIcon } from './StoreIcons';
 import { toDateSafe } from '../utils/storeHelpers';
 
 export default function FeaturedReviewsSection({
@@ -12,15 +12,17 @@ export default function FeaturedReviewsSection({
 
   return (
     <section id="reviews-section" className="featured-reviews-section" aria-labelledby="featured-reviews-title">
-      <div style={{ textAlign: 'center', marginBottom: '1.75rem' }}>
-        <span className="featured-reviews-pill">
-          ★ {overallAverage > 0 ? overallAverage.toFixed(1) : '5.0'} · {totalReviewsCount} {totalReviewsCount === 1 ? 'reseña verificada' : 'reseñas verificadas'}
+      <div className="featured-reviews-header">
+        <span className="section-kicker tabular-nums">
+          <span className="wax-dot" aria-hidden="true" />
+          {overallAverage > 0 ? overallAverage.toFixed(1) : '5.0'} de 5 · {totalReviewsCount}{' '}
+          {totalReviewsCount === 1 ? 'reseña verificada' : 'reseñas verificadas'}
         </span>
-        <h2 id="featured-reviews-title" style={{ fontSize: '1.95rem', fontFamily: 'serif', color: '#1f2937', margin: '0.55rem 0 0.3rem' }}>
-          Lo que dicen nuestros clientes
+        <h2 id="featured-reviews-title" className="section-title-display">
+          Lo que dicen quienes encienden nuestras velas
         </h2>
-        <p style={{ margin: 0, color: '#6b7280', fontSize: '0.94rem' }}>
-          Opiniones reales de personas que ya disfrutan nuestras velas artesanales.
+        <p className="section-subtitle-muted">
+          Opiniones reales de clientes en Bogotá y Colombia
         </p>
       </div>
 
@@ -32,14 +34,14 @@ export default function FeaturedReviewsSection({
 
           return (
             <article key={rev.id} className="featured-review-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', gap: '2px' }} aria-label={`${rev.rating} de 5 estrellas`}>
+              <div className="featured-review-top">
+                <div className="stars-row" aria-label={`${rev.rating} de 5 estrellas`}>
                   {[1, 2, 3, 4, 5].map((star) => (
-                    <StarIcon key={star} size={15} filled={star <= Number(rev.rating || 5)} />
+                    <StarIcon key={star} size={14} filled={star <= Number(rev.rating || 5)} />
                   ))}
                 </div>
                 {dateLabel && (
-                  <span style={{ fontSize: '0.74rem', color: '#9ca3af' }}>{dateLabel}</span>
+                  <span className="featured-review-date tabular-nums">{dateLabel}</span>
                 )}
               </div>
 
@@ -47,24 +49,24 @@ export default function FeaturedReviewsSection({
                 &ldquo;{rev.text}&rdquo;
               </p>
 
-              <footer style={{ marginTop: 'auto', paddingTop: '0.75rem', borderTop: '1px solid #f3ede7', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+              <footer className="featured-review-footer">
+                <div className="featured-review-author">
                   {rev.userPhoto ? (
                     <img
                       src={rev.userPhoto}
                       alt={rev.userName || 'Cliente'}
-                      width={30}
-                      height={30}
+                      width={28}
+                      height={28}
                       loading="lazy"
                       decoding="async"
-                      style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      className="featured-review-avatar"
                     />
                   ) : (
-                    <div style={{ width: '30px', height: '30px', borderRadius: '50%', backgroundColor: '#f3e8dd', color: '#7c4a21', fontWeight: 700, fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div className="featured-review-initials" aria-hidden="true">
                       {initials}
                     </div>
                   )}
-                  <span style={{ fontWeight: 700, fontSize: '0.84rem', color: '#1f2937', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <span className="featured-review-name">
                     {rev.userName || 'Cliente verificado'}
                   </span>
                 </div>
@@ -75,7 +77,8 @@ export default function FeaturedReviewsSection({
                     onClick={() => onSelectProduct(linkedProduct)}
                     className="featured-review-product-link"
                   >
-                    🕯️ {linkedProduct.nombre} →
+                    <span>{linkedProduct.nombre}</span>
+                    <ArrowRightIcon size={14} />
                   </button>
                 )}
               </footer>

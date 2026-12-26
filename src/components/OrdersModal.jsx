@@ -1,6 +1,6 @@
 import Swal from 'sweetalert2';
 import AccessibleModal from './AccessibleModal';
-import { CartIcon, CloseIcon } from './StoreIcons';
+import { CartIcon, CloseIcon, FlameIcon, ArrowRightIcon } from './StoreIcons';
 import { formatCOP, isSafeHttpUrl, toDateSafe } from '../utils/storeHelpers';
 import { downloadOrderReceiptPdf } from '../utils/pdfGenerators';
 
@@ -24,49 +24,62 @@ export default function OrdersModal({
     ? loyaltyGoal
     : (validLoyaltyCount % loyaltyGoal);
   const rewardReady = validLoyaltyCount > 0 && stampsInCycle === loyaltyGoal;
+
   return (
     <AccessibleModal
       isOpen={isOpen}
       onClose={onClose}
       labelledBy="orders-modal-title"
-      contentStyle={{ maxWidth: '600px' }}
+      contentStyle={{ maxWidth: '620px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '16px' }}
     >
-      <div className="modal-header">
-        <h2 id="orders-modal-title">Mis Pedidos</h2>
-        <button type="button" className="btn-close" aria-label="Cerrar mis pedidos" onClick={onClose}>
-          <CloseIcon />
+      <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--store-hairline)' }}>
+        <h2 id="orders-modal-title" style={{ margin: 0, fontFamily: 'Playfair Display, Georgia, serif', fontSize: '22px', fontWeight: 400, color: 'var(--store-text)' }}>
+          Mis pedidos
+        </h2>
+        <button type="button" className="icon-btn" aria-label="Cerrar mis pedidos" onClick={onClose}>
+          <CloseIcon size={18} />
         </button>
       </div>
-      <div className="auth-body" style={{ padding: '1.5rem', maxHeight: '72dvh', overflowY: 'auto', textAlign: 'left' }}>
+      <div className="auth-body" style={{ padding: '20px', maxHeight: '72dvh', overflowY: 'auto', textAlign: 'left' }}>
         {loadingOrders ? (
-          <div style={{ textAlign: 'center', padding: '2rem' }}>Cargando pedidos...</div>
+          <div style={{ textAlign: 'center', padding: '32px', color: 'var(--store-text-muted)', fontSize: '14px' }}>Cargando pedidos...</div>
         ) : userOrders.length === 0 ? (
-          <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-            <CartIcon />
-            <p style={{ marginTop: '1rem' }}>No tienes pedidos registrados.</p>
+          <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--store-text-muted)' }}>
+            <CartIcon size={20} />
+            <p style={{ marginTop: '12px', fontSize: '14px' }}>No tienes pedidos registrados.</p>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Tarjeta de Fidelidad */}
-            <div className="loyalty-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div
+              className="loyalty-card"
+              style={{
+                background: 'var(--store-raised)',
+                border: '1px solid var(--store-hairline)',
+                borderRadius: '12px',
+                padding: '16px'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.8px', color: 'var(--primary-color)' }}>
-                    🏆 Club Fidelidad Velitas Vanesa
+                  <div className="section-kicker" style={{ marginBottom: '2px' }}>
+                    <span className="wax-dot" aria-hidden="true" />
+                    Club fidelidad Velitas Vanesa
                   </div>
-                  <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--brand-black)', marginTop: '0.15rem' }}>
+                  <div style={{ fontWeight: 500, fontSize: '14px', color: 'var(--store-text)' }}>
                     {rewardReady
-                      ? '🎉 ¡Completaste 5 pedidos! Reclama tu detalle especial por WhatsApp.'
-                      : `Llevas ${stampsInCycle} de ${loyaltyGoal} pedidos para tu premio especial`}
+                      ? 'Completaste 5 pedidos. Reclama tu detalle especial por WhatsApp.'
+                      : `Llevas ${stampsInCycle} de ${loyaltyGoal} pedidos para tu detalle especial`}
                   </div>
                 </div>
-                <span style={{
-                  fontSize: '0.76rem',
-                  fontWeight: 700,
-                  padding: '0.22rem 0.6rem',
-                  borderRadius: '999px',
-                  backgroundColor: rewardReady ? '#dcfce7' : '#fff7ed',
-                  color: rewardReady ? '#166534' : '#9a3412'
+                <span className="tabular-nums" style={{
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  padding: '4px 10px',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--store-card)',
+                  border: '1px solid var(--store-hairline)',
+                  color: rewardReady ? '#16a34a' : 'var(--primary-color)'
                 }}>
                   {stampsInCycle}/{loyaltyGoal} sellos
                 </span>
@@ -77,10 +90,17 @@ export default function OrdersModal({
                   return (
                     <span
                       key={idx}
-                      className={`loyalty-stamp ${filled ? 'filled' : ''}`}
+                      className={`loyalty-stamp tabular-nums ${filled ? 'filled' : ''}`}
+                      style={{
+                        borderRadius: '8px',
+                        border: filled ? '1px solid var(--primary-color)' : '1px dashed var(--store-hairline)',
+                        backgroundColor: 'var(--store-card)',
+                        color: filled ? 'var(--primary-color)' : 'var(--store-text-muted)',
+                        boxShadow: 'none'
+                      }}
                       title={filled ? `Pedido #${idx + 1} completado` : `Sello ${idx + 1} pendiente`}
                     >
-                      {filled ? '🕯️' : idx + 1}
+                      {filled ? <FlameIcon size={16} /> : idx + 1}
                     </span>
                   );
                 })}
@@ -88,10 +108,12 @@ export default function OrdersModal({
             </div>
 
             {userOrders.map((order) => (
-              <div key={order.id} style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                    <strong>Pedido #{order.id.slice(0, 8)}</strong>
+              <div key={order.id} style={{ border: '1px solid var(--store-hairline)', borderRadius: '12px', padding: '16px', backgroundColor: 'var(--store-bg)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong className="tabular-nums" style={{ fontWeight: 500, fontSize: '15px', color: 'var(--store-text)' }}>
+                      Pedido #{order.id.slice(0, 8)}
+                    </strong>
                     <button
                       type="button"
                       aria-label={`Copiar código de seguimiento completo del pedido ${order.id.slice(0, 8)}`}
@@ -104,35 +126,37 @@ export default function OrdersModal({
                           window.prompt('Código completo de seguimiento:', order.id);
                         }
                       }}
-                      style={{ background: '#f3f4f6', border: '1px solid #d1d5db', borderRadius: '6px', padding: '0.2rem 0.5rem', fontSize: '0.75rem', color: '#374151', cursor: 'pointer' }}
+                      className="btn-secondary"
+                      style={{ minHeight: '26px', padding: '0 8px', fontSize: '12px', borderRadius: '6px' }}
                     >
-                      📋 Copiar ID
+                      Copiar ID
                     </button>
                   </div>
-                  <span className={`status-badge status-${(order.estado || 'pendiente').toLowerCase()}`} style={{ padding: '0.2rem 0.5rem', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 'bold' }}>
+                  <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 500, backgroundColor: 'var(--store-raised)', color: 'var(--store-text)' }}>
                     {order.estado || 'Pendiente'}
                   </span>
                 </div>
-                <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                <p className="tabular-nums" style={{ margin: '0 0 6px 0', fontSize: '13px', color: 'var(--store-text-muted)' }}>
                   Fecha: {toDateSafe(order.fecha)?.toLocaleString('es-CO') || 'N/A'}
                 </p>
                 {order.clienteDireccion && (
-                  <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                    <strong>Entregar en:</strong> {order.clienteDireccion} {order.clienteTelefono ? `(Tel: ${order.clienteTelefono})` : ''}
+                  <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+                    <strong style={{ fontWeight: 500 }}>Entregar en:</strong> {order.clienteDireccion} {order.clienteTelefono ? `(Tel: ${order.clienteTelefono})` : ''}
                   </p>
                 )}
                 {(order.transportadora || order.guiaEnvio || order.guia || isSafeHttpUrl(order.linkRastreo)) && (
-                  <div style={{ margin: '0 0 0.75rem 0', padding: '0.6rem 0.75rem', backgroundColor: '#faf8f6', borderRadius: '8px', border: '1px dashed #d1d5db', fontSize: '0.85rem' }}>
-                    {order.transportadora && <div><strong>🚚 Transportadora:</strong> {order.transportadora}</div>}
-                    {(order.guiaEnvio || order.guia) && <div><strong>📍 Guía:</strong> {order.guiaEnvio || order.guia}</div>}
+                  <div style={{ margin: '0 0 10px 0', padding: '10px 12px', backgroundColor: 'var(--store-card)', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+                    {order.transportadora && <div><strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Transportadora:</strong> {order.transportadora}</div>}
+                    {(order.guiaEnvio || order.guia) && <div className="tabular-nums"><strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Guía:</strong> {order.guiaEnvio || order.guia}</div>}
                     {isSafeHttpUrl(order.linkRastreo) && (
-                      <a href={order.linkRastreo} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', fontWeight: 'bold', display: 'inline-block', marginTop: '0.25rem' }}>
-                        Rastrear envío &rarr;
+                      <a href={order.linkRastreo} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '6px' }}>
+                        <span>Rastrear envío</span>
+                        <ArrowRightIcon size={14} />
                       </a>
                     )}
                   </div>
                 )}
-                <ul style={{ margin: '0 0 0.5rem 0', paddingLeft: '1.5rem', fontSize: '0.9rem' }}>
+                <ul style={{ margin: '0 0 8px 0', paddingLeft: '18px', fontSize: '13px', color: 'var(--store-text)', lineHeight: 1.6 }}>
                   {(Array.isArray(order.items) ? order.items : []).filter((it) => it && typeof it === 'object').map((item, idx) => (
                     <li key={idx}>
                       {item.nombre || 'Producto'} (x{item.quantity || item.cantidad || 1})
@@ -140,44 +164,50 @@ export default function OrdersModal({
                   ))}
                 </ul>
                 {order.dedicatoria && (order.dedicatoria.para || order.dedicatoria.mensaje || order.dedicatoria.de) && (
-                  <p style={{ margin: '0.5rem 0', padding: '0.55rem 0.75rem', backgroundColor: '#fdf2f8', border: '1px dashed #f9a8d4', borderRadius: '8px', fontSize: '0.83rem', color: '#831843' }}>
-                    <strong>💌 Dedicatoria ({order.dedicatoria.para || 'Especial'}):</strong> “{order.dedicatoria.mensaje || ''}” {order.dedicatoria.de ? `— ${order.dedicatoria.de}` : ''}
+                  <p style={{ margin: '8px 0', padding: '8px 12px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '8px', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+                    <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Dedicatoria ({order.dedicatoria.para || 'Especial'}):</strong> “{order.dedicatoria.mensaje || ''}” {order.dedicatoria.de ? `— ${order.dedicatoria.de}` : ''}
                   </p>
                 )}
                 {order.notaPedido && (
-                  <p style={{ margin: '0.5rem 0', padding: '0.5rem 0.75rem', backgroundColor: '#fff7ed', borderRadius: '8px', fontSize: '0.84rem', color: '#9a3412' }}>
-                    <strong>🎁 Nota:</strong> {order.notaPedido}
+                  <p style={{ margin: '8px 0', padding: '8px 12px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '8px', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+                    <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Nota:</strong> {order.notaPedido}
                   </p>
                 )}
                 {isSafeHttpUrl(order.comprobanteUrl) && (
-                  <div style={{ margin: '0.5rem 0', fontSize: '0.84rem' }}>
-                    <a href={order.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#047857', fontWeight: 600 }}>
-                      🧾 Ver comprobante de pago adjunto &rarr;
+                  <div style={{ margin: '8px 0', fontSize: '13px' }}>
+                    <a href={order.comprobanteUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-color)', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span>Ver comprobante de pago</span>
+                      <ArrowRightIcon size={14} />
                     </a>
                   </div>
                 )}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <div style={{ fontWeight: 'bold', fontSize: '1.1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', borderTop: '1px solid var(--store-hairline)', paddingTop: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div className="tabular-nums" style={{ fontWeight: 500, fontSize: '15px', color: 'var(--store-text)' }}>
                     Total: ${formatCOP(order.total)}
                   </div>
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                     <button
                       type="button"
                       onClick={() => downloadOrderReceiptPdf(order, storeConfig)}
-                      style={{ padding: '0.4rem 0.8rem', backgroundColor: '#f3f4f6', color: '#1f2937', border: '1px solid #d1d5db', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}
+                      className="btn-secondary"
+                      style={{ minHeight: '32px', padding: '0 10px', fontSize: '12px' }}
                     >
-                      🧾 Recibo PDF
+                      Recibo PDF
                     </button>
                     <button
                       type="button"
                       onClick={() => onReorder(order)}
-                      style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fff7ed', color: '#9a3412', border: '1px solid #fed7aa', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}
+                      className="btn-secondary"
+                      style={{ minHeight: '32px', padding: '0 10px', fontSize: '12px', borderColor: 'var(--primary-color)', color: 'var(--primary-color)' }}
                     >
-                      🔄 Volver a pedir
+                      Volver a pedir
                     </button>
                     {order.estado === 'Pendiente' && order.metodoPago !== 'Contra Entrega' && !isSafeHttpUrl(order.comprobanteUrl) && (
-                      <label style={{ padding: '0.4rem 0.8rem', backgroundColor: '#ecfdf5', color: '#065f46', border: '1px solid #a7f3d0', borderRadius: '6px', cursor: uploadingProofOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.82rem' }}>
-                        {uploadingProofOrderId === order.id ? 'Subiendo...' : '🧾 Subir comprobante'}
+                      <label
+                        className="btn-secondary"
+                        style={{ minHeight: '32px', padding: '0 10px', fontSize: '12px', cursor: uploadingProofOrderId === order.id ? 'wait' : 'pointer' }}
+                      >
+                        {uploadingProofOrderId === order.id ? 'Subiendo...' : 'Subir comprobante'}
                         <input
                           type="file"
                           accept="image/*"
@@ -196,9 +226,10 @@ export default function OrdersModal({
                         type="button"
                         disabled={cancellingOrderId === order.id}
                         onClick={() => onCancelOrder(order.id)}
-                        style={{ padding: '0.4rem 0.8rem', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: '6px', cursor: cancellingOrderId === order.id ? 'wait' : 'pointer', fontWeight: 'bold', fontSize: '0.85rem', opacity: cancellingOrderId === order.id ? 0.6 : 1 }}
+                        className="btn-secondary"
+                        style={{ minHeight: '32px', padding: '0 10px', fontSize: '12px', color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.28)', opacity: cancellingOrderId === order.id ? 0.6 : 1 }}
                       >
-                        {cancellingOrderId === order.id ? 'Cancelando...' : 'Cancelar Pedido'}
+                        {cancellingOrderId === order.id ? 'Cancelando...' : 'Cancelar'}
                       </button>
                     )}
                   </div>

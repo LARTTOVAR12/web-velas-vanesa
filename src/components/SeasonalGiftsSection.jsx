@@ -29,7 +29,10 @@ export default function SeasonalGiftsSection({
     >
       <div className="seasonal-gifts-container">
         <div className="seasonal-gifts-header">
-          <span className="seasonal-gifts-eyebrow">{eyebrow}</span>
+          <span className="section-kicker">
+            <span className="wax-dot" aria-hidden="true" />
+            {eyebrow}
+          </span>
           <h2>{title}</h2>
           <p>{subtitle}</p>
         </div>
@@ -38,7 +41,6 @@ export default function SeasonalGiftsSection({
           {cards.map((card, idx) => (
             <article key={idx} className="seasonal-gift-card">
               <div className="seasonal-gift-card-top">
-                <span className="seasonal-gift-icon" aria-hidden="true">{card.icon}</span>
                 <span className="seasonal-gift-badge">{card.badge}</span>
               </div>
               <h3>{card.title}</h3>
@@ -48,7 +50,7 @@ export default function SeasonalGiftsSection({
                 className="seasonal-gift-cta"
                 onClick={() => handleCardAction(card.action)}
               >
-                {card.cta} <ArrowRightIcon />
+                {card.cta} <ArrowRightIcon size={16} />
               </button>
             </article>
           ))}

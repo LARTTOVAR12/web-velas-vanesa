@@ -46,31 +46,26 @@ export default function HeroCarousel({
     : '';
 
   const titleLines = seasonalHero?.titleLines || [
-    'Ambientes Cálidos,',
-    'Naturalmente',
-    'Radiantes.'
+    'Velas de cera de soja',
+    'hechas a mano',
+    'en Bogotá'
   ];
   const subtitle = seasonalHero?.subtitle ||
-    'Velas aromáticas formuladas cuidadosamente con ingredientes limpios y cera de soja para nutrir, iluminar y restaurar tu espacio, todos los días.';
-  const ctaText = seasonalHero?.ctaText || 'Explorar Productos';
+    'Aromas artesanales vertidos en pequeños lotes para tu hogar, kits de regalo y recordatorios personalizados para eventos en toda Colombia.';
+  const ctaText = seasonalHero?.ctaText || 'Explorar catálogo';
   const imageAlt = seasonalHero?.alt || 'Velas aromáticas artesanales de cera de soja Velitas Vanesa';
 
   return (
     <div
       className={`hero-wrapper ${seasonalHero ? `hero-wrapper-seasonal hero-season-${seasonTheme.id}` : ''}`}
-      style={seasonalHero?.image ? { '--season-hero-bg': `url("${seasonalHero.image}")` } : undefined}
     >
-      {seasonTheme?.garland && (
-        <div className="season-garland-strip" aria-hidden="true">
-          <span className="season-garland-icons">{seasonTheme.garland.icons.join('  ')}</span>
-          <span className="season-garland-label">{seasonTheme.garland.label}</span>
-          <span className="season-garland-icons">{seasonTheme.garland.icons.join('  ')}</span>
-        </div>
-      )}
       <section className="hero" aria-label="Colección destacada">
         <div className="hero-content">
           {seasonalHero?.badge && (
-            <span className="hero-season-badge">{seasonalHero.badge}</span>
+            <span className="hero-season-badge">
+              <span className="wax-dot" aria-hidden="true" />
+              {seasonalHero.badge}
+            </span>
           )}
           <h1>
             {titleLines.map((line, i) => (
@@ -88,13 +83,13 @@ export default function HeroCarousel({
               label={countdown.label}
             />
           )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.7rem', alignItems: 'center' }}>
+          <div className="hero-actions">
             <button
               type="button"
               className="hero-btn"
               onClick={onExploreClick}
             >
-              {ctaText} <ArrowRightIcon />
+              {ctaText} <ArrowRightIcon size={16} />
             </button>
             {onOpenQuiz && (
               <button
@@ -102,7 +97,7 @@ export default function HeroCarousel({
                 className="hero-quiz-btn"
                 onClick={onOpenQuiz}
               >
-                🧠 Encuentra tu vela
+                Encuentra tu aroma
               </button>
             )}
           </div>

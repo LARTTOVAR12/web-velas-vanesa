@@ -136,67 +136,59 @@ export default function SubscribersAdmin() {
 
   return (
     <div>
-      <div className="main-header" style={{ flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem' }}>
+      <div className="main-header" style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
         <div>
-          <h1>Club de Suscriptores</h1>
-          <p style={{ margin: '0.2rem 0 0', fontSize: '0.88rem', color: '#6b7280' }}>
-            Personas registradas para recibir novedades, lanzamientos y campañas especiales.
+          <h1>Club de suscriptores</h1>
+          <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#737373' }}>
+            Personas registradas para recibir novedades, lanzamientos y campañas especiales
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap' }}>
-          <button type="button" onClick={handleCopyEmails} className="btn-secondary" style={{ fontSize: '0.84rem' }}>
-            📋 Copiar correos ({stats.emails})
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button type="button" onClick={handleCopyEmails} className="btn-secondary tabular-nums" style={{ minHeight: '36px', padding: '0 14px', fontSize: '13px' }}>
+            Copiar correos ({stats.emails})
           </button>
-          <button type="button" onClick={handleExportCsv} className="btn-primary" style={{ fontSize: '0.84rem' }}>
-            ⬇️ Exportar CSV
+          <button type="button" onClick={handleExportCsv} className="btn-primary" style={{ minHeight: '36px', padding: '0 14px', fontSize: '13px' }}>
+            Exportar CSV
           </button>
         </div>
       </div>
 
       {/* KPI cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.85rem', marginBottom: '1.25rem' }}>
-        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Total registrados</span>
-          <strong style={{ fontSize: '1.5rem', color: '#1f2937' }}>{stats.total}</strong>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px', marginBottom: '20px' }}>
+        <div className="dash-kpi-card" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '13px', color: '#737373', fontWeight: 400 }}>Total registrados</span>
+          <strong className="tabular-nums" style={{ fontSize: '24px', fontWeight: 500, color: '#171717' }}>{stats.total}</strong>
         </div>
-        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Activos por Correo</span>
-          <strong style={{ fontSize: '1.5rem', color: '#1d4ed8' }}>{stats.emails}</strong>
+        <div className="dash-kpi-card" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '13px', color: '#737373', fontWeight: 400 }}>Activos por correo</span>
+          <strong className="tabular-nums" style={{ fontSize: '24px', fontWeight: 500, color: '#171717' }}>{stats.emails}</strong>
         </div>
-        <div className="dash-kpi-card" style={{ padding: '1rem 1.15rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <span style={{ fontSize: '0.78rem', color: '#6b7280', fontWeight: 600 }}>Activos por WhatsApp</span>
-          <strong style={{ fontSize: '1.5rem', color: '#15803d' }}>{stats.whatsapps}</strong>
+        <div className="dash-kpi-card" style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span style={{ fontSize: '13px', color: '#737373', fontWeight: 400 }}>Activos por WhatsApp</span>
+          <strong className="tabular-nums" style={{ fontSize: '24px', fontWeight: 500, color: '#9a6234' }}>{stats.whatsapps}</strong>
         </div>
       </div>
 
       {/* Filtros */}
-      <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', marginBottom: '1rem', alignItems: 'center' }}>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', alignItems: 'center' }}>
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nombre, correo o teléfono..."
-          style={{ flex: '1 1 240px', padding: '0.6rem 0.9rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.9rem' }}
+          placeholder="Buscar por nombre, correo o teléfono"
+          style={{ flex: '1 1 240px', height: '38px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border-color)', backgroundColor: '#ffffff', fontSize: '14px' }}
         />
-        <div style={{ display: 'flex', gap: '0.4rem' }}>
+        <div className="admin-range-group">
           {[
             { id: 'todos', label: 'Todos' },
-            { id: 'email', label: '📧 Correo' },
-            { id: 'whatsapp', label: '💬 WhatsApp' }
+            { id: 'email', label: 'Correo' },
+            { id: 'whatsapp', label: 'WhatsApp' }
           ].map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => setTypeFilter(opt.id)}
-              className="btn-secondary"
-              style={{
-                padding: '0.5rem 0.85rem',
-                fontSize: '0.82rem',
-                backgroundColor: typeFilter === opt.id ? '#fffaf5' : '#ffffff',
-                borderColor: typeFilter === opt.id ? '#9a6234' : '#d1d5db',
-                color: typeFilter === opt.id ? '#7c4a21' : '#374151',
-                fontWeight: typeFilter === opt.id ? 700 : 500
-              }}
+              className={`admin-range-btn ${typeFilter === opt.id ? 'active' : ''}`}
             >
               {opt.label}
             </button>
@@ -233,17 +225,17 @@ export default function SubscribersAdmin() {
                     <td>{sub.contacto}</td>
                     <td>
                       <span style={{
-                        fontSize: '0.75rem',
-                        fontWeight: 700,
-                        padding: '0.2rem 0.55rem',
-                        borderRadius: '999px',
-                        backgroundColor: sub.tipoContacto === 'whatsapp' ? '#dcfce7' : '#eff6ff',
-                        color: sub.tipoContacto === 'whatsapp' ? '#166534' : '#1d4ed8'
+                        fontSize: '12px',
+                        fontWeight: 500,
+                        padding: '2px 8px',
+                        borderRadius: '6px',
+                        backgroundColor: '#f4f4f5',
+                        color: '#525252'
                       }}>
                         {sub.tipoContacto === 'whatsapp' ? 'WhatsApp' : 'Correo'}
                       </span>
                     </td>
-                    <td style={{ fontSize: '0.84rem', color: '#6b7280' }}>
+                    <td className="tabular-nums" style={{ fontSize: '13px', color: '#737373' }}>
                       {toDateSafe(sub.fecha)?.toLocaleDateString('es-CO') || '-'}
                     </td>
                     <td>
@@ -251,14 +243,14 @@ export default function SubscribersAdmin() {
                         type="button"
                         onClick={() => handleToggleActive(sub)}
                         style={{
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          padding: '0.2rem 0.55rem',
-                          borderRadius: '999px',
+                          fontSize: '12px',
+                          fontWeight: 500,
+                          padding: '2px 8px',
+                          borderRadius: '6px',
                           border: 'none',
                           cursor: 'pointer',
-                          backgroundColor: sub.activo === false ? '#f3f4f6' : '#ecfdf5',
-                          color: sub.activo === false ? '#6b7280' : '#047857'
+                          backgroundColor: sub.activo === false ? '#f4f4f5' : '#edf7f0',
+                          color: sub.activo === false ? '#737373' : '#166534'
                         }}
                       >
                         {sub.activo === false ? 'Inactivo' : 'Activo'}

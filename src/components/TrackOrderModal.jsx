@@ -1,5 +1,5 @@
 import AccessibleModal from './AccessibleModal';
-import { CloseIcon } from './StoreIcons';
+import { CloseIcon, ArrowRightIcon } from './StoreIcons';
 import { formatCOP, isSafeHttpUrl, toDateSafe } from '../utils/storeHelpers';
 
 const maskName = (name) => {
@@ -35,87 +35,93 @@ export default function TrackOrderModal({
       isOpen={isOpen}
       onClose={onClose}
       labelledBy="track-modal-title"
-      contentStyle={{ maxWidth: '500px' }}
+      contentStyle={{ maxWidth: '500px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '16px' }}
     >
-      <div className="modal-header">
-        <h2 id="track-modal-title">Rastrear Pedido</h2>
-        <button type="button" className="btn-close" aria-label="Cerrar rastreador de pedido" onClick={onClose}>
-          <CloseIcon />
+      <div className="modal-header" style={{ padding: '16px 20px', borderBottom: '1px solid var(--store-hairline)' }}>
+        <h2 id="track-modal-title" style={{ margin: 0, fontFamily: 'Playfair Display, Georgia, serif', fontSize: '22px', fontWeight: 400, color: 'var(--store-text)' }}>
+          Rastrear pedido
+        </h2>
+        <button type="button" className="icon-btn" aria-label="Cerrar rastreador de pedido" onClick={onClose}>
+          <CloseIcon size={18} />
         </button>
       </div>
-      <div className="auth-body" style={{ padding: '1.5rem', textAlign: 'left', maxHeight: '75dvh', overflowY: 'auto' }}>
-        <p style={{ color: 'var(--text-muted)', marginBottom: '1rem', fontSize: '0.9rem' }}>
-          Ingresa el código de seguimiento completo que recibiste al finalizar tu compra para conocer el estado de tu pedido.
+      <div className="auth-body" style={{ padding: '20px', textAlign: 'left', maxHeight: '75dvh', overflowY: 'auto' }}>
+        <p style={{ color: 'var(--store-text-secondary)', margin: '0 0 16px 0', fontSize: '14px', lineHeight: 1.5 }}>
+          Ingresa el código de seguimiento que recibiste al finalizar tu compra para consultar el estado de tu pedido.
         </p>
 
-        <form onSubmit={onSubmit} style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem' }}>
+        <form onSubmit={onSubmit} style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
           <label htmlFor="track-order-input" className="visually-hidden">Código de seguimiento del pedido</label>
           <input
             id="track-order-input"
             type="text"
-            placeholder="Ej: 8mDKhzJm..."
+            placeholder="Código de seguimiento"
             value={trackId}
             onChange={(e) => setTrackId(e.target.value)}
-            style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}
+            style={{ flex: 1, height: '40px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)', fontSize: '14px' }}
             required
           />
-          <button type="submit" className="btn-primary" disabled={trackingLoading} style={{ padding: '0 1.25rem' }}>
+          <button type="submit" className="btn-primary" disabled={trackingLoading} style={{ minHeight: '40px', padding: '0 16px' }}>
             {trackingLoading ? 'Buscando...' : 'Buscar'}
           </button>
         </form>
 
         {trackedOrder && (
-          <div style={{ border: '1px solid var(--border-color)', borderRadius: '12px', padding: '1.25rem', backgroundColor: '#faf8f6' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Estado actual</h3>
-              <span className={`status-badge status-${(trackedOrder.estado || 'pendiente').toLowerCase()}`} style={{ padding: '0.3rem 0.8rem', borderRadius: '99px', fontSize: '0.85rem', fontWeight: 'bold' }}>
+          <div style={{ border: '1px solid var(--store-hairline)', borderRadius: '12px', padding: '16px', backgroundColor: 'var(--store-bg)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, fontFamily: 'DM Sans, system-ui, sans-serif', fontSize: '15px', fontWeight: 500, color: 'var(--store-text)' }}>
+                Estado actual
+              </h3>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 500, backgroundColor: 'var(--store-raised)', color: 'var(--store-text)' }}>
+                <span className="wax-dot" aria-hidden="true" />
                 {trackedOrder.estado || 'Pendiente'}
               </span>
             </div>
-            <p style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              <strong>A nombre de:</strong> {maskName(trackedOrder.clienteNombre)}
+            <p style={{ margin: '0 0 6px 0', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+              <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>A nombre de:</strong> {maskName(trackedOrder.clienteNombre)}
             </p>
-            <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-              <strong>Fecha:</strong> {toDateSafe(trackedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}
+            <p className="tabular-nums" style={{ margin: '0 0 6px 0', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+              <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Fecha:</strong> {toDateSafe(trackedOrder.fecha)?.toLocaleString('es-CO') || 'N/A'}
             </p>
             {trackedOrder.clienteDireccion && (
-              <p style={{ margin: '0 0 1rem 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                <strong>Destino:</strong> {maskAddress(trackedOrder.clienteDireccion)} {trackedOrder.clienteTelefono ? `(Tel: ${maskPhone(trackedOrder.clienteTelefono)})` : ''}
+              <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: 'var(--store-text-secondary)' }}>
+                <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Destino:</strong> {maskAddress(trackedOrder.clienteDireccion)} {trackedOrder.clienteTelefono ? `(Tel: ${maskPhone(trackedOrder.clienteTelefono)})` : ''}
               </p>
             )}
             {(trackedOrder.transportadora || trackedOrder.guiaEnvio || trackedOrder.guia || isSafeHttpUrl(trackedOrder.linkRastreo)) && (
-              <div style={{ margin: '0 0 1rem 0', padding: '0.75rem', backgroundColor: '#fff', borderRadius: '8px', border: '1px dashed #d1d5db' }}>
-                <p style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                  <strong>🚚 Transportadora:</strong> {trackedOrder.transportadora || 'No especificada'}
+              <div style={{ margin: '0 0 12px 0', padding: '12px', backgroundColor: 'var(--store-card)', borderRadius: '8px', border: '1px solid var(--store-hairline)', fontSize: '13px' }}>
+                <p style={{ margin: '0 0 4px 0', color: 'var(--store-text-secondary)' }}>
+                  <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Transportadora:</strong> {trackedOrder.transportadora || 'No especificada'}
                 </p>
-                <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-main)' }}>
-                  <strong>📍 Guía:</strong> {trackedOrder.guiaEnvio || trackedOrder.guia || 'No especificada'}
+                <p className="tabular-nums" style={{ margin: 0, color: 'var(--store-text-secondary)' }}>
+                  <strong style={{ fontWeight: 500, color: 'var(--store-text)' }}>Guía:</strong> {trackedOrder.guiaEnvio || trackedOrder.guia || 'No especificada'}
                 </p>
                 {isSafeHttpUrl(trackedOrder.linkRastreo) && (
                   <a
                     href={trackedOrder.linkRastreo}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ display: 'inline-block', marginTop: '0.5rem', color: 'var(--primary-color)', fontWeight: 'bold', fontSize: '0.9rem' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginTop: '8px', color: 'var(--primary-color)', fontWeight: 500, fontSize: '13px' }}
                   >
-                    Abrir enlace de rastreo &rarr;
+                    <span>Abrir enlace de rastreo</span>
+                    <ArrowRightIcon size={14} />
                   </a>
                 )}
               </div>
             )}
-            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-              <strong style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Productos:</strong>
-              <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+            <div style={{ borderTop: '1px solid var(--store-hairline)', paddingTop: '12px' }}>
+              <strong style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 500, color: 'var(--store-text)' }}>Productos</strong>
+              <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', color: 'var(--store-text-secondary)', lineHeight: 1.6 }}>
                 {(Array.isArray(trackedOrder.items) ? trackedOrder.items : []).filter((it) => it && typeof it === 'object').map((item, idx) => (
-                  <li key={idx} style={{ marginBottom: '0.25rem' }}>
+                  <li key={idx}>
                     {item.nombre || 'Producto'} (x{item.quantity || item.cantidad || 1})
                   </li>
                 ))}
               </ul>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-              <strong style={{ fontSize: '1.1rem' }}>Total:</strong>
-              <strong style={{ fontSize: '1.1rem', color: 'var(--primary-color)' }}>
+            <div className="tabular-nums" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', borderTop: '1px solid var(--store-hairline)', paddingTop: '12px' }}>
+              <strong style={{ fontSize: '15px', fontWeight: 500, color: 'var(--store-text)' }}>Total</strong>
+              <strong style={{ fontSize: '15px', fontWeight: 500, color: 'var(--primary-color)' }}>
                 ${formatCOP(trackedOrder.total)}
               </strong>
             </div>

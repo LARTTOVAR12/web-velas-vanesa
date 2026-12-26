@@ -18,8 +18,8 @@ const KIT_PRESETS = [
 ];
 
 const PACKAGING_OPTIONS = [
-  { id: 'Empaque regalo con lazo', label: '🎁 Empaque regalo con lazo' },
-  { id: 'Empaque estándar + tarjeta', label: '💌 Tarjeta dedicatoria' }
+  { id: 'Empaque regalo con lazo', label: 'Empaque regalo con lazo' },
+  { id: 'Empaque estándar + tarjeta', label: 'Tarjeta dedicatoria' }
 ];
 
 export default function GiftKitModal({
@@ -179,25 +179,29 @@ export default function GiftKitModal({
       contentClassName="kit-modal-content"
     >
       {/* Header */}
-      <div className="kit-modal-header">
+      <div className="kit-modal-header" style={{ backgroundColor: 'var(--store-card)', borderBottom: '1px solid var(--store-hairline)' }}>
         <div>
-          <h2 id="gift-kit-modal-title" style={{ margin: 0, fontFamily: 'serif', fontSize: '1.45rem', color: '#1f2937' }}>
-            🎁 Arma tu Kit de Regalo
+          <span className="section-kicker" style={{ marginBottom: '4px' }}>
+            <span className="wax-dot" aria-hidden="true" />
+            Regalos personalizados
+          </span>
+          <h2 id="gift-kit-modal-title" style={{ margin: 0, fontFamily: 'Playfair Display, Georgia, serif', fontSize: '24px', fontWeight: 400, color: 'var(--store-text)' }}>
+            Arma tu kit de regalo
           </h2>
-          <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: '#6b7280' }}>
-            Combina tus velas favoritas, elige aromas y agrega tu dedicatoria.
+          <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--store-text-secondary)' }}>
+            Combina tus velas favoritas, elige aromas y agrega tu dedicatoria
           </p>
         </div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar armador de kit">
-          <CloseIcon />
+          <CloseIcon size={18} />
         </button>
       </div>
 
       {/* Scrollable Body */}
-      <div className="kit-modal-body">
+      <div className="kit-modal-body" style={{ backgroundColor: 'var(--store-bg)' }}>
         {/* Paso 1: Tamaño del Kit */}
-        <div style={{ marginBottom: '1rem' }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#9a6234', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '0.5rem' }}>
+        <div style={{ marginBottom: '16px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text-secondary)', marginBottom: '8px' }}>
             1. Elige el tamaño de tu kit
           </div>
           <div className="kit-presets-row" role="radiogroup" aria-label="Tamaño del kit de regalo">
@@ -212,8 +216,8 @@ export default function GiftKitModal({
                   onClick={() => handleSelectSize(preset.size)}
                   className={`kit-preset-btn ${selected ? 'active' : ''}`}
                 >
-                  <span style={{ fontWeight: 700, fontSize: '0.9rem' }}>{preset.label}</span>
-                  <span style={{ fontSize: '0.74rem', opacity: selected ? 0.92 : 0.72 }}>{preset.subtitle}</span>
+                  <span style={{ fontWeight: 500, fontSize: '14px' }}>{preset.label}</span>
+                  <span style={{ fontSize: '12px', opacity: selected ? 0.9 : 0.72 }}>{preset.subtitle}</span>
                 </button>
               );
             })}
@@ -221,16 +225,16 @@ export default function GiftKitModal({
         </div>
 
         {/* Visualizador de espacios del kit */}
-        <div className="kit-slots-strip" aria-live="polite">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#1f2937' }}>
+        <div className="kit-slots-strip" aria-live="polite" style={{ backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '12px', padding: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="tabular-nums" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text)' }}>
               Tu selección: {selectedSlots.length} de {kitSize} velas
             </span>
             {selectedSlots.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedSlots([])}
-                style={{ background: 'none', border: 'none', color: '#b91c1c', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                style={{ background: 'none', border: 'none', color: '#dc2626', fontSize: '12px', fontWeight: 500, cursor: 'pointer', padding: 0 }}
               >
                 Vaciar kit
               </button>
@@ -242,7 +246,7 @@ export default function GiftKitModal({
               if (!slot) {
                 return (
                   <div key={`empty-${idx}`} className="kit-slot empty">
-                    <span style={{ fontSize: '0.75rem', color: '#9ca3af', fontWeight: 600 }}>Vela {idx + 1}</span>
+                    <span className="tabular-nums" style={{ fontSize: '12px', color: 'var(--store-text-muted)', fontWeight: 500 }}>Vela {idx + 1}</span>
                   </div>
                 );
               }
@@ -256,10 +260,10 @@ export default function GiftKitModal({
                     style={{ width: '36px', height: '36px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
                   />
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#1f2937', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 500, color: 'var(--store-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {slot.product.nombre}
                     </div>
-                    <div style={{ fontSize: '0.7rem', color: '#6b7280', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div className="tabular-nums" style={{ fontSize: '11px', color: 'var(--store-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {[slot.tamano, slot.aroma].filter(Boolean).join(' · ') || `$${formatCOP(slot.price)}`}
                     </div>
                   </div>
@@ -267,9 +271,9 @@ export default function GiftKitModal({
                     type="button"
                     onClick={() => handleRemoveSlot(slot.slotId)}
                     aria-label={`Quitar ${slot.product.nombre} del kit`}
-                    style={{ background: '#fee2e2', color: '#b91c1c', border: 'none', width: '22px', height: '22px', borderRadius: '50%', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0 }}
+                    style={{ background: 'var(--store-raised)', color: 'var(--store-text-secondary)', border: 'none', width: '24px', height: '24px', borderRadius: '6px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}
                   >
-                    ✕
+                    <CloseIcon size={12} />
                   </button>
                 </div>
               );
@@ -278,37 +282,29 @@ export default function GiftKitModal({
         </div>
 
         {/* Paso 2: Catálogo para elegir velas */}
-        <div style={{ marginTop: '1rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#9a6234', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-              2. Elige las velas {remainingSlots > 0 ? `(faltan ${remainingSlots})` : '(¡kit completo!)'}
+        <div style={{ marginTop: '16px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <span className="tabular-nums" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text-secondary)' }}>
+              2. Elige las velas {remainingSlots > 0 ? `(faltan ${remainingSlots})` : '(kit completo)'}
             </span>
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar vela o aroma..."
-              style={{ padding: '0.42rem 0.75rem', borderRadius: '999px', border: '1px solid #d1d5db', fontSize: '0.84rem', minWidth: '185px', flex: '0 1 240px' }}
+              placeholder="Buscar vela o aroma"
+              style={{ height: '36px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: 'var(--store-card)', color: 'var(--store-text)', fontSize: '13px', minWidth: '185px', flex: '0 1 240px' }}
             />
           </div>
 
           {categories.length > 2 && (
-            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
               {categories.map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setCategoryFilter(cat)}
-                  style={{
-                    padding: '0.28rem 0.7rem',
-                    borderRadius: '999px',
-                    border: categoryFilter === cat ? '1px solid var(--primary-color)' : '1px solid #e5e7eb',
-                    backgroundColor: categoryFilter === cat ? '#fffaf5' : '#ffffff',
-                    color: categoryFilter === cat ? 'var(--primary-color)' : '#4b5563',
-                    fontSize: '0.76rem',
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
+                  className={`filter-chip ${categoryFilter === cat ? 'active' : ''}`}
+                  style={{ height: '30px', padding: '0 10px', fontSize: '12px' }}
                 >
                   {cat}
                 </button>
@@ -416,11 +412,11 @@ export default function GiftKitModal({
         </div>
 
         {/* Paso 3: Presentación y dedicatoria */}
-        <div className="kit-packaging-box" style={{ marginTop: '1.15rem', backgroundColor: '#faf8f6', border: '1px solid #ece3da', borderRadius: '10px', padding: '0.9rem' }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#9a6234', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '0.55rem' }}>
+        <div className="kit-packaging-box" style={{ marginTop: '16px', backgroundColor: 'var(--store-card)', border: '1px solid var(--store-hairline)', borderRadius: '12px', padding: '14px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text-secondary)', marginBottom: '10px' }}>
             3. Presentación y dedicatoria (opcional)
           </div>
-          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.7rem' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
             {PACKAGING_OPTIONS.map((opt) => {
               const active = packaging === opt.id;
               return (
@@ -430,13 +426,14 @@ export default function GiftKitModal({
                   onClick={() => setPackaging(opt.id)}
                   className={`kit-packaging-btn ${active ? 'active' : ''}`}
                   style={{
-                    padding: '0.38rem 0.72rem',
-                    borderRadius: '999px',
-                    border: active ? '1.5px solid var(--primary-color)' : '1px solid #d1d5db',
-                    backgroundColor: active ? '#fffaf5' : '#ffffff',
-                    color: active ? '#7c4a21' : '#374151',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
+                    height: '34px',
+                    padding: '0 12px',
+                    borderRadius: '8px',
+                    border: active ? '1px solid var(--primary-color)' : '1px solid var(--store-hairline)',
+                    backgroundColor: active ? 'var(--store-raised)' : 'var(--store-bg)',
+                    color: 'var(--store-text)',
+                    fontSize: '13px',
+                    fontWeight: active ? 500 : 400,
                     cursor: 'pointer'
                   }}
                 >
@@ -450,38 +447,38 @@ export default function GiftKitModal({
             maxLength={220}
             value={dedication}
             onChange={(e) => setDedication(e.target.value)}
-            placeholder="Escribe tu mensaje de regalo (ej: ¡Feliz cumpleaños! Que ilumine tus días...)"
-            style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '0.85rem', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
+            placeholder="Escribe tu mensaje de regalo"
+            style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid var(--store-hairline)', backgroundColor: 'var(--store-bg)', color: 'var(--store-text)', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }}
           />
         </div>
       </div>
 
       {/* Sticky Footer */}
-      <div className="kit-modal-footer">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span className="kit-total-price" style={{ fontWeight: 800, fontSize: '1.1rem', color: '#1f2937' }}>
+      <div className="kit-modal-footer" style={{ backgroundColor: 'var(--store-card)', borderTop: '1px solid var(--store-hairline)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="kit-total-price tabular-nums" style={{ fontWeight: 500, fontSize: '18px', color: 'var(--store-text)' }}>
               ${formatCOP(kitFinalEstimate)}
             </span>
             {kitVolumeInfo.discountAmount > 0 && (
-              <span style={{ fontSize: '0.8rem', color: '#059669', fontWeight: 700 }}>
-                ¡Ahorras ${formatCOP(kitVolumeInfo.discountAmount)} ({kitVolumeInfo.percent}% dto.)!
+              <span className="tabular-nums" style={{ fontSize: '13px', color: '#16a34a', fontWeight: 500 }}>
+                Ahorras ${formatCOP(kitVolumeInfo.discountAmount)} ({kitVolumeInfo.percent}%)
               </span>
             )}
             {kitVolumeInfo.discountAmount === 0 && projectedVolumeInfo.discountAmount > 0 && selectedSlots.length > 0 && (
-              <span style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600 }}>
-                Con tu carrito aplicas {projectedVolumeInfo.percent}% dto. por volumen
+              <span className="tabular-nums" style={{ fontSize: '12px', color: '#16a34a', fontWeight: 500 }}>
+                Con tu carrito aplicas {projectedVolumeInfo.percent}% por volumen
               </span>
             )}
           </div>
-          <div style={{ fontSize: '0.76rem', color: qualifiesFreeShipping ? '#059669' : '#6b7280', fontWeight: qualifiesFreeShipping ? 600 : 400 }}>
+          <div className="tabular-nums" style={{ fontSize: '12px', color: qualifiesFreeShipping ? '#16a34a' : 'var(--store-text-muted)', fontWeight: qualifiesFreeShipping ? 500 : 400 }}>
             {selectedSlots.length === 0
               ? 'Selecciona al menos 2 velas para armar tu kit'
               : qualifiesFreeShipping
-                ? '🚚 ¡Incluye envío gratis en Bogotá y Sabana!'
+                ? 'Incluye envío gratis en Bogotá y Sabana'
                 : (missingForFreeShipping > 0
                     ? `Te faltan $${formatCOP(missingForFreeShipping)} para envío gratis en Bogotá`
-                    : (remainingSlots > 0 ? `Puedes agregar ${remainingSlots} vela(s) más o llevar estas ${selectedSlots.length}` : '✅ ¡Tu kit está listo!'))}
+                    : (remainingSlots > 0 ? `Puedes agregar ${remainingSlots} vela(s) más o llevar estas ${selectedSlots.length}` : 'Kit listo para agregar'))}
           </div>
         </div>
 
@@ -489,10 +486,11 @@ export default function GiftKitModal({
           type="button"
           disabled={!canConfirm}
           onClick={handleConfirm}
-          className="kit-confirm-btn"
+          className="btn-primary"
+          style={{ minHeight: '40px', padding: '0 20px' }}
         >
           {canConfirm
-            ? `Agregar Kit al Carrito (${selectedSlots.length})`
+            ? `Agregar kit al carrito (${selectedSlots.length})`
             : `Elige ${Math.max(1, 2 - selectedSlots.length)} vela(s) más`}
         </button>
       </div>

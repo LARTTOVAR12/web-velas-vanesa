@@ -626,7 +626,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'general' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>🏪 General, Banner y Contacto</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>General, banner y contacto</h2>
             </div>
 
             <div className="form-group">
@@ -679,7 +679,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'shipping' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>🚚 Tarifas de Envío y Datos de Pago</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Tarifas de envío y datos de pago</h2>
             </div>
 
             <div className="form-row">
@@ -905,7 +905,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'notice' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>📅 Aviso de Fechas Pico / Tiempos de Entrega</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Aviso de fechas pico y tiempos de entrega</h2>
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', fontWeight: 600, color: '#374151', fontSize: '0.92rem', backgroundColor: config.specialNoticeEnabled ? '#fffbeb' : '#f9fafb', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${config.specialNoticeEnabled ? '#fcd34d' : '#e5e7eb'}` }}>
@@ -950,7 +950,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'emails' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>📧 Correos Automáticos (EmailJS — Gratis en Spark)</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Correos automáticos (EmailJS)</h2>
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', fontWeight: 600, color: '#374151', fontSize: '0.92rem', backgroundColor: config.emailjsEnabled ? '#ecfdf5' : '#f9fafb', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${config.emailjsEnabled ? '#a7f3d0' : '#e5e7eb'}` }}>
@@ -1077,7 +1077,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'club' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>💌 Club de Suscriptores y Cupón de Bienvenida</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Club de suscriptores y cupón de bienvenida</h2>
             </div>
 
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', cursor: 'pointer', fontWeight: 600, color: '#374151', fontSize: '0.92rem', backgroundColor: config.clubEnabled !== false ? '#ecfdf5' : '#f9fafb', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${config.clubEnabled !== false ? '#a7f3d0' : '#e5e7eb'}` }}>
@@ -1172,7 +1172,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'analytics' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>📊 Analítica y Seguimiento</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Analítica y seguimiento</h2>
             </div>
 
             <div className="form-row">
@@ -1208,7 +1208,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div>
-                <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>🎨 Plantillas de Temporada</h2>
+                <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Plantillas de temporada</h2>
                 <p style={{ margin: '0.2rem 0 0', fontSize: '0.84rem', color: '#6b7280' }}>
                   Cambia la ambientación, paleta y decoración de toda la tienda con un clic (ideal para 7 de Diciembre, Navidad, Día de la Madre y más).
                 </p>
@@ -1505,7 +1505,7 @@ export default function SettingsAdmin({ initialCard = 'general' }) {
         {activeCard === 'status' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
             <div style={{ borderBottom: '1px solid #f3f4f6', paddingBottom: '0.65rem' }}>
-              <h2 style={{ fontSize: '1.15rem', margin: 0, color: '#1f2937' }}>⚙️ Estado de la Tienda</h2>
+              <h2 style={{ fontSize: '18px', fontWeight: 500, margin: 0, color: '#171717' }}>Estado de la tienda</h2>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', backgroundColor: config.vacationMode ? '#fee2e2' : '#ecfdf5', padding: '1rem', borderRadius: '10px', border: config.vacationMode ? '1px solid #f87171' : '1px solid #a7f3d0', transition: 'all 0.25s' }}>

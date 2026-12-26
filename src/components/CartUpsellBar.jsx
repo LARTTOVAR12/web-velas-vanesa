@@ -43,101 +43,109 @@ export default function CartUpsellBar({
   if (!showFreeShipping && !nextVolumeTier && !volumeDiscountInfo?.activeTier) return null;
 
   return (
-    <div className="cart-upsell-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '0.95rem' }}>
+    <div className="cart-upsell-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
       {showFreeShipping && (
-        <div className={`cart-upsell-card ${missingForFree === 0 ? 'achieved' : 'pending'}`} style={{
-          padding: '0.65rem 0.85rem',
-          borderRadius: '10px',
-          backgroundColor: missingForFree === 0 ? '#ecfdf5' : '#fffbeb',
-          border: `1px solid ${missingForFree === 0 ? '#a7f3d0' : '#fde68a'}`
-        }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: missingForFree === 0 ? '#065f46' : '#92400e', marginBottom: '0.35rem' }}>
-            {missingForFree === 0
-              ? '🎉 ¡Desbloqueaste ENVÍO GRATIS en Bogotá!'
-              : `🚚 Te faltan $${formatCOP(missingForFree)} para Envío Gratis`}
+        <div
+          className={`cart-upsell-card ${missingForFree === 0 ? 'achieved' : 'pending'}`}
+          style={{
+            padding: '12px 14px',
+            borderRadius: '10px',
+            backgroundColor: 'var(--store-raised)',
+            border: '1px solid var(--store-hairline)'
+          }}
+        >
+          <div className="tabular-nums" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500, color: missingForFree === 0 ? '#16a34a' : 'var(--store-text)', marginBottom: '8px' }}>
+            <span className="wax-dot" style={missingForFree === 0 ? { backgroundColor: '#16a34a' } : undefined} aria-hidden="true" />
+            <span>
+              {missingForFree === 0
+                ? 'Envío gratis en Bogotá desbloqueado'
+                : `Te faltan $${formatCOP(missingForFree)} para envío gratis en Bogotá`}
+            </span>
           </div>
-          <div style={{ height: '6px', backgroundColor: 'rgba(0,0,0,0.08)', borderRadius: '999px', overflow: 'hidden' }}>
+          <div style={{ height: '4px', backgroundColor: 'var(--store-hairline)', borderRadius: '4px', overflow: 'hidden' }}>
             <div style={{
               height: '100%',
               width: `${freePct}%`,
-              backgroundColor: missingForFree === 0 ? '#10b981' : '#f59e0b',
-              transition: 'width 0.35s ease'
+              backgroundColor: missingForFree === 0 ? '#16a34a' : 'var(--primary-color)',
+              transition: 'width 300ms var(--ease-out)'
             }} />
           </div>
         </div>
       )}
 
       {(volumeDiscountInfo?.activeTier || nextVolumeTier) && (
-        <div className="cart-upsell-volume" style={{
-          padding: '0.55rem 0.85rem',
-          borderRadius: '10px',
-          backgroundColor: volumeDiscountInfo?.activeTier ? '#ecfdf5' : '#eff6ff',
-          border: `1px solid ${volumeDiscountInfo?.activeTier ? '#a7f3d0' : '#bfdbfe'}`,
-          fontSize: '0.8rem',
-          fontWeight: 600,
-          color: volumeDiscountInfo?.activeTier ? '#065f46' : '#1e40af'
-        }}>
+        <div
+          className="cart-upsell-volume tabular-nums"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '10px',
+            backgroundColor: 'var(--store-raised)',
+            border: '1px solid var(--store-hairline)',
+            fontSize: '13px',
+            fontWeight: 500,
+            color: volumeDiscountInfo?.activeTier ? '#16a34a' : 'var(--store-text-secondary)'
+          }}
+        >
           {volumeDiscountInfo?.activeTier ? (
             <>
-              🏷️ ¡Descuento por volumen aplicado ({volumeDiscountInfo.percent}% OFF)!
+              Descuento por volumen aplicado ({volumeDiscountInfo.percent}%)
               {nextVolumeTier && (
-                <span style={{ display: 'block', fontWeight: 500, marginTop: '0.2rem' }}>
-                  Agrega <strong>{nextVolumeTier.minQty - cartTotalUnits}</strong> {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} para subir a <strong>{nextVolumeTier.percent}% OFF</strong>.
+                <span style={{ display: 'block', fontWeight: 400, color: 'var(--store-text-secondary)', marginTop: '4px' }}>
+                  Agrega {nextVolumeTier.minQty - cartTotalUnits} {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} para subir a {nextVolumeTier.percent}%
                 </span>
               )}
             </>
           ) : (
             <>
-              🏷️ Agrega <strong>{nextVolumeTier.minQty - cartTotalUnits}</strong> {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} y activa <strong>{nextVolumeTier.percent}% OFF</strong> por volumen.
+              Agrega {nextVolumeTier.minQty - cartTotalUnits} {nextVolumeTier.minQty - cartTotalUnits === 1 ? 'vela más' : 'velas más'} y activa {nextVolumeTier.percent}% de descuento por volumen
             </>
           )}
         </div>
       )}
 
       {suggestions.length > 0 && (
-        <div className="cart-upsell-suggestions" style={{
-          backgroundColor: '#faf8f6',
-          border: '1px solid #ebe3dc',
-          borderRadius: '10px',
-          padding: '0.6rem 0.75rem'
-        }}>
-          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.45rem' }}>
-            ✨ Completa tu pedido rápido
+        <div
+          className="cart-upsell-suggestions"
+          style={{
+            backgroundColor: 'var(--store-bg)',
+            border: '1px solid var(--store-hairline)',
+            borderRadius: '12px',
+            padding: '12px'
+          }}
+        >
+          <div style={{ fontSize: '12px', fontWeight: 500, color: 'var(--store-text-muted)', marginBottom: '10px' }}>
+            Completa tu pedido
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {suggestions.map(({ product, price }) => {
               const img = product.image || product.imageUrl || '/logo.jpg';
               return (
-                <div key={product.id} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                <div key={product.id} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <img
                     src={img.startsWith('/') ? img : getResponsiveCloudinaryUrl(img, 120)}
                     alt={product.nombre}
-                    style={{ width: '38px', height: '38px', borderRadius: '7px', objectFit: 'cover', flexShrink: 0 }}
+                    style={{ width: '40px', height: '40px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#1f2937', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--store-text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {product.nombre}
                     </div>
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--primary-color)' }}>
+                    <div className="tabular-nums" style={{ fontSize: '12px', fontWeight: 500, color: 'var(--primary-color)' }}>
                       ${formatCOP(price)}
                     </div>
                   </div>
                   <button
                     type="button"
                     onClick={() => onQuickAdd?.(product)}
+                    className="btn-secondary"
                     style={{
-                      padding: '0.32rem 0.65rem',
-                      borderRadius: '7px',
-                      border: 'none',
-                      backgroundColor: 'var(--primary-color)',
-                      color: '#ffffff',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
+                      minHeight: '32px',
+                      padding: '0 10px',
+                      fontSize: '12px',
                       flexShrink: 0
                     }}
                   >
-                    + Agregar
+                    Agregar
                   </button>
                 </div>
               );

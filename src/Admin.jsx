@@ -1959,7 +1959,7 @@ function Admin() {
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f9fafb', padding: '1rem' }}>
         <div style={{ backgroundColor: 'white', padding: '2rem 1.5rem', borderRadius: '16px', boxShadow: '0 10px 25px rgba(0,0,0,0.08)', maxWidth: '420px', width: '100%', textAlign: 'center' }}>
-          <img src="/logo.jpg" alt="Velitas Admin" style={{ height: '56px', width: 'auto', marginBottom: '1rem', borderRadius: '10px' }} />
+          <img src="/logo-thumb.webp" alt="Velitas Admin" width={56} height={56} style={{ height: '56px', width: 'auto', marginBottom: '1rem', borderRadius: '10px' }} />
           <h2 style={{ margin: '0 0 0.75rem 0', color: '#1f2937' }}>Panel de Administración</h2>
           <p style={{ color: '#51443b', marginBottom: '1.5rem', lineHeight: 1.5, fontSize: '0.95rem' }}>
             {user
@@ -1991,7 +1991,7 @@ function Admin() {
       <aside className="admin-sidebar">
         <div className="sidebar-top-row">
           <div className="sidebar-header">
-            <img src="/logo.jpg" alt="Velitas Admin" className="sidebar-logo" />
+            <img src="/logo-thumb.webp" alt="Velitas Admin" width={40} height={40} className="sidebar-logo" />
             <h2>Velitas Admin</h2>
           </div>
           <div className="sidebar-mobile-actions">
@@ -2023,39 +2023,24 @@ function Admin() {
       <main className="admin-main">
         {activeTab === 'dashboard' && (
           <>
-            <div className="main-header" style={{ flexWrap: 'wrap', gap: '1rem', marginBottom: '1.15rem' }}>
+            <div className="main-header" style={{ flexWrap: 'wrap', gap: '16px', marginBottom: '20px' }}>
               <div>
-                <h1 style={{ marginBottom: '0.35rem' }}>Dashboard de Estadísticas</h1>
-                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span style={{
-                    fontSize: '0.74rem',
-                    fontWeight: 700,
-                    padding: '0.2rem 0.6rem',
-                    borderRadius: '999px',
-                    backgroundColor: storeConfig.vacationMode ? '#fee2e2' : '#dcfce7',
-                    color: storeConfig.vacationMode ? '#991b1b' : '#166534'
-                  }}>
-                    {storeConfig.vacationMode ? '⏸️ Tienda en pausa' : '🟢 Tienda abierta'}
+                <h1 style={{ marginBottom: '8px' }}>Resumen general</h1>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span className={`admin-status-chip ${storeConfig.vacationMode ? 'is-danger' : 'is-ok'}`}>
+                    <span className="status-dot" aria-hidden="true" />
+                    {storeConfig.vacationMode ? 'Tienda en pausa' : 'Tienda abierta'}
                   </span>
                   <button
                     type="button"
                     onClick={() => { setSettingsInitialCard('emails'); setActiveTab('settings'); }}
-                    style={{
-                      fontSize: '0.74rem',
-                      fontWeight: 700,
-                      padding: '0.2rem 0.6rem',
-                      borderRadius: '999px',
-                      border: 'none',
-                      cursor: 'pointer',
-                      backgroundColor: isEmailJsConfigured(storeConfig) ? '#eff6ff' : '#f3f4f6',
-                      color: isEmailJsConfigured(storeConfig) ? '#1d4ed8' : '#6b7280'
-                    }}
+                    className={`admin-status-chip is-btn ${isEmailJsConfigured(storeConfig) ? 'is-accent' : ''}`}
                   >
-                    {isEmailJsConfigured(storeConfig) ? '📧 Correos activos' : '📧 Configurar correos'}
+                    {isEmailJsConfigured(storeConfig) ? 'Correos activos' : 'Configurar correos'}
                   </button>
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              <div className="admin-range-group">
                 {[
                   { id: 'all', label: 'Todo' },
                   { id: 'today', label: 'Hoy' },
@@ -2067,16 +2052,7 @@ function Admin() {
                     key={opt.id}
                     type="button"
                     onClick={() => setDashboardRange(opt.id)}
-                    style={{
-                      padding: '0.4rem 0.85rem',
-                      borderRadius: '99px',
-                      border: `1px solid ${dashboardRange === opt.id ? '#9a6234' : '#d1d5db'}`,
-                      backgroundColor: dashboardRange === opt.id ? '#9a6234' : 'white',
-                      color: dashboardRange === opt.id ? 'white' : '#374151',
-                      fontSize: '0.82rem',
-                      fontWeight: dashboardRange === opt.id ? 700 : 500,
-                      cursor: 'pointer'
-                    }}
+                    className={`admin-range-btn ${dashboardRange === opt.id ? 'active' : ''}`}
                   >
                     {opt.label}
                   </button>
@@ -2086,30 +2062,23 @@ function Admin() {
 
             <div className="admin-kpi-grid">
               <div className="dash-kpi-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                  <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Ingresos</h3>
+                <div className="dash-kpi-top">
+                  <h3>Ingresos</h3>
                   {dashboardStats.revenueDeltaPct !== null && (
-                    <span style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      padding: '0.14rem 0.45rem',
-                      borderRadius: '999px',
-                      backgroundColor: dashboardStats.revenueDeltaPct >= 0 ? '#dcfce7' : '#fee2e2',
-                      color: dashboardStats.revenueDeltaPct >= 0 ? '#166534' : '#991b1b'
-                    }}>
-                      {dashboardStats.revenueDeltaPct >= 0 ? '▲' : '▼'} {Math.abs(dashboardStats.revenueDeltaPct)}%
+                    <span className={`dash-delta tabular-nums ${dashboardStats.revenueDeltaPct >= 0 ? 'is-pos' : 'is-neg'}`}>
+                      {dashboardStats.revenueDeltaPct >= 0 ? '+' : '-'}{Math.abs(dashboardStats.revenueDeltaPct)}%
                     </span>
                   )}
                 </div>
-                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#1f2937', margin: '0.35rem 0 0.2rem' }}>
+                <p className="dash-kpi-value tabular-nums">
                   ${dashboardStats.totalRevenue.toLocaleString('es-CO')}
                 </p>
-                <small style={{ color: '#6b7280', fontSize: '0.75rem', display: 'block' }}>
+                <small className="dash-kpi-meta tabular-nums">
                   Ticket prom.: ${dashboardStats.averageTicket.toLocaleString('es-CO')}
                   {dashboardStats.prevPeriodLabel ? ` · ${dashboardStats.prevPeriodLabel}` : ''}
                 </small>
                 {dashboardStats.totalDiscounts > 0 && (
-                  <small style={{ color: '#059669', fontSize: '0.73rem', display: 'block', marginTop: '0.15rem' }}>
+                  <small className="dash-kpi-sub tabular-nums">
                     Descuentos: -${dashboardStats.totalDiscounts.toLocaleString('es-CO')}
                   </small>
                 )}
@@ -2120,25 +2089,18 @@ function Admin() {
                 className="dash-kpi-card dash-kpi-btn"
                 onClick={() => { setOrderStatusFilter('Todos'); setActiveTab('pedidos'); }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', width: '100%' }}>
-                  <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Pedidos Válidos</h3>
+                <div className="dash-kpi-top">
+                  <h3>Pedidos válidos</h3>
                   {dashboardStats.ordersDeltaPct !== null && (
-                    <span style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      padding: '0.14rem 0.45rem',
-                      borderRadius: '999px',
-                      backgroundColor: dashboardStats.ordersDeltaPct >= 0 ? '#dcfce7' : '#fee2e2',
-                      color: dashboardStats.ordersDeltaPct >= 0 ? '#166534' : '#991b1b'
-                    }}>
-                      {dashboardStats.ordersDeltaPct >= 0 ? '▲' : '▼'} {Math.abs(dashboardStats.ordersDeltaPct)}%
+                    <span className={`dash-delta tabular-nums ${dashboardStats.ordersDeltaPct >= 0 ? 'is-pos' : 'is-neg'}`}>
+                      {dashboardStats.ordersDeltaPct >= 0 ? '+' : '-'}{Math.abs(dashboardStats.ordersDeltaPct)}%
                     </span>
                   )}
                 </div>
-                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#1f2937', margin: '0.35rem 0 0.2rem' }}>
+                <p className="dash-kpi-value tabular-nums">
                   {dashboardStats.totalOrders}
                 </p>
-                <small style={{ color: '#6b7280', fontSize: '0.74rem' }}>
+                <small className="dash-kpi-meta tabular-nums">
                   {dashboardStats.statusCounts.Enviado} env. · {dashboardStats.statusCounts.Entregado} entr. · {dashboardStats.statusCounts.Cancelado} canc.
                 </small>
               </button>
@@ -2146,48 +2108,52 @@ function Admin() {
               <button
                 type="button"
                 className="dash-kpi-card dash-kpi-btn"
-                style={{ borderLeft: '4px solid #f97316' }}
                 onClick={() => { setOrderStatusFilter('Pendiente'); setActiveTab('pedidos'); }}
               >
-                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Pedidos Pendientes</h3>
-                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#f97316', margin: '0.35rem 0 0.2rem' }}>
+                <div className="dash-kpi-top">
+                  <h3>Pedidos pendientes</h3>
+                  {dashboardStats.pendingOrders > 0 && <span className="wax-dot" aria-hidden="true" />}
+                </div>
+                <p className={`dash-kpi-value tabular-nums ${dashboardStats.pendingOrders > 0 ? 'is-accent' : ''}`}>
                   {dashboardStats.pendingOrders}
                 </p>
-                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>
+                <small className="dash-kpi-meta tabular-nums">
                   {dashboardRange !== 'all' && dashboardStats.allPendingOrdersCount !== dashboardStats.pendingOrders
-                    ? `${dashboardStats.allPendingOrdersCount} en total · Atender →`
-                    : 'Ir a pedidos pendientes →'}
+                    ? `${dashboardStats.allPendingOrdersCount} en total · Atender`
+                    : 'Ir a pedidos pendientes'}
                 </small>
               </button>
 
               <button
                 type="button"
                 className="dash-kpi-card dash-kpi-btn"
-                style={{ borderLeft: `4px solid ${dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#10b981'}` }}
                 onClick={() => { setProductStockFilter('low'); setActiveTab('productos'); }}
               >
-                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Stock Bajo / Agotados</h3>
-                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#10b981', margin: '0.35rem 0 0.2rem' }}>
+                <div className="dash-kpi-top">
+                  <h3>Stock bajo o agotado</h3>
+                </div>
+                <p className={`dash-kpi-value tabular-nums ${dashboardStats.lowStockCount > 0 ? 'is-neg' : ''}`}>
                   {dashboardStats.lowStockCount}
                 </p>
-                <small style={{ color: dashboardStats.outOfStockCount > 0 ? '#dc2626' : '#6b7280', fontSize: '0.75rem' }}>
+                <small className={`dash-kpi-meta tabular-nums ${dashboardStats.outOfStockCount > 0 ? 'is-neg' : ''}`}>
                   {dashboardStats.outOfStockCount > 0
-                    ? `${dashboardStats.outOfStockCount} agotados · Revisar →`
-                    : 'Inventario saludable →'}
+                    ? `${dashboardStats.outOfStockCount} agotados · Revisar`
+                    : 'Inventario saludable'}
                 </small>
               </button>
 
               <button
                 type="button"
                 className="dash-kpi-card dash-kpi-btn"
-                style={{ borderLeft: '4px solid #8b5cf6' }}
                 onClick={() => setActiveTab('cotizaciones')}
               >
-                <h3 style={{ color: '#6b7280', fontSize: '0.86rem', margin: 0 }}>Cotizaciones / Club</h3>
-                <p style={{ fontSize: '1.7rem', fontWeight: 'bold', color: '#8b5cf6', margin: '0.35rem 0 0.2rem' }}>
+                <div className="dash-kpi-top">
+                  <h3>Cotizaciones y Club</h3>
+                </div>
+                <p className="dash-kpi-value tabular-nums">
                   {pendingQuotesCount}
                 </p>
-                <small style={{ color: '#6b7280', fontSize: '0.75rem' }}>
+                <small className="dash-kpi-meta tabular-nums">
                   {dashboardStats.pendingStockAlertsCount} alertas stock · {subscribersCount} en Club
                 </small>
               </button>
@@ -2196,27 +2162,27 @@ function Admin() {
             {/* Bloque accionable: Últimos pedidos + Centro de pendientes */}
             <div className="dash-action-grid">
               <div className="admin-chart-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', gap: '0.5rem' }}>
-                  <h3 style={{ margin: 0, color: '#1f2937', fontSize: '1rem' }}>🛍️ Últimos Pedidos</h3>
+                <div className="admin-card-header">
+                  <h3>Últimos pedidos</h3>
                   <button
                     type="button"
                     onClick={() => { setOrderStatusFilter('Todos'); setActiveTab('pedidos'); }}
-                    style={{ background: 'none', border: 'none', color: '#9a6234', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer', padding: 0 }}
+                    className="admin-link-action"
                   >
-                    Ver todos →
+                    Ver todos
                   </button>
                 </div>
                 {dashboardStats.recentOrders.length === 0 ? (
-                  <div className="empty-state" style={{ padding: '1.5rem 0' }}>Aún no hay pedidos registrados.</div>
+                  <div className="empty-state" style={{ padding: '24px 0' }}>Aún no hay pedidos registrados.</div>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {dashboardStats.recentOrders.map((order) => {
                       const est = order.estado || 'Pendiente';
                       const estStyle =
-                        est === 'Pendiente' ? { bg: '#fff7ed', color: '#c2410c' } :
-                        est === 'Procesando' ? { bg: '#eff6ff', color: '#1d4ed8' } :
-                        est === 'Enviado' ? { bg: '#f5f3ff', color: '#6d28d9' } :
-                        est === 'Entregado' ? { bg: '#ecfdf5', color: '#047857' } :
+                        est === 'Pendiente' ? { bg: '#f4efe8', color: '#7f4e26' } :
+                        est === 'Procesando' ? { bg: '#f4f4f5', color: '#404040' } :
+                        est === 'Enviado' ? { bg: '#f4f4f5', color: '#171717' } :
+                        est === 'Entregado' ? { bg: '#edf7f0', color: '#166534' } :
                         { bg: '#fef2f2', color: '#b91c1c' };
                       return (
                         <button
@@ -2226,18 +2192,18 @@ function Admin() {
                           className="dash-recent-order-row"
                         >
                           <div style={{ minWidth: 0, textAlign: 'left' }}>
-                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#1f2937', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {order.clienteNombre || 'Cliente'} <span style={{ color: '#9ca3af', fontWeight: 500 }}>#{order.id.slice(0, 6)}</span>
+                            <div style={{ fontWeight: 500, fontSize: '0.875rem', color: '#171717', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {order.clienteNombre || 'Cliente'} <span style={{ color: '#737373', fontWeight: 400 }} className="tabular-nums">#{order.id.slice(0, 6)}</span>
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>
+                            <div style={{ fontSize: '0.75rem', color: '#737373' }} className="tabular-nums">
                               {toDateSafe(order.fecha)?.toLocaleDateString('es-CO') || ''} · {order.metodoPago || 'Pago'}
                             </div>
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
-                            <span style={{ fontWeight: 700, fontSize: '0.86rem', color: '#1f2937' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                            <span style={{ fontWeight: 500, fontSize: '0.875rem', color: '#171717' }} className="tabular-nums">
                               ${Number(order.total || 0).toLocaleString('es-CO')}
                             </span>
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '0.18rem 0.55rem', borderRadius: '999px', backgroundColor: estStyle.bg, color: estStyle.color }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 500, padding: '2px 8px', borderRadius: '6px', backgroundColor: estStyle.bg, color: estStyle.color }}>
                               {est}
                             </span>
                           </div>
@@ -2249,15 +2215,17 @@ function Admin() {
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ margin: '0 0 0.85rem', color: '#1f2937', fontSize: '1rem' }}>⚡ Para Atender Ahora</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                <div className="admin-card-header">
+                  <h3>Para atender ahora</h3>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <button
                     type="button"
                     className="dash-task-row"
                     onClick={() => { setOrderStatusFilter('Pendiente'); setActiveTab('pedidos'); }}
                   >
-                    <span>📦 Pedidos pendientes por confirmar/despachar</span>
-                    <strong style={{ color: dashboardStats.allPendingOrdersCount > 0 ? '#ea580c' : '#059669' }}>
+                    <span>Pedidos pendientes por confirmar o despachar</span>
+                    <strong className="tabular-nums" style={{ color: dashboardStats.allPendingOrdersCount > 0 ? '#9a6234' : '#16a34a' }}>
                       {dashboardStats.allPendingOrdersCount}
                     </strong>
                   </button>
@@ -2266,8 +2234,8 @@ function Admin() {
                     className="dash-task-row"
                     onClick={() => { setProductStockFilter('all'); setActiveTab('productos'); }}
                   >
-                    <span>🔔 Solicitudes &ldquo;Avísame cuando vuelva&rdquo;</span>
-                    <strong style={{ color: dashboardStats.pendingStockAlertsCount > 0 ? '#b45309' : '#059669' }}>
+                    <span>Solicitudes de aviso de stock</span>
+                    <strong className="tabular-nums" style={{ color: dashboardStats.pendingStockAlertsCount > 0 ? '#9a6234' : '#16a34a' }}>
                       {dashboardStats.pendingStockAlertsCount}
                     </strong>
                   </button>
@@ -2276,8 +2244,8 @@ function Admin() {
                     className="dash-task-row"
                     onClick={() => setActiveTab('cotizaciones')}
                   >
-                    <span>🎉 Cotizaciones de eventos sin responder</span>
-                    <strong style={{ color: pendingQuotesCount > 0 ? '#7c3aed' : '#059669' }}>
+                    <span>Cotizaciones de eventos sin responder</span>
+                    <strong className="tabular-nums" style={{ color: pendingQuotesCount > 0 ? '#9a6234' : '#16a34a' }}>
                       {pendingQuotesCount}
                     </strong>
                   </button>
@@ -2286,8 +2254,8 @@ function Admin() {
                     className="dash-task-row"
                     onClick={() => { setProductStockFilter('low'); setQuickEditMode(true); setActiveTab('productos'); }}
                   >
-                    <span>📉 Velas agotadas o con stock bajo (≤5)</span>
-                    <strong style={{ color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#059669' }}>
+                    <span>Velas agotadas o con stock bajo (≤5)</span>
+                    <strong className="tabular-nums" style={{ color: dashboardStats.lowStockCount > 0 ? '#dc2626' : '#16a34a' }}>
                       {dashboardStats.lowStockCount}
                     </strong>
                   </button>
@@ -2296,8 +2264,8 @@ function Admin() {
                     className="dash-task-row"
                     onClick={() => setActiveTab('club')}
                   >
-                    <span>💌 Miembros activos en el Club de Clientes</span>
-                    <strong style={{ color: '#9a6234' }}>{subscribersCount}</strong>
+                    <span>Miembros activos en el Club</span>
+                    <strong className="tabular-nums" style={{ color: '#525252' }}>{subscribersCount}</strong>
                   </button>
                 </div>
               </div>
@@ -2305,22 +2273,24 @@ function Admin() {
 
             <div className="admin-charts-grid">
               <div className="admin-chart-card dash-chart-wide">
-                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>{dashboardStats.salesSeriesTitle}</h3>
+                <h3 className="admin-chart-title">{dashboardStats.salesSeriesTitle}</h3>
                 <div style={{ height: 280 }}>
                   {dashboardStats.salesSeriesData.length > 0 && dashboardStats.salesSeriesData.some(d => d.Ventas > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={dashboardStats.salesSeriesData} margin={{ top: 8, right: 16, left: 4, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(23,23,23,0.08)" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#737373' }} axisLine={false} tickLine={false} />
                         <YAxis
                           width={58}
-                          tick={{ fontSize: 11 }}
+                          tick={{ fontSize: 11, fill: '#737373' }}
+                          axisLine={false}
+                          tickLine={false}
                           tickFormatter={(value) => value >= 1000000 ? `$${(value / 1000000).toFixed(1)}M` : (value >= 1000 ? `$${Math.round(value / 1000)}k` : `$${value}`)}
                         />
                         <RechartsTooltip
                           formatter={(value, name) => name === 'Ventas' ? [`$${Number(value).toLocaleString('es-CO')}`, 'Ventas'] : [value, name]}
                         />
-                        <Line type="monotone" dataKey="Ventas" stroke="#9a6234" strokeWidth={3} dot={{ r: 3 }} activeDot={{ r: 6 }} />
+                        <Line type="monotone" dataKey="Ventas" stroke="#9a6234" strokeWidth={2} dot={{ r: 3, fill: '#9a6234' }} activeDot={{ r: 5 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   ) : (
@@ -2330,14 +2300,14 @@ function Admin() {
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🕯️ Top Velas Más Vendidas</h3>
+                <h3 className="admin-chart-title">Velas más vendidas</h3>
                 <div style={{ height: 280 }}>
                   {dashboardStats.topProductsData.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={dashboardStats.topProductsData} layout="vertical" margin={{ left: 6, right: 16 }}>
-                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                        <XAxis type="number" allowDecimals={false} />
-                        <YAxis dataKey="shortName" type="category" width={122} tick={{ fontSize: 11 }} />
+                        <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="rgba(23,23,23,0.08)" />
+                        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#737373' }} axisLine={false} tickLine={false} />
+                        <YAxis dataKey="shortName" type="category" width={122} tick={{ fontSize: 11, fill: '#525252' }} axisLine={false} tickLine={false} />
                         <RechartsTooltip
                           labelFormatter={(_, payload) => payload?.[0]?.payload?.name || ''}
                           formatter={(value, _, item) => [
@@ -2345,9 +2315,9 @@ function Admin() {
                             'Vendidas'
                           ]}
                         />
-                        <Bar dataKey="Cantidad" fill="#9a6234" radius={[0, 6, 6, 0]}>
+                        <Bar dataKey="Cantidad" fill="#9a6234" radius={[0, 4, 4, 0]}>
                           {dashboardStats.topProductsData.map((entry, index) => (
-                            <Cell key={`cell-${entry.name}`} fill={dashboardStats.COLORS[index % dashboardStats.COLORS.length]} />
+                            <Cell key={`cell-${entry.name}`} fill={index === 0 ? '#9a6234' : '#d4d4d8'} />
                           ))}
                         </Bar>
                       </BarChart>
@@ -2359,38 +2329,38 @@ function Admin() {
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>💳 Ingresos por Método de Pago</h3>
+                <h3 className="admin-chart-title">Ingresos por método de pago</h3>
                 {dashboardStats.paymentMethodData.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.25rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '4px' }}>
                     {dashboardStats.paymentMethodData.map((pm, idx) => {
                       const pct = dashboardStats.totalRevenue > 0
                         ? Math.round((pm.Ingresos / dashboardStats.totalRevenue) * 100)
                         : 0;
-                      const barColor = dashboardStats.COLORS[idx % dashboardStats.COLORS.length];
+                      const barColor = idx === 0 ? '#9a6234' : '#a1a1aa';
                       return (
                         <div key={pm.name}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                            <span style={{ fontWeight: 600, color: '#1f2937' }}>
-                              {pm.name} <span style={{ color: '#6b7280', fontWeight: 400 }}>({pm.Pedidos})</span>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '0.85rem', marginBottom: '4px' }}>
+                            <span style={{ fontWeight: 500, color: '#171717' }}>
+                              {pm.name} <span style={{ color: '#737373', fontWeight: 400 }} className="tabular-nums">({pm.Pedidos})</span>
                             </span>
-                            <span style={{ fontWeight: 700, color: '#1f2937' }}>
-                              ${pm.Ingresos.toLocaleString('es-CO')} <span style={{ color: '#6b7280', fontSize: '0.76rem' }}>({pct}%)</span>
+                            <span style={{ fontWeight: 500, color: '#171717' }} className="tabular-nums">
+                              ${pm.Ingresos.toLocaleString('es-CO')} <span style={{ color: '#737373', fontSize: '0.76rem' }}>({pct}%)</span>
                             </span>
                           </div>
-                          <div style={{ width: '100%', height: '8px', backgroundColor: '#f3f4f6', borderRadius: '999px', overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', backgroundColor: barColor, borderRadius: '999px' }} />
+                          <div style={{ width: '100%', height: '6px', backgroundColor: '#f4f4f5', borderRadius: '4px', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', backgroundColor: barColor, borderRadius: '4px' }} />
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="empty-state" style={{ padding: '2rem 0' }}>No hay pagos registrados en este periodo</div>
+                  <div className="empty-state" style={{ padding: '32px 0' }}>No hay pagos registrados en este periodo</div>
                 )}
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🚚 Envíos por Ubicación</h3>
+                <h3 className="admin-chart-title">Envíos por ubicación</h3>
                 <div style={{ height: 260 }}>
                   {dashboardStats.locationData.some(d => d.value > 0) ? (
                     <ResponsiveContainer width="100%" height="100%">
@@ -2399,14 +2369,14 @@ function Admin() {
                           data={dashboardStats.locationData}
                           cx="50%"
                           cy="50%"
-                          innerRadius={44}
-                          outerRadius={84}
-                          paddingAngle={3}
+                          innerRadius={48}
+                          outerRadius={82}
+                          paddingAngle={2}
                           dataKey="value"
                           label={({ name, percent }) => `${name.split(' ')[0]} ${(percent * 100).toFixed(0)}%`}
                         >
                           {dashboardStats.locationData.map((entry, index) => (
-                            <Cell key={`loc-${entry.name}`} fill={dashboardStats.LOCATION_COLORS[index % dashboardStats.LOCATION_COLORS.length]} />
+                            <Cell key={`loc-${entry.name}`} fill={index === 0 ? '#9a6234' : '#d4d4d8'} />
                           ))}
                         </Pie>
                         <RechartsTooltip formatter={(value) => [`${value} pedidos`, 'Envíos']} />
@@ -2420,21 +2390,21 @@ function Admin() {
               </div>
 
               <div className="admin-chart-card">
-                <h3 style={{ marginBottom: '1rem', color: '#374151', fontSize: '1rem' }}>🌸 Top Aromas Más Pedidos</h3>
+                <h3 className="admin-chart-title">Aromas más pedidos</h3>
                 {dashboardStats.topAromasData.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', paddingTop: '0.25rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', paddingTop: '4px' }}>
                     {(() => {
                       const maxQty = dashboardStats.topAromasData[0]?.Cantidad || 1;
                       return dashboardStats.topAromasData.map((aroma, idx) => {
                         const widthPct = Math.round((aroma.Cantidad / maxQty) * 100);
                         return (
                           <div key={aroma.name}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.22rem' }}>
-                              <span style={{ fontWeight: 600, color: '#1f2937' }}>{aroma.name}</span>
-                              <span style={{ fontWeight: 700, color: '#7c4a21' }}>{aroma.Cantidad} uds</span>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '4px' }}>
+                              <span style={{ fontWeight: 500, color: '#171717' }}>{aroma.name}</span>
+                              <span style={{ fontWeight: 500, color: idx === 0 ? '#9a6234' : '#525252' }} className="tabular-nums">{aroma.Cantidad} uds</span>
                             </div>
-                            <div style={{ width: '100%', height: '8px', backgroundColor: '#faf5f0', borderRadius: '999px', overflow: 'hidden' }}>
-                              <div style={{ width: `${Math.max(8, widthPct)}%`, height: '100%', backgroundColor: dashboardStats.COLORS[idx % dashboardStats.COLORS.length], borderRadius: '999px' }} />
+                            <div style={{ width: '100%', height: '6px', backgroundColor: '#f4f4f5', borderRadius: '4px', overflow: 'hidden' }}>
+                              <div style={{ width: `${Math.max(8, widthPct)}%`, height: '100%', backgroundColor: idx === 0 ? '#9a6234' : '#a1a1aa', borderRadius: '4px' }} />
                             </div>
                           </div>
                         );
@@ -2442,7 +2412,7 @@ function Admin() {
                     })()}
                   </div>
                 ) : (
-                  <div className="empty-state" style={{ padding: '2rem 0' }}>
+                  <div className="empty-state" style={{ padding: '32px 0' }}>
                     Aún no hay pedidos con aroma seleccionado en este periodo.
                   </div>
                 )}
@@ -2453,9 +2423,9 @@ function Admin() {
 
         {activeTab === 'productos' && (
           <>
-            <div className="main-header" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
-              <h1>Gestión de Catálogo</h1>
-              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <div className="main-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+              <h1>Catálogo de productos</h1>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className="btn-secondary"
@@ -2465,9 +2435,9 @@ function Admin() {
                     }
                     setQuickEditMode((prev) => !prev);
                   }}
-                  style={quickEditMode ? { backgroundColor: '#fffbeb', borderColor: '#f59e0b', color: '#92400e', fontWeight: 700 } : undefined}
+                  style={quickEditMode ? { backgroundColor: '#f4efe8', borderColor: '#9a6234', color: '#7f4e26', fontWeight: 500 } : undefined}
                 >
-                  {quickEditMode ? '✕ Salir edición rápida' : '⚡ Edición rápida'}
+                  {quickEditMode ? 'Salir de edición rápida' : 'Edición rápida'}
                 </button>
                 <button
                   type="button"
@@ -2489,10 +2459,10 @@ function Admin() {
                     }
                   }}
                 >
-                  📄 Catálogo PDF
+                  Catálogo PDF
                 </button>
                 <button className="btn-primary" onClick={() => handleOpenModal()}>
-                  <PlusIcon /> Nuevo Producto
+                  <PlusIcon /> Nuevo producto
                 </button>
               </div>
             </div>
