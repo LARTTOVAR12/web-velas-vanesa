@@ -16,6 +16,7 @@ import CouponsAdmin from './CouponsAdmin';
 import ReviewsAdmin from './ReviewsAdmin';
 import SubscribersAdmin from './SubscribersAdmin';
 import './index.css';
+import './admin.css';
 import CustomStatusDropdown from './CustomStatusDropdown';
 import {
   isEmailJsConfigured,

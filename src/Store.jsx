@@ -17,9 +17,6 @@ import {
   ShareIcon,
   SunIcon,
   MoonIcon,
-  MapPinIcon,
-  PhoneIcon,
-  InstagramIcon,
   SmartphoneIcon,
   ArrowRightIcon
 } from './components/StoreIcons';
@@ -31,6 +28,9 @@ import GiftCardEditor from './components/GiftCardEditor';
 import CartUpsellBar from './components/CartUpsellBar';
 import WhatsAppWidget from './components/WhatsAppWidget';
 import AbandonedCartBanner from './components/AbandonedCartBanner';
+import RecentlyViewedSection from './components/RecentlyViewedSection';
+import NosotrosSection from './components/NosotrosSection';
+import StoreFooter from './components/StoreFooter';
 import { resolveActiveSeasonTheme } from './utils/seasonThemes';
 
 const LoginModal = lazy(() => import('./components/LoginModal'));
@@ -3503,35 +3503,10 @@ function Store() {
           </section>
         )}
 
-        {recentlyViewedProducts.length > 0 && (
-          <section className="recently-viewed-section">
-            <h2 className="recently-viewed-title">Vistos recientemente</h2>
-            <div className="recently-viewed-grid">
-              {recentlyViewedProducts.map(item => (
-                <button
-                  type="button"
-                  key={item.id}
-                  onClick={() => openProductModal(item)}
-                  className="recently-viewed-card"
-                >
-                  <img
-                    src={getResponsiveCloudinaryUrl(item.image || item.imageUrl, 160) || '/logo.jpg'}
-                    alt={item.nombre}
-                    width={56}
-                    height={56}
-                    loading="lazy"
-                    decoding="async"
-                    className="recently-viewed-img"
-                  />
-                  <div className="recently-viewed-meta">
-                    <div className="recently-viewed-name">{item.nombre}</div>
-                    <div className="recently-viewed-price tabular-nums">${formatCOP(item.precio)}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+        <RecentlyViewedSection
+          products={recentlyViewedProducts}
+          onSelectProduct={openProductModal}
+        />
 
         <Suspense fallback={null}>
           <FeaturedReviewsSection
@@ -3598,80 +3573,16 @@ function Store() {
           />
         </Suspense>
 
-        <section id="nosotros-section" className="nosotros-section">
-          <div className="nosotros-inner">
-            <span className="section-kicker">
-              <span className="wax-dot" aria-hidden="true" />
-              Taller en Bogotá
-            </span>
-            <h2 className="section-title-display">Nuestra historia</h2>
-            <p className="nosotros-lead">
-              En <strong>Velitas Vanesa</strong> vertemos cada vela a mano con cera de soja 100% natural y fragancias seleccionadas, pensadas para acompañar momentos de calma en casa o convertirse en recuerdos duraderos para tus eventos.
-            </p>
+        <NosotrosSection
+          storeConfig={storeConfig}
+          whatsappClean={whatsappClean}
+        />
 
-            <div className="nosotros-grid">
-              <div className="nosotros-card">
-                <div className="nosotros-card-head">
-                  <MapPinIcon size={18} />
-                  <h4>Dirección</h4>
-                </div>
-                <p>Transversal 73 G Bis A #73 B Sur-23<br />Bogotá, Colombia</p>
-              </div>
-              <div className="nosotros-card">
-                <div className="nosotros-card-head">
-                  <PhoneIcon size={18} />
-                  <h4>Contacto</h4>
-                </div>
-                <p>
-                  <a href={`https://wa.me/${whatsappClean}`} target="_blank" rel="noreferrer">{storeConfig.whatsappNumber}</a><br />
-                  <a href={`mailto:${storeConfig.contactEmail}`}>{storeConfig.contactEmail}</a>
-                </p>
-              </div>
-              <div className="nosotros-card">
-                <div className="nosotros-card-head">
-                  <InstagramIcon size={18} />
-                  <h4>Instagram</h4>
-                </div>
-                <p>
-                  <a href={storeConfig.instagramUrl} target="_blank" rel="noreferrer">@velitas_vans</a>
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <footer className="store-footer">
-          <div className="store-footer-inner">
-            <h3 className="store-footer-brand">Velitas Vanesa</h3>
-            <p className="store-footer-tagline">Velas artesanales de cera de soja hechas a mano en Bogotá</p>
-            {installPromptEvent && !isAppInstalled && (
-              <div className="store-footer-install">
-                <button
-                  type="button"
-                  onClick={handleInstallApp}
-                  className="btn-primary"
-                >
-                  <SmartphoneIcon size={16} />
-                  Instalar app
-                </button>
-              </div>
-            )}
-            <div className="store-footer-links">
-              <button type="button" onClick={() => setLegalModalSection('privacidad')}>
-                Política de Privacidad (Ley 1581)
-              </button>
-              <button type="button" onClick={() => setLegalModalSection('terminos')}>
-                Términos y Condiciones
-              </button>
-              <button type="button" onClick={() => setLegalModalSection('envios')}>
-                Envíos y Garantías
-              </button>
-            </div>
-            <div className="store-footer-copy">
-              &copy; {new Date().getFullYear()} Velitas Vanesa. Todos los derechos reservados.
-            </div>
-          </div>
-        </footer>
+        <StoreFooter
+          showInstallButton={Boolean(installPromptEvent && !isAppInstalled)}
+          onInstallApp={handleInstallApp}
+          onOpenLegal={(section) => setLegalModalSection(section)}
+        />
 
       </main>
 
